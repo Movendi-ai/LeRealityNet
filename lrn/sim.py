@@ -148,7 +148,8 @@ def simulate(n: int, frames: int = 180, seed: int = 0, kick_frac: float = 0.0,
                     kick_frame=kick_frame, kick_dv=kick_dv.astype(np.float32))
 
 
-def simulate_groups(n_groups: int, k: int = 4, frames: int = 180, seed: int = 0) -> Episodes:
+def simulate_groups(n_groups: int, k: int = 4, frames: int = 180, seed: int = 0,
+                    kick_frac: float = 0.0) -> Episodes:
     """n_groups scenes with k bodies each (rows g*k .. g*k+k-1): the world (belt, floor, gravity,
     belt speed, restitution, friction) is shared inside a group, sizes and launches are per body.
     Bodies do not collide with each other (v0 limit); they start in separate lanes across the belt."""
@@ -160,17 +161,31 @@ def simulate_groups(n_groups: int, k: int = 4, frames: int = 180, seed: int = 0)
     p, v = sample_initial(scene, rng)
     lanes = (np.arange(k) - (k - 1) / 2) / max(k - 1, 1) * 0.4        # -0.2 .. 0.2 m across the belt
     p[:, 1] = np.tile(lanes, n_groups) + rng.normal(0, 0.01, n_groups * k)
-    pos = np.empty((n_groups * k, frames, 3), np.float32)
-    contact = np.empty((n_groups * k, frames), bool)
+    n = n_groups * k
+    kick_frame = np.full(n, -1)
+    kick_dv = np.zeros((n, 3))
+    if kick_frac > 0:                      # unexpected interventions, as in simulate(kick_frac=...)
+        krng = np.random.default_rng(seed + 6000)
+        hit = krng.random(n) < kick_frac
+        kick_frame[hit] = krng.integers(45, 140, hit.sum())
+        ang, mag = krng.uniform(0, 2 * np.pi, n), krng.uniform(0.5, 2.0, n)
+        kick_dv[:, 0], kick_dv[:, 1] = mag * np.cos(ang), mag * np.sin(ang)
+        kick_dv[:, 2] = krng.uniform(0.0, 1.0, n)
+        kick_dv[~hit] = 0.0
+    pos = np.empty((n, frames, 3), np.float32)
+    contact = np.empty((n, frames), bool)
     dts = DT / SUBSTEPS
     for f in range(frames):
-        c = np.zeros(n_groups * k, bool)
+        kicked = kick_frame == f
+        if kicked.any():
+            v[kicked] += kick_dv[kicked]
+        c = np.zeros(n, bool)
         for _ in range(SUBSTEPS):
             c |= step(p, v, scene, dts)
         pos[:, f] = p
         contact[:, f] = c
     return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32),
-                    kick_frame=np.full(n_groups * k, -1), kick_dv=np.zeros((n_groups * k, 3), np.float32))
+                    kick_frame=kick_frame, kick_dv=kick_dv.astype(np.float32))
 
 
 def splits(n_train: int = 16000, n_val: int = 2000, n_test: int = 2000, frames: int = 180

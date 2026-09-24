@@ -76,8 +76,10 @@ def associate(nis: torch.Tensor) -> torch.Tensor:
 
 
 def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma_a: float,
-          recover: bool = False, states: bool = False) -> dict:
-    """states=True also returns the per-frame track means and variances (for the viewer)."""
+          recover: bool = False, states: bool = False, attribution: str = "predicted") -> dict:
+    """states=True also returns the per-frame track means and variances (for the viewer).
+    attribution="static" associates with each track's last corrected position instead of its
+    prediction (the filter still predicts and corrects): the H2 ablation of the reality-model draft."""
     n, frames = es.n, es.frames
     g = n // k
     trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a)
@@ -86,11 +88,12 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
     means = torch.zeros(n, frames, 3)
     pvars = torch.zeros(n, frames, 3)
     with torch.no_grad():
+        last = trk.p.clone()                                    # last corrected position per track
         for f in range(T, frames):
             trk.predict()
             z = es.obs[:, f].reshape(g, k, 3)                   # observations of the group's bodies
             v = vis[:, f].reshape(g, k)
-            p = trk.p.reshape(g, k, 3)
+            p = (trk.p if attribution == "predicted" else last).reshape(g, k, 3)
             var = (trk.P00 + SIGMA_OBS ** 2).reshape(g, k, 3)
             raw = ((z[:, None] - p[:, :, None]) ** 2 / var[:, :, None]).sum(-1)   # (g, track, obs)
             inf = torch.full_like(raw, float("inf"))
@@ -107,6 +110,7 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
             got = take >= 0
             zt = torch.gather(z, 1, take.clamp(min=0)[..., None].expand(-1, -1, 3))
             trk.correct(zt.reshape(n, 3), got.reshape(n))
+            last = torch.where(got.reshape(n)[:, None], trk.p, last)
             took[:, f] = take.reshape(n)
             means[:, f], pvars[:, f] = trk.p, trk.P00
     visible = vis[:, T:]
