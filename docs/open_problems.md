@@ -89,7 +89,8 @@ confident about physics and still recovers quickly from the impossible is the op
 ## 5. Actions without hedging
 
 **Status.** `checkpoints/v2-actions/` reads commanded pushes: 92.4-93.0 % of associations correct
-under announced pushes (v2: about 71 %). It is still surprised by unannounced ones (99.8 % flagged).
+under announced pushes. v2 with the impulse applied by the filter reaches 82.2-87.0 %, and without
+the announcement it gets about 71 %. It is still surprised by unannounced ones (99.8 % flagged).
 But trained on half-pushed data, it is worse than v2 on ordinary landings (33 vs 27 mm at 0.5 s).
 
 **Measured by:** `python -m lrn.actions` and `python -m lrn.gate`.

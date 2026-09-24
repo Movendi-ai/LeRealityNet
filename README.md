@@ -165,19 +165,26 @@ moves (63 % to 62 %). A confident model is hurt more by the impossible, although
 ### Actions: commanded vs unexpected interventions
 
 A reality model should account for the actions it knows about and stay surprised by the ones it
-does not. The optional variant in `checkpoints/v2-actions/` reads each frame's commanded velocity
-impulse. It was trained with half the training trajectories pushed once and every push announced.
-On the same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
+does not. An announced push can be accounted for in two ways:
+- **Supplied physics:** the filter adds the commanded velocity impulse to its own velocity. v2 is
+  unchanged, and this is the default for any model that does not read actions.
+- **Learned:** the optional variant in `checkpoints/v2-actions/` reads the impulse as an input, in
+  its head and in its memory. It was trained with half the training trajectories pushed once and
+  every push announced.
+
+Same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
 
 | model, push | associations correct | push surprise (median NIS) | pushes flagged |
 |---|---|---|---|
-| v2, any push (it cannot read actions) | 70.5-71.0 % | 231-232 | 99.8 % |
+| v2, push not announced | 70.5-71.0 % | 231-232 | 99.8 % |
+| v2, push announced, applied by the filter | 82.2-87.0 % | 4.6-6.0 | 23-32 % |
 | v2-actions, push not announced | 70.8-71.0 % | 229-233 | 99.8 % |
-| **v2-actions, push announced** | **92.4-93.0 %** | **6.9-7.1** | **28 %** |
+| **v2-actions, push announced, read by the model** | **92.4-93.0 %** | **6.9-7.1** | **28 %** |
 
-It uses the action when it is told, and stays surprised when it is not. The price: on ordinary
-forecasting it is worse than v2, especially at landings (33 vs 27 mm at 0.5 s, 3-seed means;
-`docs/design.md`). That is why v2, which cannot read actions, remains the default.
+Both stay surprised by pushes they are not told about. Supplied physics recovers most of the gain
+for free. The learned variant recovers more, because its memory also learns what the push means for
+the motion that follows. The price of the learned variant is ordinary forecasting, especially at
+landings (33 vs 27 mm at 0.5 s, 3-seed means; `docs/design.md`). That is why v2 remains the default.
 
 The gravity-given network (`learned_g`, 1 seed) is about equal on the all-window medians. It is
 better in bounces (13.5 vs 37-39 mm at 0.5 s), where knowing g exactly still helps.

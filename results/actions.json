@@ -1,6 +1,6 @@
 {
  "harness": "lrn.actions",
- "date": "2026-09-24T00:51",
+ "date": "2026-09-24T00:52",
  "q_scale": 2.0,
  "rows": [
   {
@@ -16,10 +16,10 @@
    "name": "learned_s0",
    "uses_actions": false,
    "announced": true,
-   "multi_correct": 0.7054573893547058,
-   "multi_swapped": 0.0008679983438923955,
-   "push_nis_p50": 231.35317993164062,
-   "push_flagged": 0.99798184633255
+   "multi_correct": 0.8216482996940613,
+   "multi_swapped": 0.0013019974576309323,
+   "push_nis_p50": 4.582793235778809,
+   "push_flagged": 0.23410695791244507
   },
   {
    "name": "learned_s1",
@@ -34,10 +34,10 @@
    "name": "learned_s1",
    "uses_actions": false,
    "announced": true,
-   "multi_correct": 0.7104236483573914,
-   "multi_swapped": 0.0008020743844099343,
-   "push_nis_p50": 231.77737426757812,
-   "push_flagged": 0.99798184633255
+   "multi_correct": 0.8700090050697327,
+   "multi_swapped": 0.0025875139981508255,
+   "push_nis_p50": 5.110865592956543,
+   "push_flagged": 0.27648839354515076
   },
   {
    "name": "learned_s2",
@@ -52,10 +52,10 @@
    "name": "learned_s2",
    "uses_actions": false,
    "announced": true,
-   "multi_correct": 0.7052925825119019,
-   "multi_swapped": 0.0009119476308114827,
-   "push_nis_p50": 231.2904052734375,
-   "push_flagged": 0.99798184633255
+   "multi_correct": 0.8481167554855347,
+   "multi_swapped": 0.0015876678517088294,
+   "push_nis_p50": 5.998493194580078,
+   "push_flagged": 0.3168516755104065
   },
   {
    "name": "learned_actions_s0",

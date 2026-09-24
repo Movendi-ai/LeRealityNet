@@ -74,7 +74,12 @@ class Tracker:
             self.hist = hist.clone()
 
     def predict(self, action: torch.Tensor | None = None) -> None:
-        """action: (B, 3) commanded velocity impulse for this frame, used by models that take actions."""
+        """action: (B, 3) commanded velocity impulse for this frame. A model that reads actions gets
+        it as an input; for any other model the filter applies it to its own velocity (known physics:
+        an impulse changes the velocity by exactly dv)."""
+        if action is not None and not getattr(self.pred, "uses_actions", False):
+            self.v = self.v + action
+            action = None
         if self.recurrent and getattr(self.pred, "uses_actions", False):
             if action is None:
                 action = torch.zeros_like(self.v)

@@ -254,6 +254,10 @@ v2-actions:
 | multi-body correct | 97.2 % | 96.9 % |
 | identity 1 s, AUROC | 0.97, 0.999 | 0.97, 0.999 |
 
+**Supplied physics instead.** With the filter adding the announced impulse to its velocity (v2
+unchanged), announced pushes reach 82.2-87.0 % of associations correct (median push NIS 4.6-6.0), at
+no cost to ordinary accuracy. This is now the default for any model that does not read actions.
+
 **Decision.** Landings got 23 % worse, so v2 stays the default and v2-actions ships as a variant.
 It is the same pattern as training with unannounced pushes (open problem 4): half-pushed training
 data makes the model hedge.
