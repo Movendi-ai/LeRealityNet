@@ -1,61 +1,61 @@
 {
  "harness": "lrn.actions",
- "date": "2026-09-24T00:52",
+ "date": "2026-09-24T05:07",
  "q_scale": 2.0,
  "rows": [
   {
    "name": "learned_s0",
    "uses_actions": false,
    "announced": false,
-   "multi_correct": 0.7054573893547058,
-   "multi_swapped": 0.0008679983438923955,
-   "push_nis_p50": 231.35317993164062,
+   "multi_correct": 0.704649806022644,
+   "multi_swapped": 0.0005328850238583982,
+   "push_nis_p50": 236.5252227783203,
    "push_flagged": 0.99798184633255
   },
   {
    "name": "learned_s0",
    "uses_actions": false,
    "announced": true,
-   "multi_correct": 0.8216482996940613,
-   "multi_swapped": 0.0013019974576309323,
-   "push_nis_p50": 4.582793235778809,
-   "push_flagged": 0.23410695791244507
+   "multi_correct": 0.842227578163147,
+   "multi_swapped": 0.0013184784911572933,
+   "push_nis_p50": 5.085051536560059,
+   "push_flagged": 0.2623612582683563
   },
   {
    "name": "learned_s1",
    "uses_actions": false,
    "announced": false,
-   "multi_correct": 0.7104236483573914,
-   "multi_swapped": 0.0008020743844099343,
-   "push_nis_p50": 231.77737426757812,
-   "push_flagged": 0.99798184633255
+   "multi_correct": 0.707506537437439,
+   "multi_swapped": 0.0009009602945297956,
+   "push_nis_p50": 238.09368896484375,
+   "push_flagged": 0.9989908933639526
   },
   {
    "name": "learned_s1",
    "uses_actions": false,
    "announced": true,
-   "multi_correct": 0.8700090050697327,
-   "multi_swapped": 0.0025875139981508255,
-   "push_nis_p50": 5.110865592956543,
-   "push_flagged": 0.27648839354515076
+   "multi_correct": 0.8504241108894348,
+   "multi_swapped": 0.001741490326821804,
+   "push_nis_p50": 4.802005767822266,
+   "push_flagged": 0.25731584429740906
   },
   {
    "name": "learned_s2",
    "uses_actions": false,
    "announced": false,
-   "multi_correct": 0.7052925825119019,
-   "multi_swapped": 0.0009119476308114827,
-   "push_nis_p50": 231.2904052734375,
+   "multi_correct": 0.7001835107803345,
+   "multi_swapped": 0.0008130617206916213,
+   "push_nis_p50": 236.0753936767578,
    "push_flagged": 0.99798184633255
   },
   {
    "name": "learned_s2",
    "uses_actions": false,
    "announced": true,
-   "multi_correct": 0.8481167554855347,
-   "multi_swapped": 0.0015876678517088294,
-   "push_nis_p50": 5.998493194580078,
-   "push_flagged": 0.3168516755104065
+   "multi_correct": 0.8380358815193176,
+   "multi_swapped": 0.0016535917529836297,
+   "push_nis_p50": 5.16151237487793,
+   "push_flagged": 0.19979818165302277
   },
   {
    "name": "learned_actions_s0",

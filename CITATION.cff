@@ -13,7 +13,7 @@ authors:
     given-names: "Luc"
 license: MIT
 repository-code: "https://github.com/Movendi-ai/LeRealityNet"
-version: "0.2.0"
+version: "0.2.1"
 keywords:
   - physical AI
   - world model

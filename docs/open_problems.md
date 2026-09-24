@@ -1,30 +1,30 @@
 # Open problems
 
 Each problem below is small enough for a student project and measured by a harness that already
-exists. For each one: the number to beat (v2, `results/*.json`), the command that measures it, and
+exists. For each one: the number to beat (v2.1, `results/*.json`), the command that measures it, and
 where to start. Please open an issue before you start, so that efforts do not collide.
 
 ## 1. Free flight: learn the parabola
 
-**Status.** In free flight at 0.5 s, v2 is 9.5-11.6 mm off (v1.1: 21-24, v1: 35-40). It now beats
-a least-squares parabola through the same 32 frames (14.4 mm). The ballistic model given the true g
+**Status.** In free flight at 0.5 s, v2.1 is 8.1-9.2 mm off (v2: 9.5-11.6, v1.1: 21-24, v1: 35-40).
+It beats a least-squares parabola through the same 32 frames (14.4 mm). The ballistic model given the true g
 is 5.1 mm off.
 
 **Measured by:** `python -m lrn.gate`, the "free" column at h = 30.
 
 **Question.** Can a learned model match an analytic one in the regime where the analytic one is
-right, without losing the regimes where it is wrong (landing 25-28 mm, bounce 37-39 mm)? Can a
+right, without losing the regimes where it is wrong (landing 18.5-19.8 mm, bounce 36.3-37.8 mm)? Can a
 learned model reach the ballistic model's 5 mm without being told g?
 
 **Starting points.**
-- v2's latent already carries gravity (probe R² 0.45 after 90 frames), but not perfectly. A larger
+- v2.1's latent already carries gravity (probe R² 0.42 after 90 frames), but not perfectly. A larger
   or better-trained latent, or an explicit per-body gravity estimate inside it, may close the rest.
 - Mixture-of-experts gating on contact.
 
 ## 2. Calibrated long-horizon uncertainty
 
-**Status.** v2's 1-sigma coverage is 0.83-0.84 at 0.133 s and 0.88-0.89 at 0.5 s, against the
-0.683 of a Gaussian. In the loop, one noise scale is tuned per model (x2 for v2).
+**Status.** v2.1's 1-sigma coverage is 0.83-0.84 at 0.133 s and 0.88 at 0.5 s, against the 0.683
+of a Gaussian. In the loop, one noise scale is tuned per model (x2-x4 for v2.1).
 
 **Measured by:** `python -m lrn.gate`, the calibration tables.
 
@@ -39,8 +39,8 @@ bounce?
 
 ## 3. Bounces with hidden restitution
 
-**Status.** At a bounce, h = 30 is 37-39 mm off. It is 13.5 mm when the network is given g.
-Restitution (0.1-0.7) is never given. v2's latent decodes restitution only weakly (probe R² 0.21
+**Status.** At a bounce, h = 30 is 36.3-37.8 mm off. It is 11.9 mm when the network is given g.
+Restitution (0.1-0.7) is never given. v2.1's latent decodes restitution only weakly (probe R² 0.25
 after 90 frames).
 
 **Measured by:** `python -m lrn.gate`, the "bounce" column.
@@ -51,8 +51,8 @@ it carry that estimate as a latent per-object state across occlusions?
 ## 4. Learned association
 
 **Status.**
-- v2 associates by greedy NIS inside a 99 % gate: 96.9-97.4 % of decisions correct, 0.02 % swaps.
-  Under unexpected pushes it drops to about 71 % correct (H2).
+- v2.1 associates by greedy NIS inside a 99 % gate: 96.9-97.5 % of decisions correct, 0.01-0.05 %
+  swaps. Under unexpected pushes it drops to about 70 % correct (H2).
 - Two recovery rules made things worse on earlier models (tried on v1 and v1.1, not re-run on v2),
   and both are negative results worth knowing:
   - handing leftover observations to leftover tracks without a gate (see `lrn/multi.py`);
@@ -89,9 +89,10 @@ confident about physics and still recovers quickly from the impossible is the op
 ## 5. Actions without hedging
 
 **Status.** `checkpoints/v2-actions/` reads commanded pushes: 92.4-93.0 % of associations correct
-under announced pushes. v2 with the impulse applied by the filter reaches 82.2-87.0 %, and without
-the announcement it gets about 71 %. It is still surprised by unannounced ones (99.8 % flagged).
-But trained on half-pushed data, it is worse than v2 on ordinary landings (33 vs 27 mm at 0.5 s).
+under announced pushes. v2.1 with the impulse applied by the filter reaches 83.8-85.0 %, and
+without the announcement it gets about 70 %. It is still surprised by unannounced ones (99.8 % flagged).
+But trained on half-pushed data, it is worse on ordinary landings (33 mm at 0.5 s, against 27 mm for
+v2 at the same training length and 19 mm for v2.1).
 
 **Measured by:** `python -m lrn.actions` and `python -m lrn.gate`.
 
@@ -101,7 +102,7 @@ impulse added to the filter's velocity directly), or curriculum training.
 
 ## 6. Surprise that explains itself
 
-**Status.** NIS separates unphysical pushes from landings with AUROC 0.999 (v2), with no landing
+**Status.** NIS separates unphysical pushes from landings with AUROC 0.999 (v2.1), with no landing
 flagged at the threshold that catches 95 % of pushes. It only says how surprising an observation is.
 
 **Measured by:** `python -m lrn.loop`, the surprise tables.

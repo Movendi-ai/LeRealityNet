@@ -38,7 +38,7 @@ def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
     return torch.cat(e8).median().item(), torch.cat(e30).median().item()
 
 
-def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int = 1024,
+def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int = 1024,
           horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "cpu",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
@@ -122,7 +122,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--g-given", action="store_true")
-    ap.add_argument("--steps", type=int, default=10000)
+    ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--batch", type=int, default=1024)
     ap.add_argument("--horizon", type=int, default=30)
     ap.add_argument("--width", type=int, default=128)

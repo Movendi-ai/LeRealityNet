@@ -6,7 +6,8 @@
   acceleration plus a per-axis sigma, which is the control input and process noise Q of a Kalman
   filter's predict step.
 - **Data:** a built-in simulator (`lrn/sim.py`). Ground truth is exact, and the whole dataset fits in RAM.
-- **Compute:** a laptop. One v2 model trains in just under an hour on a laptop CPU (about 58 min).
+- **Compute:** a laptop. One v2.1 model (20k steps) trains in about two hours on a laptop CPU
+  (115 min with three in parallel).
 
 ## The contract
 
@@ -233,6 +234,21 @@ from 5 frames after reappearance, and an NLL of +130 to +189 per observation. Re
   and the intervals are about 5x wider.
 - **Noise-scale ties** went to the grid edge: v2 seed 0 got x8 on a 2-in-4,000 margin. Ties now go
   to the smallest scale.
+
+## v2.1: the same model, trained twice as long (24 Sep 2026, same rule)
+
+v2's validation curves were still falling at 10k steps (best checkpoint at 9000-10000 for every
+seed), so the same model was trained for 20k steps, 3 seeds. 3-seed means, v2 -> v2.1:
+
+| check | v2 | v2.1 |
+|---|---|---|
+| all, h = 8 / h = 30 | 0.94 / 2.17 mm | 0.90 / 2.05 mm |
+| free / landing / bounce, h = 30 | 10.9 / 26.8 / 38.0 mm | 8.7 / 19.0 / 37.1 mm |
+| loop identity at 1 s, AUROC | 0.97, 0.999 | 0.97, 0.999 |
+| multi-body correct | 97.2 % | 97.1 % |
+
+It passed every check and became the default (`checkpoints/v2.1/`; v2 is kept). The published tables
+are v2.1.
 
 ## Actions: a variant, not the default (24 Sep 2026)
 

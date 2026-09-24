@@ -1,6 +1,6 @@
 """Commanded vs unexpected interventions: does a model that reads actions use them?
 
-    python -m lrn.actions --models checkpoints/v2/learned_s0.pt out/models/<action model>.pt
+    python -m lrn.actions --models checkpoints/v2.1/learned_s0.pt out/models/<action model>.pt
 
 The same pushes, twice: unannounced (an unexpected intervention) and announced as an action input
 (a commanded intervention, e.g. a robot's own push). A reality model should account for the
@@ -32,7 +32,7 @@ ROOT = OUT.parent
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models, else checkpoints/v2)")
+    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models, else checkpoints/v2.1)")
     ap.add_argument("--q-scale", type=float, default=2.0, help="the loop noise scale (v2's tuned x2)")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()

@@ -174,7 +174,7 @@ def main() -> None:
     ap.add_argument("--windows", type=int, default=100000)
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--models", nargs="*",
-                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v2)")
+                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v2.1)")
     ap.add_argument("--publish", action="store_true",
                     help="write results/gate.json and docs/results.md (the published, tracked tables)")
     a = ap.parse_args()

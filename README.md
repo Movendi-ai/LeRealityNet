@@ -5,7 +5,7 @@ predict-observe-compare-correct loop, small enough to train, test and take apart
 
 ![0.5 s predictions on a held-out trajectory](docs/img/hero.gif)
 
-*One held-out trajectory, seen from the side (LeRealityNet v2). From its last 32 noisy observations,
+*One held-out trajectory, seen from the side (LeRealityNet v2.1). From its last 32 noisy observations,
 each model predicts the next 0.5 s (dots: path end). The box is coming down from a bounce. The
 quadratic fit and constant velocity send it through the belt. LeRealityNet lands it on the belt and
 follows the belt inside its 1-sigma ellipse (dashed), although it was never told the gravity
@@ -30,7 +30,7 @@ the first experiments, with exact ground truth and honest baselines:
 
 - **The world.** Small boxes fall, bounce, ride a moving belt and drop off its end. Every trajectory
   has its own hidden gravity (1-25 m/s²), belt speed, restitution and friction.
-- **The model (v2).** Each body carries a **persistent latent state** of 64 numbers, updated
+- **The model (v2.1).** Each body carries a **persistent latent state** of 64 numbers, updated
   every frame by a recurrent cell (GRU) from what the loop just learned about the body. A small
   head reads the next acceleration and its uncertainty from that state and the local geometry. That
   output is exactly the control input and process noise of a Kalman filter. The model never re-reads
@@ -39,10 +39,10 @@ the first experiments, with exact ground truth and honest baselines:
 - **The benchmark.** Five questions a reality model must answer, with fixed seeds, runnable baselines
   and a one-line API for your own model: [docs/benchmark.md](docs/benchmark.md).
 
-Everything runs on a CPU: under an hour to train one model, and under a minute for each benchmark.
+Everything runs on a CPU: about two hours to train one model, and under a minute for each benchmark.
 The world is simulated, so the ground truth is exact and nothing needs downloading.
 
-## Results (v2, 3 seeds, held-out test sets)
+## Results (v2.1, 3 seeds, held-out test sets)
 
 **Where will it be?** Median position error over 100,000 test windows. Every baseline starts from
 a least-squares fit whose length was chosen on validation (`python -m lrn.baselines`).
@@ -53,10 +53,10 @@ a least-squares fit whose length was chosen on validation (`python -m lrn.baseli
 | constant velocity | 2.6 mm | 7.1 mm | 406 mm | 291 mm | 264 mm |
 | ballistic, **given the true gravity** | 2.4 mm | 6.4 mm | **5.1 mm** | 731 mm | 109 mm |
 | quadratic fit (gravity estimated from 32 frames) | 4.0 mm | 44.5 mm | 14.4 mm | 722 mm | 309 mm |
-| **LeRealityNet v2** (never given gravity) | **0.9 mm** | **2.2 mm** | 9.5-11.6 mm | **25-28 mm** | **37-39 mm** |
+| **LeRealityNet v2.1** (never given gravity) | **0.9 mm** | **2.0-2.1 mm** | 8.1-9.2 mm | **18.5-19.8 mm** | **36.3-37.8 mm** |
 
 LeRealityNet is the only model that holds across regimes:
-- landings: more than 10x better than the best baseline;
+- landings: about 15x better than the best baseline;
 - bounces: about 3x better;
 - on the belt and at rest: about 4x better.
 
@@ -71,7 +71,7 @@ appears 2-20 cm away when it comes back. [Full tables](docs/results_loop.md).
 | constant velocity | 0.92 / 0.84 / 0.75 / 0.62 | 188 mm |
 | ballistic, given the true gravity | 0.93 / 0.84 / 0.73 / 0.59 | 195 mm |
 | quadratic fit | 0.90 / 0.79 / 0.63 / 0.50 | 485 mm |
-| **LeRealityNet v2** | **1.00 / 1.00 / 0.99 / 0.97** | **6.6-7.0 mm** |
+| **LeRealityNet v2.1** | **1.00 / 1.00 / 0.99 / 0.97** | **5.6-6.6 mm** |
 
 **Did something impossible happen?** Half the test trajectories get one unphysical push. A model
 that knows physics should flag the push and not the landings.
@@ -80,7 +80,7 @@ that knows physics should flag the push and not the landings.
 |---|---|---|
 | constant velocity | 0.28 | 87 % |
 | quadratic fit | 0.28 | 87 % |
-| **LeRealityNet v2** | **0.999** | **0.0 %** |
+| **LeRealityNet v2.1** | **0.999** | **0.0 %** |
 
 **Several bodies, unlabeled observations.** Four bodies per scene. Each is hidden at random, and the
 sensor never says which observation is which. [Full table](docs/results_multi.md).
@@ -88,7 +88,7 @@ sensor never says which observation is which. [Full table](docs/results_multi.md
 | process model | associations correct | identity swaps | tracks holding their own body at its last sighting |
 |---|---|---|---|
 | constant velocity | 57.9 % | 6.4 % | 40 % |
-| **LeRealityNet v2** | **96.9-97.4 %** | **0.02 %** | **97 %** |
+| **LeRealityNet v2.1** | **96.9-97.5 %** | **0.01-0.05 %** | **97 %** |
 
 ![Identity through occlusion, seen from above](docs/img/multi.gif)
 
@@ -97,7 +97,7 @@ is a ring in the color of the body it should follow, with a dot in the color of 
 observation it currently holds. On the left, constant velocity loses track and swaps identities
 (rings and dots disagree). On the right, LeRealityNet keeps every body.*
 
-Filtering with every frame observed: 0.56-0.57 mm median error, against 2.0 mm for the raw
+Filtering with every frame observed: 0.54-0.64 mm median error, against 2.0 mm for the raw
 observations and 1.82 mm with constant velocity.
 
 ![Forecasting error by regime](docs/img/forecast.png)
@@ -108,16 +108,16 @@ observations and 1.82 mm with constant velocity.
 Gravity, belt speed, restitution and friction are never given to the model. After the loop has
 watched a body for a while, a linear probe is fitted from the state the model carries to each
 hidden variable, and scored on held-out trajectories (R²: 1 = fully decodable, 0 = no better than
-guessing the mean). One seed (v2 and v1.1 seed 0); [full table](docs/results_probe.md).
+guessing the mean). One seed (v2.1 and v1.1 seed 0); [full table](docs/results_probe.md).
 
 | state probed | gravity after 45 / 90 / 150 frames | belt speed after 90 frames | restitution after 90 frames |
 |---|---|---|---|
-| **v2 latent state** (64 numbers) | **0.61 / 0.45 / 0.36** | **0.45** | **0.21** |
+| **v2.1 latent state** (64 numbers) | **0.58 / 0.42 / 0.33** | **0.44** | **0.25** |
 | v1.1 window MLP's hidden features (128) | 0.42 / 0.31 / 0.22 | 0.21 | 0.13 |
 | raw 32-frame window of positions (96) | 0.10 / 0.02 / 0.00 | 0.07 | -0.01 |
 
 After most bodies have landed, the recent window no longer shows gravity. The latent state keeps
-more of it than the window MLP's features (R² 0.36 vs 0.22 at 150 frames), though it also decays.
+more of it than the window MLP's features (R² 0.33 vs 0.22 at 150 frames), though it also decays.
 Decodability shows the information is there, not that the model uses it. Friction is not decodable
 from any state (R² about 0), since it only shows while a body slides. Belt speed, restitution and friction are hidden per-trajectory variables that the model
 may or may not need to represent; the probe measures what it chose to keep.
@@ -126,7 +126,7 @@ may or may not need to represent; the probe measures what it chose to keep.
 
 LeRealityNet tests the first two falsifiable hypotheses of the reality-model position paper
 (L. H. Leroy, *Reality Models Must Discover Their Own Dimensions*, in preparation), section 6.
-Numbers are for v2 over 3 seeds; [full tables](docs/results_hypotheses.md).
+Numbers are for v2.1 over 3 seeds; [full tables](docs/results_hypotheses.md).
 
 **H1: persistence improves prediction when observations are missing.** Same model, same filter,
 and a body hidden for 0.5 s. Three conditions:
@@ -136,9 +136,9 @@ and a body hidden for 0.5 s. Three conditions:
 
 | after a 0.5 s gap | state error, next 10 frames | NLL per observation | 0.5 s forecast from 5 frames after | identity at reappearance |
 |---|---|---|---|---|
-| persist | **0.9 mm** | **-15.0** | **2.4-2.7 mm** | **0.99** |
-| truncate | 4.4-5.0 mm | +130 to +189 | 55-90 mm | 0.17-0.18 |
-| reset | 1.5 mm | -13.6 | 11.2-11.5 mm | n/a |
+| persist | **0.9 mm** | **-15.0 to -15.1** | **2.2-2.8 mm** | **0.99** |
+| truncate | 2.5-5.8 mm | +22 to +224 | 43-85 mm | 0.16-0.18 |
+| reset | 1.4 mm | -13.6 to -13.7 | 11.3-11.4 mm | n/a |
 
 Supported in this testbed. For a model with a persistent memory, holding a stale state (truncate) is worse
 than forgetting it (reset), and both are far worse than persisting. The forecast column continues
@@ -153,8 +153,8 @@ picks the widest gate on its grid):
 
 | association | ordinary scenes: correct / swaps | scenes with unexpected pushes: correct / swaps |
 |---|---|---|
-| LeRealityNet v2, predicted | **96.9-97.4 % / 0.02 %** | **70.5-71.0 % / 0.08-0.09 %** |
-| LeRealityNet v2, last position | 41.3-43.2 % / 7.9-8.9 % | 37.1-38.8 % / 8.3-9.5 % |
+| LeRealityNet v2.1, predicted | **96.9-97.7 % / 0.01-0.02 %** | **70.0-70.8 % / 0.05-0.09 %** |
+| LeRealityNet v2.1, last position | 40.5-42.3 % / 8.0-8.9 % | 36.2-37.6 % / 8.6-9.7 % |
 | constant velocity, predicted | 63.1 % / 11.1 % | 61.9 % / 11.5 % |
 | constant velocity, last position | 57.0 % / 18.8 % | 55.3 % / 19.3 % |
 
@@ -166,28 +166,29 @@ moves (63 % to 62 %). A confident model is hurt more by the impossible, although
 
 A reality model should account for the actions it knows about and stay surprised by the ones it
 does not. An announced push can be accounted for in two ways:
-- **Supplied physics:** the filter adds the commanded velocity impulse to its own velocity. v2 is
+- **Supplied physics:** the filter adds the commanded velocity impulse to its own velocity. v2.1 is
   unchanged, and this is the default for any model that does not read actions.
-- **Learned:** the optional variant in `checkpoints/v2-actions/` reads the impulse as an input, in
-  its head and in its memory. It was trained with half the training trajectories pushed once and
-  every push announced.
+- **Learned:** the optional variant in `checkpoints/v2-actions/` (the v2 architecture, 10k steps)
+  reads the impulse as an input, in its head and in its memory. It was trained with half the
+  training trajectories pushed once and every push announced.
 
 Same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
 
 | model, push | associations correct | push surprise (median NIS) | pushes flagged |
 |---|---|---|---|
-| v2, push not announced | 70.5-71.0 % | 231-232 | 99.8 % |
-| v2, push announced, applied by the filter | 82.2-87.0 % | 4.6-6.0 | 23-32 % |
+| v2.1, push not announced | 70.0-70.8 % | 236-238 | 99.8-99.9 % |
+| v2.1, push announced, applied by the filter | 83.8-85.0 % | 4.8-5.2 | 20-26 % |
 | v2-actions, push not announced | 70.8-71.0 % | 229-233 | 99.8 % |
 | **v2-actions, push announced, read by the model** | **92.4-93.0 %** | **6.9-7.1** | **28 %** |
 
 Both stay surprised by pushes they are not told about. Supplied physics recovers most of the gain
 for free. The learned variant recovers more, because its memory also learns what the push means for
 the motion that follows. The price of the learned variant is ordinary forecasting, especially at
-landings (33 vs 27 mm at 0.5 s, 3-seed means; `docs/design.md`). That is why v2 remains the default.
+landings (33 mm at 0.5 s, against 27 mm for v2 at the same training length and 19 mm for v2.1;
+`docs/design.md`). That is why v2.1, which does not read actions, remains the default.
 
 The gravity-given network (`learned_g`, 1 seed) is about equal on the all-window medians. It is
-better in bounces (13.5 vs 37-39 mm at 0.5 s), where knowing g exactly still helps.
+better in bounces (11.9 vs 36-38 mm at 0.5 s), where knowing g exactly still helps.
 [docs/design.md](docs/design.md) tells how each number was reached, including the mistakes the
 harnesses caught and the ideas that failed.
 
@@ -205,7 +206,7 @@ pytest -q                             # 20 tests, ~20 s
 On Linux without a GPU, install the CPU build of torch first (a much smaller download):
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
 
-**See it.** The shipped checkpoints in `checkpoints/v2/` are used when you have not trained your own.
+**See it.** The shipped checkpoints in `checkpoints/v2.1/` are used when you have not trained your own.
 
 ```bash
 python examples/tour.py               # 5 s: one box through an occlusion and a push, frame by frame
@@ -220,7 +221,7 @@ to scrub, or press play.
 **Train it.**
 
 ```bash
-python -m lrn.train --seed 0          # v2 (latent), under an hour on a laptop CPU -> out/models/learned_s0.pt
+python -m lrn.train --seed 0          # v2.1 (latent, 20k steps), about 2 h on a laptop CPU -> out/models/learned_s0.pt
 python -m lrn.train --seed 0 --g-given   # the ceiling: gravity handed to the network
 python -m lrn.train --seed 0 --arch mlp  # v1.1: the 32-frame window MLP with a residual on a parabola (~40 min)
 ```
@@ -235,8 +236,8 @@ python -m lrn.gate                    # forecasting
 python -m lrn.loop                    # persistence, identity, surprise, filtering (tunes the noise scales)
 python -m lrn.multi                   # several bodies (after lrn.loop: it uses those tuned scales)
 python -m lrn.hypotheses              # H1 and H2 of the position paper (after lrn.loop)
-python -m lrn.probe --model checkpoints/v2/learned_s0.pt --mlp checkpoints/v1.1/learned_s0.pt
-python -m lrn.actions --models checkpoints/v2/learned_s0.pt checkpoints/v2-actions/learned_actions_s0.pt
+python -m lrn.probe --model checkpoints/v2.1/learned_s0.pt --mlp checkpoints/v1.1/learned_s0.pt
+python -m lrn.actions --models checkpoints/v2.1/learned_s0.pt checkpoints/v2-actions/learned_actions_s0.pt
 pip install -e ".[plots]" && python scripts/make_figures.py   # the figures, into out/img/
 ```
 
@@ -336,21 +337,23 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
 4. **Replace the window with a persistent memory** (v2). A 64-number recurrent state per body,
    trained in the loop, beat the window model on every benchmark on 3-seed means (a tie at the
    0.1 s gap), halved free flight again, and keeps more of the hidden gravity after the body has
-   landed (probe R² 0.36 vs 0.22).
+   landed (probe R² 0.33 vs 0.22 for v2.1).
+5. **Train it longer** (v2.1). 20k steps instead of 10k: landings at 0.5 s from 27 to 19 mm, and
+   free flight from 11 to 9 mm.
 
-## Limits (v0 world, v2 model)
+## Limits (v0 world, v2.1 model)
 
 - **Hand-specified structure.** The Kalman filter's state (position, velocity, covariance), the
   measurement model and the association (hard, greedy on NIS) are given. The support space is 3-D
   space. The dynamics and a compact per-body memory are learned.
 - **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
   97 % to about 71 % correct (H2). Two recovery rules were tried on earlier models (v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
-- **Bounces** remain the hardest regime (restitution is hidden): 37-39 mm at 0.5 s, against 13.5 mm
+- **Bounces** remain the hardest regime (restitution is hidden): 36-38 mm at 0.5 s, against 12 mm
   when gravity is given.
 - **Scope.** Translation only: no rotation. Bodies do not collide with each other. Observations are
   box centres, not point clouds. Frames arrive at a fixed 60 Hz (missing frames are handled,
   irregular timestamps are not).
-- **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88-0.89 at
+- **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88 at
   0.5 s, against 0.683). In the loop, one noise scale is tuned per model.
 - **Simulated world.** The point is a clean, exact testbed for ideas that then have to survive real
   sensors.
