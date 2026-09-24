@@ -36,12 +36,16 @@ def context(p: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
 class LatentNet(nn.Module):
     recurrent = True
 
-    def __init__(self, width: int = 128, g_given: bool = False):
+    def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False):
+        """actions=True: the model also reads the commanded velocity impulse of each frame (an
+        announced push), in the head (to predict its effect) and in the memory update."""
         super().__init__()
         self.g_given = g_given
         self.width = width
-        self.cell = nn.GRUCell(N_X + (1 if g_given else 0), LATENT)
-        self.head = nn.Sequential(nn.Linear(LATENT + 12 + 3, width), nn.GELU(),
+        self.uses_actions = actions
+        na = 3 if actions else 0
+        self.cell = nn.GRUCell(N_X + (1 if g_given else 0) + na, LATENT)
+        self.head = nn.Sequential(nn.Linear(LATENT + 12 + 3 + na, width), nn.GELU(),
                                   nn.Linear(width, width), nn.GELU(), nn.Linear(width, 6))
         nn.init.zeros_(self.head[-1].weight)
         nn.init.zeros_(self.head[-1].bias)
@@ -53,17 +57,22 @@ class LatentNet(nn.Module):
     def init_latent(self, n: int, device) -> torch.Tensor:
         return torch.zeros(n, LATENT, device=device)
 
-    def update_latent(self, h, innov, seen, p, v, scene):
+    def update_latent(self, h, innov, seen, p, v, scene, action=None):
         """innov: (B, 3) normalised innovation y / sqrt(S) (ignored where not seen)."""
         x = [torch.where(seen[:, None], innov.clamp(-5, 5), torch.zeros_like(innov)),
              seen[:, None].float(), v, context(p, scene)]
         if self.g_given:
             x.append(scene[:, S["g"]:S["g"] + 1] / 10.0)
+        if self.uses_actions:
+            x.append(action if action is not None else torch.zeros_like(v))
         return self.cell(torch.cat(x, dim=1), h)
 
-    def accel_latent(self, h, p, v, scene):
+    def accel_latent(self, h, p, v, scene, action=None):
         from .model import A_SCALE, LOG_SIG_RANGE, soft_range
-        out = self.head(torch.cat([h, context(p, scene), v], dim=1))
+        x = [h, context(p, scene), v]
+        if self.uses_actions:
+            x.append(action if action is not None else torch.zeros_like(v))
+        out = self.head(torch.cat(x, dim=1))
         return out[:, :3] * A_SCALE, torch.exp(soft_range(out[:, 3:6], *LOG_SIG_RANGE))
 
     def accel(self, hist, v, scene):                 # not used: the loop calls accel_latent

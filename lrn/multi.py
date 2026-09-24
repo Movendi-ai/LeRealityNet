@@ -76,13 +76,17 @@ def associate(nis: torch.Tensor) -> torch.Tensor:
 
 
 def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma_a: float,
-          recover: bool = False, states: bool = False, attribution: str = "predicted") -> dict:
+          recover: bool = False, states: bool = False, attribution: str = "predicted",
+          actions: bool = False) -> dict:
     """states=True also returns the per-frame track means and variances (for the viewer).
+    actions=True announces each push to models that take actions (a commanded intervention).
     attribution="static" associates with each track's last corrected position instead of its
     prediction (the filter still predicts and corrects): the H2 ablation of the reality-model draft."""
     n, frames = es.n, es.frames
     g = n // k
-    trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a)
+    allt = torch.arange(n)
+    ah = es.action_at(allt[:, None], torch.arange(T)[None].expand(n, -1)) if actions else None
+    trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a, act_hist=ah)
     own = torch.arange(n) % k                                   # body index of each track inside its group
     took = torch.full((n, frames), -2, dtype=torch.long)       # -2 before start, -1 none, else body index
     means = torch.zeros(n, frames, 3)
@@ -90,7 +94,7 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
     with torch.no_grad():
         last = trk.p.clone()                                    # last corrected position per track
         for f in range(T, frames):
-            trk.predict()
+            trk.predict(es.action_at(allt, torch.full_like(allt, f)) if actions else None)
             z = es.obs[:, f].reshape(g, k, 3)                   # observations of the group's bodies
             v = vis[:, f].reshape(g, k)
             p = (trk.p if attribution == "predicted" else last).reshape(g, k, 3)

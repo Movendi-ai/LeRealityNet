@@ -50,7 +50,7 @@ class Tracker:
     """A batch of independent Kalman filters, one body each, with a pluggable process model."""
 
     def __init__(self, pred, hist: torch.Tensor, scene: torch.Tensor, q_scale: float = 1.0,
-                 sigma_a: float = 1.0):
+                 sigma_a: float = 1.0, act_hist: torch.Tensor | None = None):
         self.pred, self.scene = pred, scene
         self.q_scale, self.sigma_a = q_scale, sigma_a
         self.hist = hist.clone()
@@ -69,12 +69,18 @@ class Tracker:
             self.P11 = torch.ones(n, 3, device=dev)
             seen = torch.ones(n, dtype=torch.bool, device=dev)
             for k in range(1, hist.shape[1]):
-                self.predict()
+                self.predict(None if act_hist is None else act_hist[:, k])
                 self.correct(hist[:, k], seen)
             self.hist = hist.clone()
 
-    def predict(self) -> None:
-        if self.recurrent:
+    def predict(self, action: torch.Tensor | None = None) -> None:
+        """action: (B, 3) commanded velocity impulse for this frame, used by models that take actions."""
+        if self.recurrent and getattr(self.pred, "uses_actions", False):
+            if action is None:
+                action = torch.zeros_like(self.v)
+            self.last_action = action
+            a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene, action)
+        elif self.recurrent:
             a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene)
         else:
             a, sa = self.pred.accel(self.hist, self.v, self.scene)
@@ -103,7 +109,10 @@ class Tracker:
         self.P00 = torch.where(m, P00, self.P00)
         self.P01 = torch.where(m, P01, self.P01)
         self.P11 = torch.where(m, P11, self.P11)
-        if self.recurrent:
+        if self.recurrent and getattr(self.pred, "uses_actions", False):
+            self.h = self.pred.update_latent(self.h, y / S.sqrt(), seen, self.p, self.v, self.scene,
+                                             getattr(self, "last_action", torch.zeros_like(self.v)))
+        elif self.recurrent:
             self.h = self.pred.update_latent(self.h, y / S.sqrt(), seen, self.p, self.v, self.scene)
         self.hist = torch.cat([self.hist[:, 1:], torch.where(m, z, self.p)[:, None]], dim=1)
 
@@ -113,18 +122,22 @@ WARMUP = 10       # observed frames the filter settles on first (not scored)
 MAX_GAP = 45      # longest training occlusion (0.75 s)
 
 
-def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: torch.Generator
-             ) -> torch.Tensor:
+def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: torch.Generator,
+             actions: bool = False) -> torch.Tensor:
     """Train the process model inside the loop it will run in: the same Kalman filter, differentiable,
     over SEG frames with random occlusion gaps; at every frame the true position is scored under the
     filter's predicted distribution N(p', P'_pp), then the filter corrects if the frame is seen.
     Only a sequence of consistent per-frame accelerations, and a Q the filter can use, scores well."""
-    hist = es.batch(traj, t0, 1).hist
-    trk = Tracker(net, hist, es.scene[traj])
+    b0 = es.batch(traj, t0, 1)
+    hist = b0.hist
+    trk = Tracker(net, hist, es.scene[traj], act_hist=b0.act_hist if actions else None)
+
+    def act(f):
+        return es.action_at(traj, f) if actions else None
     settle = contextlib.nullcontext() if getattr(net, "recurrent", False) else torch.no_grad()
     with settle:                                               # settle on observed frames
         for k in range(1, WARMUP + 1):
-            trk.predict()
+            trk.predict(act(t0 + k))
             trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool, device=hist.device))
     b = len(traj)
     seen = torch.ones(b, SEG, dtype=torch.bool)
@@ -138,7 +151,7 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
     loss = 0.0
     for k in range(SEG):
         f = t0 + WARMUP + 1 + k
-        trk.predict()
+        trk.predict(act(f))
         var = trk.P00 + 1e-8
         e = es.pos[traj, f] - trk.p
         loss = loss + (e * e / (2 * var) + 0.5 * torch.log(var)).mean()
@@ -146,19 +159,21 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
     return loss / SEG
 
 
-def run(pred, es: EpisodeSet, seen: torch.Tensor, q_scale: float, sigma_a: float, stop: int | None = None
-        ) -> dict[str, torch.Tensor]:
+def run(pred, es: EpisodeSet, seen: torch.Tensor, q_scale: float, sigma_a: float, stop: int | None = None,
+        actions: bool = False) -> dict[str, torch.Tensor]:
     """Run the loop over every trajectory from frame T-1 (a full history observed) to the end.
     seen: (N, F) bool. -> per frame: prior mean, prior position variance, NIS, posterior mean."""
     n, frames = es.n, stop or es.frames
-    trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a)
+    allt = torch.arange(n)
+    ah = es.action_at(allt[:, None], torch.arange(T)[None].expand(n, -1)) if actions else None
+    trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a, act_hist=ah)
     prior = torch.zeros(n, frames, 3)
     pvar = torch.zeros(n, frames, 3)
     nis = torch.zeros(n, frames)
     post = torch.zeros(n, frames, 3)
     with torch.no_grad():
         for f in range(T, frames):
-            trk.predict()
+            trk.predict(es.action_at(allt, torch.full_like(allt, f)) if actions else None)
             prior[:, f], pvar[:, f] = trk.p, trk.P00
             z = es.obs[:, f]
             nis[:, f] = trk.nis(z)

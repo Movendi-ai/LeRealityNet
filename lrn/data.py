@@ -24,6 +24,8 @@ class Batch:
     scene: torch.Tensor   # (B, n_scene)
     traj: torch.Tensor    # (B,)
     t: torch.Tensor       # (B,)
+    act_hist: torch.Tensor | None = None    # (B, T, 3) commanded velocity impulses over the history
+    act_future: torch.Tensor | None = None  # (B, H, 3) ... over the forecast horizon
 
 
 class EpisodeSet:
@@ -33,6 +35,10 @@ class EpisodeSet:
         self.contact = torch.from_numpy(ep.contact).to(device)
         self.scene = torch.from_numpy(ep.scene).to(device)
         self.n, self.frames = ep.pos.shape[:2]
+        kf = ep.kick_frame if ep.kick_frame is not None else np.full(self.n, -1)
+        kdv = ep.kick_dv if ep.kick_dv is not None else np.zeros((self.n, 3), np.float32)
+        self.kick_frame = torch.from_numpy(np.asarray(kf)).to(device)
+        self.kick_dv = torch.from_numpy(np.asarray(kdv, np.float32)).to(device)
         # a fixed noise draw (val/test: every run scores the same observations); None = redraw per batch
         self.obs = None
         if noise_seed is not None:
@@ -59,7 +65,15 @@ class EpisodeSet:
         else:
             hist = self.obs[traj[:, None], t[:, None] + back]
         future = self.pos[traj[:, None], t[:, None] + ahead]
-        return Batch(hist, future, self.scene[traj], traj, t)
+        act_hist = self.action_at(traj[:, None], t[:, None] + back)
+        act_future = self.action_at(traj[:, None], t[:, None] + ahead)
+        return Batch(hist, future, self.scene[traj], traj, t, act_hist, act_future)
+
+    def action_at(self, traj: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+        """Commanded velocity impulse (m/s) applied at frame t: the push, when it is announced.
+        Shapes broadcast: traj and t of the same shape -> (..., 3)."""
+        hit = (self.kick_frame[traj] == t)[..., None]
+        return torch.where(hit, self.kick_dv[traj], torch.zeros_like(self.kick_dv[traj]))
 
     def obs_at(self, traj: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
         """(B, 3) observations at frames t (a fresh noise draw when the set has no fixed one)."""

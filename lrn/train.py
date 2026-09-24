@@ -42,7 +42,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
           horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "cpu",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
-          residual: bool = True, arch: str = "latent", train_kicks: float = 0.0) -> dict:
+          residual: bool = True, arch: str = "latent", train_kicks: float = 0.0,
+          actions: bool = False) -> dict:
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -60,7 +61,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
 
     if arch == "latent":
         from .latent import LatentNet
-        net = LatentNet(width=width, g_given=g_given).to(dev)
+        net = LatentNet(width=width, g_given=g_given, actions=actions).to(dev)
     else:
         net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
                           residual=residual).to(dev)
@@ -77,13 +78,16 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
     for step in range(1, steps + 1):
         traj, t = tr.sample_index(batch, gen)
         b = tr.batch(traj, t, horizon)
-        mean, sig = rollout(net, b.hist, b.scene, horizon)
+        if actions:
+            mean, sig = rollout(net, b.hist, b.scene, horizon, b.act_hist, b.act_future)
+        else:
+            mean, sig = rollout(net, b.hist, b.scene, horizon)
         loss = gaussian_nll(mean, sig, b.future)
         if loop_weight > 0:
             lo, hi = tr.t_range
             lt = torch.randint(lo, tr.frames - 1 - WARMUP - SEG + 1, (loop_batch,), generator=gen)
             ltraj = torch.randint(0, tr.n, (loop_batch,), generator=gen)
-            loss = loss + loop_weight * loop_nll(net, tr, ltraj, lt, gen)
+            loss = loss + loop_weight * loop_nll(net, tr, ltraj, lt, gen, actions=actions)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -99,12 +103,13 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
             if score < best:
                 best, best_step = score, step
                 torch.save({"state": net.state_dict(), "g_given": g_given, "width": width, "arch": arch,
+                            "actions": actions,
                             "hist_len": hist_len, "fit_inputs": getattr(net, "fit_inputs", False),
                             "residual": residual}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
               "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
-              "train_kicks": train_kicks,
+              "train_kicks": train_kicks, "actions": actions,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -135,13 +140,16 @@ def main() -> None:
                     help="mlp: reads a 32-frame window; latent: a persistent recurrent state per body")
     ap.add_argument("--train-kicks", type=float, default=0.0,
                     help="fraction of training trajectories with one unphysical push")
+    ap.add_argument("--actions", action="store_true",
+                    help="latent model reads commanded pushes as actions (use with --train-kicks)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
         a.loop_weight = 1.0 if a.arch == "latent" else 0.3
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
-              fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks)
+              fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks,
+              actions=a.actions)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 
