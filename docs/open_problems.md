@@ -52,7 +52,15 @@ it carry that estimate as a latent per-object state across occlusions?
 **Status.**
 - v1.1 associates by greedy NIS inside a 99 % gate: 93.6-94.6 % of decisions correct, 0.5-0.8 %
   swaps, 4.9-5.6 % of track-frames lost. Under unexpected pushes it drops to about 71 % correct (H2).
-- An ungated recovery pass made things worse (see `lrn/multi.py`).
+- Two recovery rules made things worse, and both are negative results worth knowing:
+  - handing leftover observations to leftover tracks without a gate (see `lrn/multi.py`);
+  - a second chance for tracks missing 2+ frames, inside the 99 % gate with the variance inflated
+    by (s x frames missed x dt)^2, s swept over 0.5-8 m/s on validation scenes (23 Sep 2026). On
+    ordinary scenes it fell from 93.7 % to 76 % correct at s = 0.5 and to 51 % at s = 8, and it
+    did not help under pushes (71.1 % -> 70.6 %).
+
+  Most tracks that have missed a few frames belong to bodies that are only hidden. Any rule that
+  lets them take unclaimed observations creates swaps. Telling hidden from lost is the real problem.
 
 **Measured by:** `python -m lrn.multi`.
 

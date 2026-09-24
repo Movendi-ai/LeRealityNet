@@ -179,6 +179,18 @@ The residual starts every prediction from the physics a careful engineer would w
 learns only what that physics gets wrong: contact, support, the belt. A parabola alone is still
 better in pure free flight (14 mm), so the correction costs a little there.
 
+### Revising lost tracks: a negative result (23 Sep 2026)
+
+H2 showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
+gate loses a pushed body, and nothing brings the track back.
+
+- **Tried:** a second, variance-inflated gated pass for tracks missing 2+ frames, with the scale
+  swept on validation scenes.
+- **Result:** it hurt at every scale (ordinary scenes 93.7 % -> 76-51 % correct) and did not help
+  under pushes. A track that has missed a few frames is usually one whose body is hidden, and
+  letting it take unclaimed observations creates swaps.
+- **Kept:** the code was reverted. The finding is recorded as open problem 4.
+
 ## Next
 
 1. **Free flight**: the correction should vanish when the fit is right; a learned gate on the fit
