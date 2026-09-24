@@ -80,6 +80,9 @@ move both ways:
 | identity after 1 s hidden | 0.96 | 0.88 |
 | surprise AUROC | 0.998 | 0.989 |
 
+With 10 % pushed (`--train-kicks 0.1`, same protocol): 74.0 % under pushes, 95.0 % ordinary,
+identity 0.91, AUROC 0.994. Same pattern, smaller.
+
 The model learns that pushes happen, and it stops being sure of anything. A model that stays
 confident about physics and still recovers quickly from the impossible is the open target.
 
