@@ -1,0 +1,653 @@
+{
+ "harness": "lrn.hypotheses",
+ "date": "2026-09-23T21:41",
+ "gaps": [
+  15,
+  30,
+  60
+ ],
+ "h1": [
+  {
+   "name": "cv",
+   "results": {
+    "15": {
+     "persist": {
+      "post_err_mm": 1.8845908343791962,
+      "nll_per_obs": -12.091033935546875,
+      "forecast_0p5s_mm": 61.78997829556465,
+      "identity": 0.843999981880188,
+      "err_at_reappearance_mm": 43.14669966697693
+     },
+     "truncate": {
+      "post_err_mm": 1.885939040221274,
+      "nll_per_obs": -12.011083602905273,
+      "forecast_0p5s_mm": 144.06101405620575,
+      "identity": 0.6899999976158142,
+      "err_at_reappearance_mm": 97.81086444854736
+     },
+     "reset": {
+      "post_err_mm": 1.8907140474766493,
+      "nll_per_obs": -11.919506072998047,
+      "forecast_0p5s_mm": 129.02630865573883
+     }
+    },
+    "30": {
+     "persist": {
+      "post_err_mm": 1.8825829029083252,
+      "nll_per_obs": -12.137031555175781,
+      "forecast_0p5s_mm": 187.73825466632843,
+      "identity": 0.737500011920929,
+      "err_at_reappearance_mm": 90.03515541553497
+     },
+     "truncate": {
+      "post_err_mm": 1.8818303942680359,
+      "nll_per_obs": -12.113901138305664,
+      "forecast_0p5s_mm": 390.91774821281433,
+      "identity": 0.6474999785423279,
+      "err_at_reappearance_mm": 190.2277171611786
+     },
+     "reset": {
+      "post_err_mm": 1.885819248855114,
+      "nll_per_obs": -11.96673583984375,
+      "forecast_0p5s_mm": 125.23064017295837
+     }
+    },
+    "60": {
+     "persist": {
+      "post_err_mm": 1.9001472974196076,
+      "nll_per_obs": -12.339629173278809,
+      "forecast_0p5s_mm": 551.4481663703918,
+      "identity": 0.6230000257492065,
+      "err_at_reappearance_mm": 219.78546679019928
+     },
+     "truncate": {
+      "post_err_mm": 1.8986875656992197,
+      "nll_per_obs": -12.323591232299805,
+      "forecast_0p5s_mm": 890.6559348106384,
+      "identity": 0.5910000205039978,
+      "err_at_reappearance_mm": 377.72610783576965
+     },
+     "reset": {
+      "post_err_mm": 1.8997553270310163,
+      "nll_per_obs": -12.234855651855469,
+      "forecast_0p5s_mm": 110.25296151638031
+     }
+    }
+   }
+  },
+  {
+   "name": "learned_g_s0",
+   "results": {
+    "15": {
+     "persist": {
+      "post_err_mm": 1.0009699035435915,
+      "nll_per_obs": -14.728699684143066,
+      "forecast_0p5s_mm": 2.5823621544986963,
+      "identity": 0.9944999814033508,
+      "err_at_reappearance_mm": 1.7454021144658327
+     },
+     "truncate": {
+      "post_err_mm": 1.6859438037499785,
+      "nll_per_obs": -12.811141967773438,
+      "forecast_0p5s_mm": 235.71911454200745,
+      "identity": 0.6110000014305115,
+      "err_at_reappearance_mm": 98.22680056095123
+     },
+     "reset": {
+      "post_err_mm": 1.6243970021605492,
+      "nll_per_obs": -13.244280815124512,
+      "forecast_0p5s_mm": 44.51512545347214
+     }
+    },
+    "30": {
+     "persist": {
+      "post_err_mm": 1.1531827040016651,
+      "nll_per_obs": -14.448810577392578,
+      "forecast_0p5s_mm": 4.685107618570328,
+      "identity": 0.9850000143051147,
+      "err_at_reappearance_mm": 3.2175604719668627
+     },
+     "truncate": {
+      "post_err_mm": 1.8396272789686918,
+      "nll_per_obs": -11.834773063659668,
+      "forecast_0p5s_mm": 519.3869471549988,
+      "identity": 0.6150000095367432,
+      "err_at_reappearance_mm": 189.73515927791595
+     },
+     "reset": {
+      "post_err_mm": 1.611148938536644,
+      "nll_per_obs": -13.279909133911133,
+      "forecast_0p5s_mm": 44.853776693344116
+     }
+    },
+    "60": {
+     "persist": {
+      "post_err_mm": 1.3781783636659384,
+      "nll_per_obs": -13.857579231262207,
+      "forecast_0p5s_mm": 22.119570523500443,
+      "identity": 0.9375,
+      "err_at_reappearance_mm": 15.120216645300388
+     },
+     "truncate": {
+      "post_err_mm": 1.9414180424064398,
+      "nll_per_obs": -10.754290580749512,
+      "forecast_0p5s_mm": 942.8130388259888,
+      "identity": 0.5759999752044678,
+      "err_at_reappearance_mm": 377.648800611496
+     },
+     "reset": {
+      "post_err_mm": 1.6092226142063737,
+      "nll_per_obs": -13.383162498474121,
+      "forecast_0p5s_mm": 42.20733046531677
+     }
+    }
+   }
+  },
+  {
+   "name": "learned_s0",
+   "results": {
+    "15": {
+     "persist": {
+      "post_err_mm": 1.1311577400192618,
+      "nll_per_obs": -14.458847999572754,
+      "forecast_0p5s_mm": 2.9925089329481125,
+      "identity": 0.9894999861717224,
+      "err_at_reappearance_mm": 2.1991534158587456
+     },
+     "truncate": {
+      "post_err_mm": 1.7670399975031614,
+      "nll_per_obs": -12.197933197021484,
+      "forecast_0p5s_mm": 160.2388620376587,
+      "identity": 0.7944999933242798,
+      "err_at_reappearance_mm": 98.42049330472946
+     },
+     "reset": {
+      "post_err_mm": 1.6896941233426332,
+      "nll_per_obs": -12.742593765258789,
+      "forecast_0p5s_mm": 26.022829115390778
+     }
+    },
+    "30": {
+     "persist": {
+      "post_err_mm": 1.2495757546275854,
+      "nll_per_obs": -14.111516952514648,
+      "forecast_0p5s_mm": 7.199481595307589,
+      "identity": 0.9860000014305115,
+      "err_at_reappearance_mm": 4.098403267562389
+     },
+     "truncate": {
+      "post_err_mm": 1.8766701687127352,
+      "nll_per_obs": -11.184351921081543,
+      "forecast_0p5s_mm": 355.6497395038605,
+      "identity": 0.7634999752044678,
+      "err_at_reappearance_mm": 189.61887061595917
+     },
+     "reset": {
+      "post_err_mm": 1.6773536335676908,
+      "nll_per_obs": -12.780630111694336,
+      "forecast_0p5s_mm": 25.00370144844055
+     }
+    },
+    "60": {
+     "persist": {
+      "post_err_mm": 1.4942546840757132,
+      "nll_per_obs": -13.364062309265137,
+      "forecast_0p5s_mm": 41.981399059295654,
+      "identity": 0.9284999966621399,
+      "err_at_reappearance_mm": 20.659178495407104
+     },
+     "truncate": {
+      "post_err_mm": 1.966981217265129,
+      "nll_per_obs": -10.015134811401367,
+      "forecast_0p5s_mm": 711.1460566520691,
+      "identity": 0.7024999856948853,
+      "err_at_reappearance_mm": 377.1165609359741
+     },
+     "reset": {
+      "post_err_mm": 1.6765972832217813,
+      "nll_per_obs": -12.899818420410156,
+      "forecast_0p5s_mm": 23.142797872424126
+     }
+    }
+   }
+  },
+  {
+   "name": "learned_s1",
+   "results": {
+    "15": {
+     "persist": {
+      "post_err_mm": 1.0111915180459619,
+      "nll_per_obs": -14.589219093322754,
+      "forecast_0p5s_mm": 2.7045190799981356,
+      "identity": 0.9934999942779541,
+      "err_at_reappearance_mm": 1.6723336884751916
+     },
+     "truncate": {
+      "post_err_mm": 1.7067085718736053,
+      "nll_per_obs": -12.449945449829102,
+      "forecast_0p5s_mm": 147.96428382396698,
+      "identity": 0.6489999890327454,
+      "err_at_reappearance_mm": 98.35593402385712
+     },
+     "reset": {
+      "post_err_mm": 1.6614540945738554,
+      "nll_per_obs": -13.046696662902832,
+      "forecast_0p5s_mm": 32.74913877248764
+     }
+    },
+    "30": {
+     "persist": {
+      "post_err_mm": 1.169427065178752,
+      "nll_per_obs": -14.31704044342041,
+      "forecast_0p5s_mm": 5.481700412929058,
+      "identity": 0.9810000061988831,
+      "err_at_reappearance_mm": 3.3444310538470745
+     },
+     "truncate": {
+      "post_err_mm": 1.8693453166633844,
+      "nll_per_obs": -11.493435859680176,
+      "forecast_0p5s_mm": 353.2174527645111,
+      "identity": 0.6110000014305115,
+      "err_at_reappearance_mm": 189.82578814029694
+     },
+     "reset": {
+      "post_err_mm": 1.6469337278977036,
+      "nll_per_obs": -13.089627265930176,
+      "forecast_0p5s_mm": 33.35263952612877
+     }
+    },
+    "60": {
+     "persist": {
+      "post_err_mm": 1.4041871763765812,
+      "nll_per_obs": -13.717714309692383,
+      "forecast_0p5s_mm": 29.132800176739693,
+      "identity": 0.934499979019165,
+      "err_at_reappearance_mm": 18.333805724978447
+     },
+     "truncate": {
+      "post_err_mm": 1.982495654374361,
+      "nll_per_obs": -10.393120765686035,
+      "forecast_0p5s_mm": 687.6434087753296,
+      "identity": 0.5864999890327454,
+      "err_at_reappearance_mm": 377.5191009044647
+     },
+     "reset": {
+      "post_err_mm": 1.635350869037211,
+      "nll_per_obs": -13.200702667236328,
+      "forecast_0p5s_mm": 31.324923038482666
+     }
+    }
+   }
+  },
+  {
+   "name": "learned_s2",
+   "results": {
+    "15": {
+     "persist": {
+      "post_err_mm": 1.0046599199995399,
+      "nll_per_obs": -14.648665428161621,
+      "forecast_0p5s_mm": 2.689794870093465,
+      "identity": 0.9940000176429749,
+      "err_at_reappearance_mm": 1.7208163626492023
+     },
+     "truncate": {
+      "post_err_mm": 1.7619648715481162,
+      "nll_per_obs": -12.52053165435791,
+      "forecast_0p5s_mm": 219.8597639799118,
+      "identity": 0.5950000286102295,
+      "err_at_reappearance_mm": 98.2464849948883
+     },
+     "reset": {
+      "post_err_mm": 1.6325872857123613,
+      "nll_per_obs": -13.221111297607422,
+      "forecast_0p5s_mm": 34.021876752376556
+     }
+    },
+    "30": {
+     "persist": {
+      "post_err_mm": 1.140644191764295,
+      "nll_per_obs": -14.342004776000977,
+      "forecast_0p5s_mm": 5.5139753967523575,
+      "identity": 0.984499990940094,
+      "err_at_reappearance_mm": 3.26900789514184
+     },
+     "truncate": {
+      "post_err_mm": 1.890933490358293,
+      "nll_per_obs": -11.376806259155273,
+      "forecast_0p5s_mm": 443.40506196022034,
+      "identity": 0.5835000276565552,
+      "err_at_reappearance_mm": 189.57766890525818
+     },
+     "reset": {
+      "post_err_mm": 1.6243422869592905,
+      "nll_per_obs": -13.272882461547852,
+      "forecast_0p5s_mm": 32.83331170678139
+     }
+    },
+    "60": {
+     "persist": {
+      "post_err_mm": 1.3912393478676677,
+      "nll_per_obs": -13.693990707397461,
+      "forecast_0p5s_mm": 26.721948757767677,
+      "identity": 0.9309999942779541,
+      "err_at_reappearance_mm": 17.69302971661091
+     },
+     "truncate": {
+      "post_err_mm": 1.9784015603363514,
+      "nll_per_obs": -10.293556213378906,
+      "forecast_0p5s_mm": 710.4524374008179,
+      "identity": 0.5584999918937683,
+      "err_at_reappearance_mm": 377.2628903388977
+     },
+     "reset": {
+      "post_err_mm": 1.6149567672982812,
+      "nll_per_obs": -13.370912551879883,
+      "forecast_0p5s_mm": 31.41007199883461
+     }
+    }
+   }
+  }
+ ],
+ "h2": [
+  {
+   "name": "cv",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.5786032676696777,
+    "swapped": 0.06408354640007019,
+    "missed": 0.3573131561279297,
+    "correct_after_gap": 0.42204827070236206,
+    "swapped_after_gap": 0.10991519689559937,
+    "owned_at_end": 0.3955000042915344
+   }
+  },
+  {
+   "name": "cv",
+   "scenes": "ordinary",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.47475114464759827,
+    "swapped": 0.09017843753099442,
+    "missed": 0.4350704252719879,
+    "correct_after_gap": 0.35844749212265015,
+    "swapped_after_gap": 0.19732551276683807,
+    "owned_at_end": 0.3075000047683716
+   }
+  },
+  {
+   "name": "learned_g_s0",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.945843517780304,
+    "swapped": 0.004669611342251301,
+    "missed": 0.04948689043521881,
+    "correct_after_gap": 0.9504240155220032,
+    "swapped_after_gap": 0.013046314008533955,
+    "owned_at_end": 0.9419999718666077
+   }
+  },
+  {
+   "name": "learned_g_s0",
+   "scenes": "ordinary",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.2436218559741974,
+    "swapped": 0.054046630859375,
+    "missed": 0.7023314833641052,
+    "correct_after_gap": 0.23776908218860626,
+    "swapped_after_gap": 0.08969341218471527,
+    "owned_at_end": 0.2395000010728836
+   }
+  },
+  {
+   "name": "learned_s0",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9355593919754028,
+    "swapped": 0.008333882316946983,
+    "missed": 0.05610675364732742,
+    "correct_after_gap": 0.9288975596427917,
+    "swapped_after_gap": 0.03163731098175049,
+    "owned_at_end": 0.9070000052452087
+   }
+  },
+  {
+   "name": "learned_s0",
+   "scenes": "ordinary",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.29773440957069397,
+    "swapped": 0.05612872913479805,
+    "missed": 0.6461368799209595,
+    "correct_after_gap": 0.30821916460990906,
+    "swapped_after_gap": 0.1154598817229271,
+    "owned_at_end": 0.27549999952316284
+   }
+  },
+  {
+   "name": "learned_s1",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9410420656204224,
+    "swapped": 0.0055101411417126656,
+    "missed": 0.053447820246219635,
+    "correct_after_gap": 0.9500978589057922,
+    "swapped_after_gap": 0.017612524330615997,
+    "owned_at_end": 0.9340000152587891
+   }
+  },
+  {
+   "name": "learned_s1",
+   "scenes": "ordinary",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.25619685649871826,
+    "swapped": 0.05055815726518631,
+    "missed": 0.693244993686676,
+    "correct_after_gap": 0.2540769875049591,
+    "swapped_after_gap": 0.09165035933256149,
+    "owned_at_end": 0.24549999833106995
+   }
+  },
+  {
+   "name": "learned_s2",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9459972977638245,
+    "swapped": 0.005186015274375677,
+    "missed": 0.04881666600704193,
+    "correct_after_gap": 0.9491193890571594,
+    "swapped_after_gap": 0.015329419635236263,
+    "owned_at_end": 0.9319999814033508
+   }
+  },
+  {
+   "name": "learned_s2",
+   "scenes": "ordinary",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.255427747964859,
+    "swapped": 0.05318962037563324,
+    "missed": 0.691382646560669,
+    "correct_after_gap": 0.25636008381843567,
+    "swapped_after_gap": 0.09752120077610016,
+    "owned_at_end": 0.24899999797344208
+   }
+  },
+  {
+   "name": "cv",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.5474981665611267,
+    "swapped": 0.06630298495292664,
+    "missed": 0.38619881868362427,
+    "correct_after_gap": 0.4269406497478485,
+    "swapped_after_gap": 0.11741682887077332,
+    "owned_at_end": 0.39100000262260437
+   }
+  },
+  {
+   "name": "cv",
+   "scenes": "pushed",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.4405915439128876,
+    "swapped": 0.08509130775928497,
+    "missed": 0.47431713342666626,
+    "correct_after_gap": 0.33561643958091736,
+    "swapped_after_gap": 0.18721461296081543,
+    "owned_at_end": 0.2784999907016754
+   }
+  },
+  {
+   "name": "learned_g_s0",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.7034357190132141,
+    "swapped": 0.012140989303588867,
+    "missed": 0.28442326188087463,
+    "correct_after_gap": 0.6418786644935608,
+    "swapped_after_gap": 0.029680365696549416,
+    "owned_at_end": 0.5379999876022339
+   }
+  },
+  {
+   "name": "learned_g_s0",
+   "scenes": "pushed",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.20393016934394836,
+    "swapped": 0.05685389041900635,
+    "missed": 0.7392159700393677,
+    "correct_after_gap": 0.19439008831977844,
+    "swapped_after_gap": 0.09817351400852203,
+    "owned_at_end": 0.1665000021457672
+   }
+  },
+  {
+   "name": "learned_s0",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.7118520140647888,
+    "swapped": 0.021342869848012924,
+    "missed": 0.26680511236190796,
+    "correct_after_gap": 0.6399217247962952,
+    "swapped_after_gap": 0.05707762390375137,
+    "owned_at_end": 0.5475000143051147
+   }
+  },
+  {
+   "name": "learned_s0",
+   "scenes": "pushed",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.25116464495658875,
+    "swapped": 0.06369350105524063,
+    "missed": 0.6851418614387512,
+    "correct_after_gap": 0.24820613861083984,
+    "swapped_after_gap": 0.12426614761352539,
+    "owned_at_end": 0.20999999344348907
+   }
+  },
+  {
+   "name": "learned_s1",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.7010350227355957,
+    "swapped": 0.012525545433163643,
+    "missed": 0.286439448595047,
+    "correct_after_gap": 0.6415525078773499,
+    "swapped_after_gap": 0.027723418548703194,
+    "owned_at_end": 0.531499981880188
+   }
+  },
+  {
+   "name": "learned_s1",
+   "scenes": "pushed",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.21325840055942535,
+    "swapped": 0.0554804764688015,
+    "missed": 0.731261134147644,
+    "correct_after_gap": 0.21037182211875916,
+    "swapped_after_gap": 0.1004566177725792,
+    "owned_at_end": 0.1809999942779541
+   }
+  },
+  {
+   "name": "learned_s2",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.7078141570091248,
+    "swapped": 0.01194871123880148,
+    "missed": 0.2802371084690094,
+    "correct_after_gap": 0.6448140740394592,
+    "swapped_after_gap": 0.029028048738837242,
+    "owned_at_end": 0.5320000052452087
+   }
+  },
+  {
+   "name": "learned_s2",
+   "scenes": "pushed",
+   "attribution": "static",
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.21397806704044342,
+    "swapped": 0.05726591497659683,
+    "missed": 0.7287560105323792,
+    "correct_after_gap": 0.20776255428791046,
+    "swapped_after_gap": 0.10078278183937073,
+    "owned_at_end": 0.1835000067949295
+   }
+  }
+ ]
+}

@@ -87,6 +87,17 @@ def ls_velocity(hist: torch.Tensor, n: int = 4) -> torch.Tensor:
 def rollout(pred: Predictor, hist: torch.Tensor, scene: torch.Tensor, horizon: int
             ) -> tuple[torch.Tensor, torch.Tensor | None]:
     """-> means (B, H, 3) and position sigmas (B, H, 3) (None for predictors without a variance)."""
+    if getattr(pred, "recurrent", False):          # a latent model predicts through its own loop
+        from .loop import Tracker
+        trk = Tracker(pred, hist, scene)
+        unseen = torch.zeros(len(hist), dtype=torch.bool, device=hist.device)
+        means, sigmas = [], []
+        for _ in range(horizon):
+            trk.predict()
+            means.append(trk.p)
+            sigmas.append(torch.sqrt(trk.P00 + SIGMA_FLOOR ** 2))
+            trk.correct(trk.p, unseen)
+        return torch.stack(means, 1), torch.stack(sigmas, 1)
     p, v = hist[:, -1], ls_velocity(hist)
     sig_p = sig_v = None
     if hasattr(pred, "init_state"):

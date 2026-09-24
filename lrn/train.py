@@ -41,7 +41,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
           horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "cpu",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float = 0.3, fit_inputs: bool = False,
-          residual: bool = False) -> dict:
+          residual: bool = True, arch: str = "mlp") -> dict:
     dev = pick_device(device)
     torch.manual_seed(seed)
     t0 = time.time()
@@ -53,8 +53,12 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
     vgen = torch.Generator().manual_seed(12345)
     v_traj, v_t = vs.sample_index(20000, vgen)
 
-    net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
-                      residual=residual).to(dev)
+    if arch == "latent":
+        from .latent import LatentNet
+        net = LatentNet(width=width, g_given=g_given).to(dev)
+    else:
+        net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
+                          residual=residual).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: 1e-5 / lr + (1 - 1e-5 / lr) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
@@ -89,12 +93,12 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
                   f"h30 {p30 * 1e3:6.2f} mm ({time.time() - t1:.0f} s)", flush=True)
             if score < best:
                 best, best_step = score, step
-                torch.save({"state": net.state_dict(), "g_given": g_given, "width": width,
-                            "hist_len": hist_len, "fit_inputs": net.fit_inputs,
+                torch.save({"state": net.state_dict(), "g_given": g_given, "width": width, "arch": arch,
+                            "hist_len": hist_len, "fit_inputs": getattr(net, "fit_inputs", False),
                             "residual": residual}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
-              "fit_inputs": net.fit_inputs, "residual": residual,
+              "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -119,13 +123,15 @@ def main() -> None:
     ap.add_argument("--device", default="cpu")  # small MLP: CPU beats MPS here (about 0.13 s/step)
     ap.add_argument("--n-train", type=int, default=16000)
     ap.add_argument("--fit-inputs", action="store_true", help="physics-informed inputs: quadratic fits")
-    ap.add_argument("--residual", action="store_true",
-                    help="acceleration = 32-frame fit + learned correction")
+    ap.add_argument("--no-residual", dest="residual", action="store_false",
+                    help="v1 design: no residual on the 32-frame quadratic fit (v1.1 default: residual)")
+    ap.add_argument("--arch", default="mlp", choices=["mlp", "latent"],
+                    help="mlp: reads a 32-frame window; latent: a persistent recurrent state per body")
     ap.add_argument("--tag")
     a = ap.parse_args()
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
-              fit_inputs=a.fit_inputs, residual=a.residual)
+              fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 

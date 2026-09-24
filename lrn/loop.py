@@ -27,6 +27,7 @@ Benchmarks (`python -m lrn.loop` -> out/results/; with --publish -> results/loop
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as _dt
 import json
 import math
@@ -60,9 +61,23 @@ class Tracker:
         self.P00 = torch.full((n, 3), SIGMA_OBS ** 2, device=dev)
         self.P01 = torch.zeros(n, 3, device=dev)
         self.P11 = torch.full((n, 3), 0.1 ** 2, device=dev)   # the least-squares start: ~0.1 m/s
+        self.recurrent = getattr(pred, "recurrent", False)
+        if self.recurrent:
+            # a latent model builds its state by running the loop over the observed history
+            self.h = pred.init_latent(n, dev)
+            self.p, self.v = hist[:, 0].clone(), torch.zeros(n, 3, device=dev)
+            self.P11 = torch.ones(n, 3, device=dev)
+            seen = torch.ones(n, dtype=torch.bool, device=dev)
+            for k in range(1, hist.shape[1]):
+                self.predict()
+                self.correct(hist[:, k], seen)
+            self.hist = hist.clone()
 
     def predict(self) -> None:
-        a, sa = self.pred.accel(self.hist, self.v, self.scene)
+        if self.recurrent:
+            a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene)
+        else:
+            a, sa = self.pred.accel(self.hist, self.v, self.scene)
         if sa is None:
             sa = torch.full_like(a, self.sigma_a)
         q = (sa * self.q_scale) ** 2
@@ -88,6 +103,8 @@ class Tracker:
         self.P00 = torch.where(m, P00, self.P00)
         self.P01 = torch.where(m, P01, self.P01)
         self.P11 = torch.where(m, P11, self.P11)
+        if self.recurrent:
+            self.h = self.pred.update_latent(self.h, y / S.sqrt(), seen, self.p, self.v, self.scene)
         self.hist = torch.cat([self.hist[:, 1:], torch.where(m, z, self.p)[:, None]], dim=1)
 
 
@@ -104,7 +121,8 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
     Only a sequence of consistent per-frame accelerations, and a Q the filter can use, scores well."""
     hist = es.batch(traj, t0, 1).hist
     trk = Tracker(net, hist, es.scene[traj])
-    with torch.no_grad():                                      # settle on observed frames
+    settle = contextlib.nullcontext() if getattr(net, "recurrent", False) else torch.no_grad()
+    with settle:                                               # settle on observed frames
         for k in range(1, WARMUP + 1):
             trk.predict()
             trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool, device=hist.device))

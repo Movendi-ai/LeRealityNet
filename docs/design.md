@@ -152,9 +152,37 @@ The surprise column is the result that matters most:
   run), because a track that took nothing
   usually belongs to a hidden body. It is off by default and documented in the module.
 
+## v1.1: a residual on the parabola (23 Sep 2026, promoted by a pre-registered rule)
+
+- **Two candidates** for the free-flight gap, 2 seeds each, trained in parallel:
+  - **(A)** the quadratic fits of the last 16 and 32 frames, and their residuals, as extra inputs;
+  - **(B)** the same inputs, with the acceleration head as a correction added to the 32-frame fit.
+- **(A) went NaN from the first step.** `sqrt(mean r^2)` has an infinite gradient once a rollout
+  extends an exact parabola (r = 0). Fixed with an epsilon, and a regression test was added.
+- **(B) was ahead at equal steps** (val h = 30 p50 11.4-12.0 vs 14.3-18.3 mm at step 500), so A was
+  stopped and its compute given to B's remaining seeds.
+- **The rule was written before the results:** better free flight; no worse than v1 by more than
+  0.1 / 0.2 mm on all windows; landing and bounce no more than 5 % worse; loop identity at 1 s at
+  least v1 - 0.01; surprise AUROC at least 0.99; multi-body correct at least v1 - 0.5 points.
+- **B passed every check** (3-seed means, v1 -> v1.1):
+
+| check | v1 | v1.1 |
+|---|---|---|
+| free flight, h = 30 | 37.9 mm | 22.1 mm (-42 %) |
+| all, h = 8 / h = 30 | 1.27 / 3.05 mm | 1.19 / 2.72 mm |
+| landing / bounce, h = 30 | 39.2 / 43.8 mm | 34.5 / 41.9 mm |
+| multi-body correct | 94.4 % | 94.1 % (-0.33 points) |
+| loop identity at 1 s | 0.95-0.96 | 0.96 |
+| surprise AUROC | 0.995 | 0.996 |
+
+The residual starts every prediction from the physics a careful engineer would write down, and
+learns only what that physics gets wrong: contact, support, the belt. A parabola alone is still
+better in pure free flight (14 mm), so the correction costs a little there.
+
 ## Next
 
-1. **Free flight**: close the gap to the quadratic fit with a physics-informed input or residual.
+1. **Free flight**: the correction should vanish when the fit is right; a learned gate on the fit
+   residual is the next thing to try.
 2. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
 3. **Collisions between bodies** (they pass through each other in v0), and births and deaths of tracks.
 4. **Point-cloud observations**, with model points instead of a centroid per body.

@@ -43,8 +43,11 @@ def loop_suite(pred, key: str | None = None, grid=None, n_test: int = 2000, n_va
         ep_k = sim.simulate(n_test, seed=PUSH_SEED, kick_frac=0.5)
         es_k = EpisodeSet(ep_k, dev, noise_seed=PUSH_NOISE)
         if key is None:
-            probe = pred.accel(es.obs[:2, :32], torch.zeros(2, 3), es.scene[:2])[1]
-            key = "sigma_a" if probe is None else "q_scale"
+            if getattr(pred, "recurrent", False):
+                key = "q_scale"
+            else:
+                probe = pred.accel(es.obs[:2, :32], torch.zeros(2, 3), es.scene[:2])[1]
+                key = "sigma_a" if probe is None else "q_scale"
         if grid is None:
             grid = (0.3, 1, 3, 10, 30, 100) if key == "sigma_a" else (0.25, 0.5, 1, 2, 4, 8)
         best, scores = tune(pred, es_val, grid, key)

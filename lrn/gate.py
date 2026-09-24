@@ -81,12 +81,22 @@ def resources(pred, es: EpisodeSet) -> dict:
             hist = es.obs[:b, :32].clone() if b <= es.n else es.obs[:, :32].repeat(b // es.n + 1, 1, 1)[:b]
             scene = es.scene[:len(hist)]
             v = torch.zeros(len(hist), 3)
+            if getattr(pred, "recurrent", False):         # one frame = predict + latent update
+                h = pred.init_latent(len(hist), hist.device)
+                seen = torch.ones(len(hist), dtype=torch.bool)
+
+                def call(h=h, hist=hist, scene=scene, v=v, seen=seen):
+                    pred.accel_latent(h, hist[:, -1], v, scene)
+                    pred.update_latent(h, v, seen, hist[:, -1], v, scene)
+            else:
+                def call(hist=hist, scene=scene, v=v):
+                    pred.accel(hist, v, scene)
             for _ in range(5):
-                pred.accel(hist, v, scene)
+                call()
             t0 = time.perf_counter()
             reps = 200 if b == 1 else 50
             for _ in range(reps):
-                pred.accel(hist, v, scene)
+                call()
             dt = (time.perf_counter() - t0) / reps
             out[f"us_per_call_b{b}"] = dt * 1e6
             out[f"us_per_body_b{b}"] = dt * 1e6 / len(hist)
