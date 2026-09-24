@@ -41,13 +41,15 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
           horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "cpu",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
-          residual: bool = True, arch: str = "latent") -> dict:
+          residual: bool = True, arch: str = "latent", train_kicks: float = 0.0) -> dict:
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
     torch.manual_seed(seed)
     t0 = time.time()
-    tr = EpisodeSet(sim.simulate(n_train, seed=0), dev)
+    # train_kicks > 0: that fraction of training trajectories receives one unphysical push, so the
+    # model learns that the unexpected happens (the validation and test sets are unchanged)
+    tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks), dev)
     vs = EpisodeSet(sim.simulate(n_val, seed=1), dev, noise_seed=101)
     t_sim = time.time() - t0
 
@@ -101,6 +103,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int =
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
               "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
+              "train_kicks": train_kicks,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -129,13 +132,15 @@ def main() -> None:
                     help="v1 design: no residual on the 32-frame quadratic fit (v1.1 default: residual)")
     ap.add_argument("--arch", default="latent", choices=["latent", "mlp"],
                     help="mlp: reads a 32-frame window; latent: a persistent recurrent state per body")
+    ap.add_argument("--train-kicks", type=float, default=0.0,
+                    help="fraction of training trajectories with one unphysical push")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
         a.loop_weight = 1.0 if a.arch == "latent" else 0.3
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
-              fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch)
+              fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 
