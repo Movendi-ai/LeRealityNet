@@ -268,3 +268,24 @@ def test_ridge_probe_recovers_a_linear_signal():
     Y = torch.stack([X[:, 0] * 2 + 0.01 * torch.randn(2000, generator=g), torch.randn(2000, generator=g)], 1)
     r2 = ridge_r2(X, Y, lam=1e-4)
     assert r2[0] > 0.99 and abs(r2[1]) < 0.05
+
+
+def test_actions_reach_the_model_only_when_announced():
+    """EpisodeSet.action_at returns the push on its frame and zero elsewhere; a LatentNet with
+    actions=True produces a different prediction when the push is announced than when it is not."""
+    from lrn.latent import LatentNet
+    from lrn.loop import Tracker
+    ep = sim.simulate(64, frames=120, seed=13, kick_frac=1.0)
+    es = EpisodeSet(ep, CPU, noise_seed=6)
+    i = torch.arange(es.n)
+    a = es.action_at(i, es.kick_frame)
+    torch.testing.assert_close(a, es.kick_dv)
+    assert es.action_at(i, es.kick_frame + 1).abs().sum() == 0
+    net = LatentNet(actions=True)
+    torch.nn.init.normal_(net.head[-1].weight, std=0.1)     # a non-trivial head for the test
+    trk1 = Tracker(net, es.obs[:, :32], es.scene)
+    trk2 = Tracker(net, es.obs[:, :32], es.scene)
+    with torch.no_grad():
+        trk1.predict(torch.ones(es.n, 3))
+        trk2.predict(None)
+    assert (trk1.p - trk2.p).abs().max() > 0
