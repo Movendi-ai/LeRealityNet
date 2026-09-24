@@ -121,14 +121,14 @@ CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v2.1"   
 
 
 def default_checkpoint() -> Path:
-    """Your own trained model if there is one, else the shipped v2 checkpoint."""
+    """Your own trained model if there is one, else the shipped v2.1 checkpoint."""
     mine = OUT / "models" / "learned_s0.pt"
     return mine if mine.exists() else CHECKPOINTS / "learned_s0.pt"
 
 
 def model_paths(given: list[str] | None) -> list[Path]:
     """The checkpoints a harness scores: the ones given, else your trained models in out/models,
-    else the shipped v2 checkpoints. Always printed, so a run never silently scores other models."""
+    else the shipped v2.1 checkpoints. Always printed, so a run never silently scores other models."""
     if given is not None:
         paths = [Path(p) for p in given]
     else:

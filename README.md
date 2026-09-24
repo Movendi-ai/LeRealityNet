@@ -159,7 +159,7 @@ picks the widest gate on its grid):
 | constant velocity, last position | 57.0 % / 18.8 % | 55.3 % / 19.3 % |
 
 Supported in this testbed. The failure mode the draft warns about is also visible and still open: under unexpected
-pushes the learned model falls from about 97 % to about 71 % correct, while constant velocity barely
+pushes the learned model falls from about 97 % to about 70 % correct, while constant velocity barely
 moves (63 % to 62 %). A confident model is hurt more by the impossible, although it stays well ahead.
 
 ### Actions: commanded vs unexpected interventions
@@ -209,7 +209,7 @@ On Linux without a GPU, install the CPU build of torch first (a much smaller dow
 **See it.** The shipped checkpoints in `checkpoints/v2.1/` are used when you have not trained your own.
 
 ```bash
-python examples/tour.py               # 5 s: one box through an occlusion and a push, frame by frame
+python examples/tour.py               # about 1 s: one box through an occlusion and a push, frame by frame
 python -m lrn.view                    # 4 trajectories: truth vs every model's 0.5 s rollout
 python -m lrn.view --multi            # several bodies: identity kept (or swapped) through occlusion
 python -m lrn.view --save out/showcase.rrd   # or write a recording, open later with: rerun out/showcase.rrd
@@ -223,7 +223,7 @@ to scrub, or press play.
 ```bash
 python -m lrn.train --seed 0          # v2.1 (latent, 20k steps), about 2 h on a laptop CPU -> out/models/learned_s0.pt
 python -m lrn.train --seed 0 --g-given   # the ceiling: gravity handed to the network
-python -m lrn.train --seed 0 --arch mlp  # v1.1: the 32-frame window MLP with a residual on a parabola (~40 min)
+python -m lrn.train --seed 0 --arch mlp --steps 10000  # v1.1: the window MLP with a residual on a parabola (~40 min)
 ```
 
 **Benchmark it.** Each harness prints its table and writes a json and a markdown table to
@@ -269,7 +269,7 @@ print(loop_suite(MyModel())["persistence"]["60"]["all"])
 
 To correct the start of the open-loop rollout as well, add
 `init_state(hist, scene) -> (dp, sigma_p, dv, sigma_v)`, as the baselines in `lrn/predict.py` do. A
-model with its own memory, like v2, implements `init_latent`, `update_latent` and `accel_latent`
+model with its own memory, like LeRealityNet v2.1 (LatentNet), implements `init_latent`, `update_latent` and `accel_latent`
 instead (see `lrn/latent.py`), and the loop carries its state.
 
 [examples/custom_predictor.py](examples/custom_predictor.py) is a complete hand-engineered physics
@@ -337,7 +337,7 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
 4. **Replace the window with a persistent memory** (v2). A 64-number recurrent state per body,
    trained in the loop, beat the window model on every benchmark on 3-seed means (a tie at the
    0.1 s gap), halved free flight again, and keeps more of the hidden gravity after the body has
-   landed (probe R² 0.33 vs 0.22 for v2.1).
+   landed (probe R² 0.36 vs 0.22 at 150 frames; 0.33 for v2.1).
 5. **Train it longer** (v2.1). 20k steps instead of 10k: landings at 0.5 s from 27 to 19 mm, and
    free flight from 11 to 9 mm.
 
@@ -347,7 +347,7 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   measurement model and the association (hard, greedy on NIS) are given. The support space is 3-D
   space. The dynamics and a compact per-body memory are learned.
 - **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
-  97 % to about 71 % correct (H2). Two recovery rules were tried on earlier models (v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
+  97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
 - **Bounces** remain the hardest regime (restitution is hidden): 36-38 mm at 0.5 s, against 12 mm
   when gravity is given.
 - **Scope.** Translation only: no rotation. Bodies do not collide with each other. Observations are

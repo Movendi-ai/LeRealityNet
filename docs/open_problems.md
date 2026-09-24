@@ -53,7 +53,8 @@ it carry that estimate as a latent per-object state across occlusions?
 **Status.**
 - v2.1 associates by greedy NIS inside a 99 % gate: 96.9-97.5 % of decisions correct, 0.01-0.05 %
   swaps. Under unexpected pushes it drops to about 70 % correct (H2).
-- Two recovery rules made things worse on earlier models (tried on v1 and v1.1, not re-run on v2),
+- Two recovery rules made things worse on earlier models (tried on v1 and v1.1, not re-run on v2 or
+  v2.1),
   and both are negative results worth knowing:
   - handing leftover observations to leftover tracks without a gate (see `lrn/multi.py`);
   - a second chance for tracks missing 2+ frames, inside the 99 % gate with the variance inflated
@@ -96,8 +97,8 @@ v2 at the same training length and 19 mm for v2.1).
 
 **Measured by:** `python -m lrn.actions` and `python -m lrn.gate`.
 
-**Question.** Can a model account for commanded interventions and stay as sharp as v2 on ordinary
-physics? Starting points: fewer pushed training trajectories, a separate action pathway (the
+**Question.** Can a model account for commanded interventions and stay as sharp as the same model
+without actions on ordinary physics (v2 at equal training length, v2.1 at 20k steps)? Starting points: fewer pushed training trajectories, a separate action pathway (the
 impulse added to the filter's velocity directly), or curriculum training.
 
 ## 6. Surprise that explains itself

@@ -6,7 +6,8 @@ model below is scored on benchmark v0 (`docs/benchmark.md`).
 ## Model v2.1: package 0.2.1 (24 Sep 2026)
 
 - The v2 model trained for 20k steps instead of 10k. At 0.5 s, landings improve from 27 to 19 mm
-  and free flight from 11 to 9 mm; the other benchmarks are unchanged. Checkpoints are in
+  and free flight from 11 to 9 mm. The other benchmarks are essentially unchanged: identity,
+  surprise and multi-body; filtering is 0.54-0.64 mm against 0.56-0.57. Checkpoints are in
   `checkpoints/v2.1/`, which is now the default, and training defaults to 20k steps.
 
 ## Model v2: package 0.2.0 (24 Sep 2026)

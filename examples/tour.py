@@ -1,6 +1,6 @@
 """A guided tour of the reality-model loop, one body, one frame at a time.
 
-    python examples/tour.py                 # ~5 s on a laptop CPU, uses the shipped v2 checkpoint
+    python examples/tour.py                 # about 1 s on a laptop CPU, uses the shipped v2.1 checkpoint
 
 A box is dropped onto the belt. We hide it for half a second, then push it (without telling the
 model). Every few frames the tour prints what the model believes: where the box is, how sure it is,

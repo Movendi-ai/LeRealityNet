@@ -87,10 +87,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--traj", type=int, nargs="*", help="test trajectory ids (default: showcase)")
     ap.add_argument("--models", nargs="*",
-                    help="checkpoints (default: out/models/learned_s0.pt and learned_g_s0.pt if present)")
+                    help="checkpoints (default: out/models/learned_s0.pt and learned_g_s0.pt if present, "
+                         "else checkpoints/v2.1)")
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--sigma30", action="store_true",
-                    help="also draw the 1-sigma ellipsoid at h = 30 (metres wide today: under-confident)")
+                    help="also draw the 1-sigma ellipsoid at h = 30 (conservative: 1-sigma coverage 0.88)")
     ap.add_argument("--save", help="write an .rrd recording instead of opening the viewer")
     ap.add_argument("--multi", action="store_true",
                     help="several bodies per scene, unlabeled observations: identity through occlusion")
@@ -110,7 +111,7 @@ def main() -> None:
     trajs = a.traj or showcase(ep)
     if a.models is not None:
         paths = [Path(p) for p in a.models]
-    else:                           # your seed-0 models if trained, else the shipped v2 ones
+    else:                           # your seed-0 models if trained, else the shipped v2.1 ones
         root = OUT / "models" if (OUT / "models" / "learned_s0.pt").exists() else CHECKPOINTS
         paths = [p for p in (root / "learned_s0.pt", root / "learned_g_s0.pt") if p.exists()]
     print("models:", ", ".join(str(p) for p in paths), flush=True)
@@ -236,7 +237,7 @@ def main_multi(a) -> None:
             break
     rows = [("constant velocity", ConstantVelocity(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
             ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 2.0), "sigma_a": 1.0})]
-    # the tuned scales come from results/loop.json when you ran it; else defaults (x2 for v2, 10 for cv)
+    # the tuned scales come from results/loop.json when you ran it; else defaults (x2 for v2.1, 10 for cv)
     res = [track(pred, es, vis, K_BODIES, states=True, **kw) for _, pred, kw in rows]
     own = torch.arange(es.n) % K_BODIES
 

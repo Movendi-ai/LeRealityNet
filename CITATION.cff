@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use LeRealityNet, please cite it as below."
 title: "LeRealityNet: a minimal, reproducible testbed for reality models"
 abstract: >-
-  A laptop-sized testbed for reality models: a learned process model of box motion (translation only) (gravity, contact,
+  A laptop-sized testbed for reality models: a learned process model of box motion (translation only: gravity, contact,
   a moving belt) trained on exact simulated ground truth, run inside a Kalman filter that
   predicts, observes, compares and corrects, with benchmarks for forecasting, persistence
   through occlusion, identity under ambiguity and surprise.

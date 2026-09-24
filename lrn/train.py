@@ -1,5 +1,6 @@
-"""Train LatentNet (v2, default) or DynamicsNet (--arch mlp) by the Gaussian NLL of the truth: in the
-loop (the Kalman filter through random occlusions) and over an H-frame open-loop rollout.
+"""Train LatentNet (v2 architecture; the defaults give v2.1, 20k steps) or DynamicsNet (--arch mlp)
+by the Gaussian NLL of the truth: in the loop (the Kalman filter through random occlusions) and
+over an H-frame open-loop rollout.
 
     python -m lrn.train --seed 0                # -> out/models/learned_s0.pt
     python -m lrn.train --seed 0 --g-given      # the ceiling row

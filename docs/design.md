@@ -30,7 +30,7 @@ The intermediate rows are historical runs, seed 0 only, and their files are not 
 baselines in this table are the historical ones, which started from a 4-frame least-squares
 velocity; the fair baselines are in the next table. The v1 and v1.1 rows reproduce from
 `checkpoints/v1/` and `checkpoints/v1.1/` (`python -m lrn.gate --models checkpoints/v1/*.pt`);
-`results/gate.json` holds v2.
+`results/gate.json` holds v2.1.
 
 | step | h = 8 p50, all | h = 30 p50, all | h = 30 p50, free flight |
 |---|---|---|---|
@@ -148,8 +148,8 @@ The surprise column is the result that matters most:
   for random 0.1-0.75 s gaps, and association is greedy on NIS inside the 99 % gate.
 - **Result (v1, re-run from `checkpoints/v1/`):** 94.4-94.5 % of association decisions correct,
   with 0.4-0.5 % swaps, and 93 % of tracks still holding their body at its last sighting. Constant
-  velocity gets 57.9 % correct with 6.4 % swaps, and 40 % of tracks (500 scenes). v2's numbers are
-  in `docs/results_multi.md`.
+  velocity gets 57.9 % correct with 6.4 % swaps, and 40 % of tracks (500 scenes). v2.1's numbers
+  are in `docs/results_multi.md`.
 - **Tried and rejected:** a recovery pass that hands leftover observations to leftover tracks
   without a gate. It made every model worse (baseline swaps 6 % -> 24 %, 300 scenes, historical
   run), because a track that took nothing
@@ -258,7 +258,8 @@ announced (`--train-kicks 0.5 --actions`, 3 seeds, 10k steps).
 
 **Does it use the action?** Yes (`docs/results_actions.md`, pushed scenes, 3 seeds):
 - announced: 92.4-93.0 % of associations correct, median push NIS 6.9-7.1, 28 % of pushes flagged;
-- unannounced: 70.8-71.0 %, NIS 229-233, 99.8 % flagged, the same as v2.
+- unannounced: 70.8-71.0 %, NIS 229-233, 99.8 % flagged, about the same as v2.1 (70.0-70.8 %,
+  NIS 236-238, 99.8-99.9 % flagged).
 
 **Does it cost anything elsewhere?** Yes. Standard benchmarks with no pushes, 3-seed means, v2 ->
 v2-actions:
@@ -270,11 +271,12 @@ v2-actions:
 | multi-body correct | 97.2 % | 96.9 % |
 | identity 1 s, AUROC | 0.97, 0.999 | 0.97, 0.999 |
 
-**Supplied physics instead.** With the filter adding the announced impulse to its velocity (v2
-unchanged), announced pushes reach 82.2-87.0 % of associations correct (median push NIS 4.6-6.0), at
-no cost to ordinary accuracy. This is now the default for any model that does not read actions.
+**Supplied physics instead.** With the filter adding the announced impulse to its velocity (v2.1
+unchanged), announced pushes reach 83.8-85.0 % of associations correct (median push NIS 4.8-5.2,
+20-26 % flagged), at no cost to ordinary accuracy. This is now the default for any model that does not read actions.
 
-**Decision.** Landings got 23 % worse, so v2 stays the default and v2-actions ships as a variant.
+**Decision.** Landings got 23 % worse, so the model without actions stays the default (v2, now
+v2.1) and v2-actions ships as a variant.
 It is the same pattern as training with unannounced pushes (open problem 4): half-pushed training
 data makes the model hedge.
 
@@ -300,7 +302,7 @@ gate loses a pushed body, and nothing brings the track back.
 
 ## Next
 
-1. **Unexpected interventions**: v2 still falls from ~97 % to ~71 % correct under unmodelled
+1. **Unexpected interventions**: v2.1 still falls from about 97 % to about 70 % correct under unmodelled
    pushes. Telling a hidden body from a lost one is the open problem.
 2. **Actions without hedging**: a model that reads announced actions (92-93 % correct under
    commanded pushes) without losing accuracy on ordinary motion.
