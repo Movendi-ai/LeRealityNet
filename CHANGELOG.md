@@ -11,6 +11,7 @@ model below is scored on benchmark v0 (`docs/benchmark.md`).
   `checkpoints/v2/`.
 - **v2-actions**: an optional variant that reads commanded pushes (`checkpoints/v2-actions/`,
   `lrn/actions.py`). Models that do not read actions get announced impulses applied by the filter.
+- **`examples/tour.py`:** a guided, printed walkthrough of the loop on one body.
 - **Harnesses:**
   - `lrn/hypotheses.py`: the position paper's H1 (persistence) and H2 (predictive attribution);
   - `lrn/probe.py`: linear probes of the model state for the hidden physics;
