@@ -1,0 +1,40 @@
+# Changelog
+
+Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
+model below is scored on benchmark v0 (`docs/benchmark.md`).
+
+## Model v2: package 0.2.0 (24 Sep 2026)
+
+- **LatentNet** (`lrn/latent.py`): a 64-float recurrent memory per body, updated inside the Kalman
+  loop from the normalised innovation and the local geometry. There is no history window. It beats
+  v1.1 on every benchmark on 3-seed means (identity at the 0.1 s gap is a tie). Checkpoints are in
+  `checkpoints/v2/`.
+- **v2-actions**: an optional variant that reads commanded pushes (`checkpoints/v2-actions/`,
+  `lrn/actions.py`). Models that do not read actions get announced impulses applied by the filter.
+- **Harnesses:**
+  - `lrn/hypotheses.py`: the position paper's H1 (persistence) and H2 (predictive attribution);
+  - `lrn/probe.py`: linear probes of the model state for the hidden physics;
+  - `lrn/actions.py`: commanded vs unexpected interventions.
+- **Gate:** proper scoring (Gaussian NLL), bootstrap intervals resampled by trajectory, and
+  per-body inference cost.
+- **Negative results, documented:**
+  - lost-track revision;
+  - training with unannounced pushes (10 % and 30 %);
+  - the learned action variant as a default.
+
+## Model v1.1 (23 Sep 2026)
+
+- DynamicsNet with a learned correction on top of a least-squares parabola through the last 32
+  frames (free flight at 0.5 s: 38 -> 22 mm). Checkpoints are in `checkpoints/v1.1/`.
+- **Fair baselines:** constant velocity and ballistic now start from a fitted line, and the
+  quadratic fit uses 32 frames, all chosen on validation (`lrn/baselines.py`).
+- **Outputs:** harnesses write to `out/results/` unless `--publish`, and default to the shipped
+  checkpoints.
+
+## Model v1 (23 Sep 2026)
+
+- DynamicsNet: a 32-frame window MLP trained through the differentiable Kalman loop (in-loop loss)
+  and an open-loop 0.5 s rollout. Checkpoints are in `checkpoints/v1/`.
+- **The loop and its benchmarks:** persistence and identity through occlusion, surprise, filtering,
+  and multi-body identity with unlabeled observations.
+- **Simulator fix:** the belt-end wall teleported landing bodies (61 % of trajectories).
