@@ -69,6 +69,20 @@ it carry that estimate as a latent per-object state across occlusions?
 **Question.** Can association be learned, for example with a transformer over tracks and
 observations, and can it recover lost tracks without creating swaps?
 
+**A trade-off measured:** train with the unexpected. With 30 % of training trajectories pushed
+once (`--train-kicks 0.3`; 4k-step pilot, seed 0, against the same pilot without pushes), results
+move both ways:
+
+| metric | pilot without pushes | pilot with 30 % pushes |
+|---|---|---|
+| association under pushes | 71.9 % | 77.4 % |
+| association in ordinary scenes | 96.5 % | 94.1 % |
+| identity after 1 s hidden | 0.96 | 0.88 |
+| surprise AUROC | 0.998 | 0.989 |
+
+The model learns that pushes happen, and it stops being sure of anything. A model that stays
+confident about physics and still recovers quickly from the impossible is the open target.
+
 ## 5. Surprise that explains itself
 
 **Status.** NIS separates unphysical pushes from landings with AUROC 0.999 (v2), with no landing
