@@ -1,0 +1,378 @@
+"""Real recordings: read a cloud take (format movendi-cloudtake-1), track what moves in it, and
+score the loop without ground truth.
+
+    python -m lrn.take PATH/TO/TAKE                    # labels as delivered
+    python -m lrn.take PATH/TO/TAKE --mode motion      # no labels: what is not static
+    python -m lrn.take PATH/TO/TAKE --save out/take.rrd
+
+A take is a directory (the format is documented in docs/data_format.md):
+
+    index.json          format, the belt region ("box"), cameras, one entry per frame (file, t_ns)
+    calibration.json    per camera: intrinsics and T_world_cam (camera -> belt frame, 4 x 4)
+    clouds/<t_ns>.npz   one fused cloud per instant: xyz (N, 3) float32 in the belt frame (metres,
+                        z = 0 on the belt surface, +z up), cam (N,) uint8, label (N,) uint8,
+                        intensity (N,) uint8 (the depth map's confidence), rgb (N, 3) uint8, t_ns
+
+Real data has no truth, so the loop scores itself, the way a reality model is meant to: every
+observation is first predicted, and the prediction is compared with it when it arrives.
+  innovation   NIS of each observation against the prediction (about 3 is ordinary, 99 % gate 11.3);
+  forecast     from every tracked frame, the loop continues open-loop for 0.25 s and 0.5 s and is
+               compared with the observation that then arrives (this includes that observation's
+               own noise);
+  persistence  the object is hidden for 0.5 s mid-track; the prediction at reappearance is compared
+               with the observation, and whether it falls inside the 99 % gate.
+The model runs at its own 60 Hz: a 30 fps take is two predictions per observation (the unobserved
+step is persistence, which the loop already does).
+
+Frames: the simulator's belt carries bodies toward +x and ends at x_end; a take's belt carries
+them toward its own -x. MODEL_FROM_BELT turns the take's frame by 180 degrees about z (z unchanged).
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .cloud import cluster
+from .loop import GATE_99, Tracker
+from .predict import SIGMA_OBS, ConstantVelocity, T
+from .sim import FPS, S
+
+FORMAT = "movendi-cloudtake-1"
+MODEL_FROM_BELT = np.diag([-1.0, -1.0, 1.0]).astype(np.float32)
+OBJECT_LABELS = (2,)       # the label of moving objects in the takes seen so far (see docs/data_format.md)
+Z_MIN = 0.01               # m above the belt: lower points are belt
+STATIC_VOXEL = 0.01        # m
+STATIC_FRAC = 0.5          # a voxel occupied in at least this fraction of frames is static
+CENTROID_SIGMA = 0.01      # m, the assumed measurement std of a raw centroid (no truth to fit it on)
+MOVING = 0.05              # m/s: a track whose filtered speed is above this is "in motion", else "static"
+TAKE_LABELS = {"object": 2, "belt": 1, "unknown": 0}   # what write_take() writes
+
+
+@dataclass
+class TakeFrame:
+    t_ns: int
+    xyz: np.ndarray                    # (N, 3) float32, belt frame
+    cam: np.ndarray                    # (N,) uint8
+    label: np.ndarray | None = None    # (N,) uint8
+    confidence: np.ndarray | None = None
+    rgb: np.ndarray | None = None
+
+
+class Take:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.index = json.loads((self.path / "index.json").read_text())
+        if self.index.get("format") != FORMAT:
+            raise ValueError(f"{self.path}: format {self.index.get('format')!r}, expected {FORMAT!r}")
+        self.entries = self.index["frames"]
+        self.t_ns = np.array([e["t_ns"] for e in self.entries], np.int64)
+        cal = self.index.get("cameras") or json.loads((self.path / "calibration.json").read_text())["cameras"]
+        # camera index in the clouds' `cam` column -> its position in the belt frame
+        self.serials = self.index.get("clouds", {}).get("cameras") or list(cal)
+        self.cam_pos = np.zeros((len(cal), 3), np.float32)
+        for serial, c in cal.items():
+            i = c.get("id", self.serials.index(serial) if serial in self.serials else None)
+            self.cam_pos[i] = np.asarray(c["T_world_cam"], np.float64)[:3, 3]
+        box = self.index.get("box")
+        self.box = None if box is None else (np.asarray(box["box_to_belt"], np.float64),
+                                             np.asarray(box["min"]), np.asarray(box["max"]))
+
+    def __len__(self) -> int:
+        return len(self.entries)
+
+    @property
+    def fps(self) -> float:
+        return 1e9 / float(np.median(np.diff(self.t_ns))) if len(self) > 1 else 30.0
+
+    def frame(self, i: int) -> TakeFrame:
+        z = np.load(self.path / self.entries[i]["file"])
+        get = lambda k: z[k] if k in z.files else None                              # noqa: E731
+        return TakeFrame(int(z["t_ns"]) if "t_ns" in z.files else int(self.t_ns[i]), z["xyz"],
+                         z["cam"], get("label"), get("intensity"), get("rgb"))
+
+    def in_box(self, xyz: np.ndarray) -> np.ndarray:
+        """Points inside the belt region (all True if the take has none)."""
+        if self.box is None:
+            return np.ones(len(xyz), bool)
+        m, lo, hi = self.box
+        local = (xyz - m[:3, 3]) @ m[:3, :3]                  # belt -> box frame
+        return np.all((local >= lo) & (local <= hi), axis=1)
+
+
+def voxel_codes(xyz: np.ndarray, voxel: float) -> np.ndarray:
+    k = np.floor(xyz / voxel).astype(np.int64) + 2 ** 20
+    return (k[:, 0] << 42) | (k[:, 1] << 21) | k[:, 2]
+
+
+def static_map(take: Take, voxel: float = STATIC_VOXEL, frac: float = STATIC_FRAC,
+               step: int = 2) -> np.ndarray:
+    """Voxels occupied in at least `frac` of the frames (sorted codes): the scene's static part."""
+    counts: dict[int, int] = {}
+    used = range(0, len(take), step)
+    for i in used:
+        for c in np.unique(voxel_codes(take.frame(i).xyz, voxel)):
+            counts[c] = counts.get(c, 0) + 1
+    need = frac * len(used)
+    return np.array(sorted(c for c, n in counts.items() if n >= need), np.int64)
+
+
+def dilate(codes: np.ndarray) -> np.ndarray:
+    """The static set grown by one voxel in every direction (stereo edges wander by about a voxel)."""
+    offs = [(dx << 42) + (dy << 21) + dz for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)]
+    return np.unique(np.concatenate([codes + o for o in offs]))
+
+
+def foreground(take: Take, fr: TakeFrame, mode: str, static: np.ndarray | None) -> np.ndarray:
+    """Mask of the points that belong to moving objects: by the delivered labels, or by motion
+    (inside the belt region, above the belt, not in a static voxel)."""
+    if mode == "labels":
+        return np.isin(fr.label, OBJECT_LABELS)
+    keep = take.in_box(fr.xyz) & (fr.xyz[:, 2] > Z_MIN)
+    return keep & ~np.isin(voxel_codes(fr.xyz, STATIC_VOXEL), static)
+
+
+def measure(take: Take, mode: str, obs_net=None, min_points: int = 30, seed: int = 0) -> dict:
+    """Per frame: the largest foreground cluster's centroid (model frame), its extent, the learned
+    measurement (PointObsNet, if given) with its variance."""
+    from .pointenc import object_features
+    rng = np.random.default_rng(seed)
+    static = dilate(static_map(take)) if mode == "motion" else None
+    n = len(take)
+    out = {k: np.zeros((n, 3), np.float32) for k in ("centroid", "extent", "learned", "var")}
+    out["seen"] = np.zeros(n, bool)
+    out["n_points"] = np.zeros(n, int)
+    out["static_frac"] = np.zeros(n, np.float32)
+    cams = [type("Cam", (), {"position": tuple(MODEL_FROM_BELT @ p)}) for p in take.cam_pos]
+    for i in range(n):
+        fr = take.frame(i)
+        fg = foreground(take, fr, mode, static)
+        if static is not None:
+            box = take.in_box(fr.xyz) & (fr.xyz[:, 2] > Z_MIN)
+            out["static_frac"][i] = 1 - fg.sum() / max(box.sum(), 1)
+        P = fr.xyz[fg] @ MODEL_FROM_BELT.T
+        C = fr.cam[fg]
+        groups = [g for g in cluster(P, radius=0.02, min_points=min_points)] if len(P) else []
+        if not groups:
+            continue
+        g = max(groups, key=len)
+        p = P[g]
+        out["seen"][i] = True
+        out["n_points"][i] = len(g)
+        out["centroid"][i] = p.mean(0)
+        out["extent"][i] = (np.percentile(p, 98, 0) - np.percentile(p, 2, 0)) / 2
+        if obs_net is not None:
+            feat, mask, c, _ = object_features(p, C[g], cams, rng)
+            with torch.no_grad():
+                dp, sig, ex = obs_net(torch.from_numpy(feat[None]), torch.from_numpy(mask[None]))
+            out["learned"][i] = c + dp[0].numpy()
+            out["var"][i] = sig[0].numpy() ** 2
+    return out
+
+
+def scene_vector(extent: np.ndarray, x_end: float, z_floor: float = -0.5) -> torch.Tensor:
+    """The geometry the process model reads (the simulator's scene columns; physics left at zero:
+    the model infers it)."""
+    sc = np.zeros((1, len(S)), np.float32)
+    sc[0, S["x_end"]], sc[0, S["z_floor"]] = x_end, z_floor
+    sc[0, [S["hx"], S["hy"], S["hz"]]] = np.clip(extent, 0.01, 0.04)
+    return torch.from_numpy(sc)
+
+
+def _clone(trk: Tracker) -> Tracker:
+    c = copy.copy(trk)
+    for k, v in vars(trk).items():
+        if isinstance(v, torch.Tensor):
+            setattr(c, k, v.clone())
+    return c
+
+
+def track(z: np.ndarray, R: np.ndarray, seen: np.ndarray, pred, kw: dict, scene: torch.Tensor,
+          sub: int, hide: tuple[int, int] | None = None, horizons=(0.25, 0.5)) -> dict:
+    """Run the loop over the take's frames (sub model steps per frame) from the first observation."""
+    first = int(np.flatnonzero(seen)[0])
+    last = int(np.flatnonzero(seen)[-1])
+    zt, Rt = torch.from_numpy(z), torch.from_numpy(R)
+    trk = Tracker(pred, zt[first][None, None].expand(1, T, 3).clone(), scene, **kw)
+    trk.reset(torch.tensor([0]), zt[first][None], Rt[first][None])       # velocity unknown
+    hs = [round(h * FPS / sub) for h in horizons]                        # in frames of the take
+    nis, fc_err, states, est = [], {h: [] for h in horizons}, [], np.full((len(z), 3), np.nan, np.float32)
+    reappear = None
+    with torch.no_grad():
+        for f in range(first + 1, last + 1):
+            for k in range(sub):
+                trk.predict()
+                if k < sub - 1:                    # a model step between two frames: unobserved
+                    trk.correct(trk.p, torch.tensor([False]))
+            obs = bool(seen[f]) and not (hide and hide[0] <= f < hide[1])
+            if hide and f == hide[1] and seen[f]:
+                e = (trk.p[0] - zt[f]).norm().item()
+                reappear = {"err_mm": e * 1e3, "in_gate": trk.nis(zt[f][None], Rt[f][None]).item() < GATE_99}
+            if obs:
+                nis.append(trk.nis(zt[f][None], Rt[f][None]).item())
+            trk.correct(zt[f][None], torch.tensor([obs]), Rt[f][None])
+            est[f] = trk.p[0].numpy()
+            states.append(trk.v[0].norm().item() > MOVING)
+            if obs and f - first >= 10 and not hide:                      # settled: forecast from here
+                for h, hf in zip(horizons, hs, strict=True):
+                    if f + hf <= last and seen[f + hf]:
+                        c = _clone(trk)
+                        for _ in range(hf * sub):
+                            c.predict()
+                            c.correct(c.p, torch.tensor([False]))
+                        fc_err[h].append((c.p[0] - zt[f + hf]).norm().item())
+    nis = np.asarray(nis)
+    out = {"frames_tracked": last - first + 1, "nis_p50": float(np.median(nis)),
+           "nis_over_gate": float((nis > GATE_99).mean()),
+           "moving_frac": float(np.mean(states)), "estimate": est}
+    for h in horizons:
+        e = np.asarray(fc_err[h])
+        if len(e):
+            out[f"forecast_{h:g}s_p50_mm"] = float(np.median(e)) * 1e3
+            out[f"forecast_{h:g}s_p90_mm"] = float(np.quantile(e, 0.9)) * 1e3
+    if reappear:
+        out["reappear"] = reappear
+    return out
+
+
+def evaluate(take: Take, meas: dict, x_end: float) -> list[dict]:
+    from .model import default_checkpoint, load
+    sub = max(1, round(FPS / take.fps))
+    seen = meas["seen"]
+    ext = np.median(meas["extent"][seen], 0)
+    scene = scene_vector(ext, x_end)
+    first, last = np.flatnonzero(seen)[[0, -1]]
+    mid = (first + last) // 2
+    hide = (mid - round(0.25 * take.fps), mid + round(0.25 * take.fps))
+    models = {"constant velocity": (ConstantVelocity(), {"q_scale": 1.0, "sigma_a": 10.0}),
+              "v2.1": (load(default_checkpoint(), torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})}
+    sources = {"centroid": (meas["centroid"], np.full_like(meas["centroid"], CENTROID_SIGMA ** 2))}
+    if meas["var"].any():
+        sources["PointObsNet"] = (meas["learned"], np.maximum(meas["var"], SIGMA_OBS ** 2))
+    rows = []
+    for src, (z, R) in sources.items():
+        for name, (pred, kw) in models.items():
+            r = track(z, R, seen, pred, kw, scene, sub)
+            rh = track(z, R, seen, pred, kw, scene, sub, hide=hide)
+            r["reappear"] = rh.get("reappear")
+            rows.append({"measurement": src, "process_model": name, **r})
+    return rows
+
+
+def write_take(path: str | Path, frames: list[TakeFrame], cam_positions: np.ndarray,
+               fps: float = 60.0) -> Path:
+    """Write frames as a movendi-cloudtake-1 take (used by the tests, and to export simulated scenes
+    in the partners' format). Positions are in the belt frame; cameras are given by their position
+    only (identity rotation)."""
+    path = Path(path)
+    (path / "clouds").mkdir(parents=True, exist_ok=True)
+    entries = []
+    for fr in frames:
+        name = f"clouds/{fr.t_ns}.npz"
+        n = len(fr.xyz)
+        np.savez(path / name, xyz=fr.xyz.astype(np.float32), cam=fr.cam.astype(np.uint8),
+                 label=(fr.label if fr.label is not None else np.zeros(n)).astype(np.uint8),
+                 intensity=(fr.confidence if fr.confidence is not None else np.full(n, 255)).astype(np.uint8),
+                 rgb=(fr.rgb if fr.rgb is not None else np.full((n, 3), 128)).astype(np.uint8),
+                 t_ns=np.int64(fr.t_ns))
+        entries.append({"file": name, "n_points": n, "t_ns": int(fr.t_ns)})
+    cams = {}
+    for i, p in enumerate(cam_positions):
+        m = np.eye(4)
+        m[:3, 3] = p
+        cams[f"cam{i}"] = {"id": i, "T_world_cam": m.tolist()}
+    idx = {"format": FORMAT, "units": "metres, belt frame: z = 0 on the belt surface, +z up",
+           "frames": entries, "cameras": cams, "clouds": {"cameras": list(cams), "frames": len(frames)},
+           "fps": fps}
+    (path / "index.json").write_text(json.dumps(idx, indent=1))
+    return path
+
+
+def export_sim(ep, group: int, path: str | Path, k: int = 4, frames: range | None = None,
+               seed: int = 0) -> Path:
+    """Render a simulated scene with the stereo rig of lrn/cloud.py and write it as a take (the
+    take's frame: the simulator's turned by 180 degrees about z; bodies labelled "object", the belt
+    top "belt", everything else "unknown")."""
+    from .cloud import BELT, default_rig, render_scene
+    from .sim import DT
+    rig = default_rig()
+    seq = render_scene(ep, group, k, frames=frames, cams=rig, seed=seed)
+    out = []
+    frames = frames or range(ep.pos.shape[1])
+    for f, fr in zip(frames, seq.frames, strict=True):
+        lab = np.where(fr.labels >= 0, TAKE_LABELS["object"],
+                       np.where(fr.labels == BELT, TAKE_LABELS["belt"], TAKE_LABELS["unknown"]))
+        out.append(TakeFrame(int(round(f * DT * 1e9)), fr.points @ MODEL_FROM_BELT.T, fr.camera, lab))
+    cams = np.stack([MODEL_FROM_BELT @ np.asarray(c.position, np.float32) for c in rig])
+    return write_take(path, out, cams, fps=1 / (DT * frames.step))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("take")
+    ap.add_argument("--mode", choices=("labels", "motion"), default="labels")
+    ap.add_argument("--x-end", type=float, default=0.75,
+                    help="where the belt ends along the model's +x (the take's -x), m")
+    ap.add_argument("--save", help="write a Rerun recording")
+    a = ap.parse_args()
+    from .attend import load_obs_net
+    take = Take(a.take)
+    print(f"{take.path.name}: {len(take)} frames at {take.fps:.1f} fps, {len(take.cam_pos)} cameras",
+          flush=True)
+    meas = measure(take, a.mode, load_obs_net())
+    seen = meas["seen"]
+    print(f"object seen in {seen.sum()} frames ({np.flatnonzero(seen)[[0, -1]]}), points p50 "
+          f"{np.median(meas['n_points'][seen]):.0f}, extent (half, m) "
+          f"{np.median(meas['extent'][seen], 0).round(3)}")
+    rows = evaluate(take, meas, a.x_end)
+    for r in rows:
+        print(f"{r['measurement']:>12s} {r['process_model']:>18s}  NIS p50 {r['nis_p50']:6.2f} over gate "
+              f"{r['nis_over_gate']:.3f}  forecast 0.25 s "
+              f"{r.get('forecast_0.25s_p50_mm', float('nan')):6.1f} mm"
+              f"  0.5 s {r.get('forecast_0.5s_p50_mm', float('nan')):6.1f} mm (p90 "
+              f"{r.get('forecast_0.5s_p90_mm', float('nan')):6.1f})  moving {r['moving_frac']:.2f}  "
+              f"reappear after 0.5 s {r['reappear']['err_mm'] if r['reappear'] else float('nan'):6.1f} mm "
+              f"in gate {r['reappear']['in_gate'] if r['reappear'] else '-'}", flush=True)
+    from .model import output_paths
+    js, _ = output_paths(False, "take")
+    js.write_text(json.dumps({"harness": "lrn.take", "take": take.path.name, "mode": a.mode,
+                              "frames_seen": int(seen.sum()),
+                              "rows": [{k: v for k, v in r.items() if k != "estimate"} for r in rows]},
+                             indent=1))
+    print(f"-> {js}")
+    if a.save:
+        save_rerun(take, meas, rows, a.save)
+
+
+def save_rerun(take: Take, meas: dict, rows: list[dict], path: str) -> None:
+    import rerun as rr
+    rr.init("lerealitynet_take")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    rr.save(path)
+    rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+    best = next(r for r in rows if r["process_model"] == "v2.1" and r["measurement"] == "PointObsNet")
+    ext = np.median(meas["extent"][meas["seen"]], 0)
+    back = MODEL_FROM_BELT.T                                   # model frame -> belt frame
+    for i in range(len(take)):
+        fr = take.frame(i)
+        rr.set_time("frame", sequence=i)
+        obj = np.isin(fr.label, OBJECT_LABELS) if fr.label is not None else np.zeros(len(fr.xyz), bool)
+        keep = obj | (take.in_box(fr.xyz) & (np.arange(len(fr.xyz)) % 4 == 0))   # a lighter recording
+        rr.log("world/points", rr.Points3D(fr.xyz[keep], colors=fr.rgb[keep] if fr.rgb is not None else None,
+                                           radii=0.0015))
+        if meas["seen"][i]:
+            rr.log("world/measured", rr.Boxes3D(centers=[meas["learned"][i] @ back], half_sizes=[ext],
+                                                colors=[(255, 255, 255)]))
+        if np.isfinite(best["estimate"][i]).all():
+            rr.log("world/belief", rr.Boxes3D(centers=[best["estimate"][i] @ back], half_sizes=[ext],
+                                              colors=[(42, 120, 214)]))
+    print(f"-> {path}  (open with: rerun {path})")
+
+
+if __name__ == "__main__":
+    main()

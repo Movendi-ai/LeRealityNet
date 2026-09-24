@@ -411,6 +411,49 @@ No pipeline confirmed a track on support clutter.
 - Births work as a safety net (coverage 98-99 %), but a re-acquired body gets a new identity:
   re-identification of a born track with a lost one is not done.
 
+## Real takes: the first recording (24 Sep 2026)
+
+**What.** `lrn/take.py` reads recordings in the format our partners receive and contribute
+(`movendi-cloudtake-1`, `docs/data_format.md`). Each take holds fused clouds from four calibrated
+stereo cameras at 30 fps, in the belt frame, with per-point labels. The first take is 8.6 s long,
+with one green box of about 7 cm crossing the belt in 2.5 s. Only label 2 moves, so it is used as
+"object" (the class names are inferred). A label-free mode (background = voxels occupied in at
+least half the frames) agrees with the labels on 73 of 76 frames, with 6 small spurious blobs and a
+13 mm centroid offset, so the delivered labels are the default.
+
+**Scoring without truth.** The loop scores itself against observations it has not seen yet:
+innovation NIS, open-loop forecasts at 0.25 / 0.5 s compared with the next observations, and a
+0.5 s hide mid-track.
+
+**Zero-shot result: v2.1 lost to constant velocity.** On the take's centroid, the 0.5 s forecast
+error is 89 mm for v2.1 and 36 mm for constant velocity, and v2.1's innovations fall outside the
+99 % gate 12 % of the time. The error is along the belt (73 mm) and across it (43 mm), not in
+height.
+
+**Not the frame rate.** v2.1 runs at 60 Hz, so a 30 fps take is one unobserved model step per
+frame. On simulated belt trajectories its 0.5 s forecast is 1.7 mm at 60 fps, 1.8 mm at 30 fps
+and 1.9 mm at 20 fps. The unobserved step must still go through the loop's persist update: skipping
+it put v2.1 into a vertical limit cycle (about 1 m/s up and down), which a first version of
+`lrn/take.py` did. Training with every-other-frame observation (a rate augmentation) was tried
+and made no difference once that was fixed, so it was removed.
+
+**The physics.** Fitting the simulator's own physics to the real track (frames 116-165, x and y):
+- with the benchmark's friction range (0.2-0.8), the best fit has an RMS error of 46-61 mm;
+- with friction 0.01-0.02 it is 17-19 mm;
+- a per-axis quadratic fit is 6 mm.
+
+The box approaches belt speed slowly (0.78 to about 0.5 m/s over 2 s), and it keeps drifting
+sideways at about 0.07 m/s, a steady ~8 degrees off the belt axis. In the simulator a body snaps to
+belt speed within about 0.1 s, and sideways motion always dies. The motor stream records only the
+conveyor's run bit (running throughout), not its speed.
+
+**Changes** (training only; the benchmark v0 sets are bit-identical):
+- `simulate(mu_range=...)` / `train --mu-min`: half the training scenes slippery, down to that
+  friction;
+- `simulate(skew_deg=...)` / `train --skew-deg`: half the belts carry at an angle to x, up to that
+  many degrees (a new scene column, `skew`, 0 in the benchmark);
+- `train --init`: fine-tune from a checkpoint.
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight

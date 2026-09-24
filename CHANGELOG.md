@@ -15,6 +15,16 @@
   for clusters with a gate tuned on validation and 59.1 % (3.4 %) with the 99 % gate.
   `Tracker.reset` starts a track in place. Checkpoints for the point-cloud models are in
   `checkpoints/cloud/`.
+- **`lrn/take.py`: real recordings.** A reader and writer for `movendi-cloudtake-1`, the format
+  partners receive and contribute (`docs/data_format.md`). It tracks with delivered labels or
+  without them (static-voxel background), at the take's frame rate, and scores the loop without
+  ground truth: innovation, forecasts against later observations, and a 0.5 s hide.
+  `export_sim` writes simulated scenes in the same format. On the first take, v2.1 loses to
+  constant velocity (0.5 s: 89 vs 36 mm): the real box slides on the belt and drifts sideways,
+  which the simulator never does.
+- **Training-only world options** (the benchmark sets are unchanged): `train --mu-min` (slippery
+  belts), `--skew-deg` (a belt carrying at an angle; a new scene column `skew`, 0 by default) and
+  `--init` (fine-tune from a checkpoint).
 
 Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
 model below is scored on benchmark v0 (`docs/benchmark.md`).

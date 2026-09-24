@@ -347,3 +347,44 @@ def test_attention_attributes_points_and_tracks_several_bodies():
         assert rec["took"].shape == (2 * (attend.K + attend.BORN), T + 12)
     finally:
         torch.set_grad_enabled(True)
+
+
+def test_take_format_round_trip_and_tracking(tmp_path):
+    """A simulated scene exported as a movendi-cloudtake-1 take reads back, and the take pipeline
+    finds the body where the simulator put it and tracks it."""
+    from lrn import take
+    ep = sim.simulate_groups(1, 1, frames=90, seed=3)
+    path = take.export_sim(ep, 0, tmp_path / "rec", k=1, frames=range(30, 90))
+    tk = take.Take(path)
+    assert len(tk) == 60 and abs(tk.fps - 60) < 0.1
+    meas = take.measure(tk, "labels")
+    seen = meas["seen"]
+    assert seen.mean() > 0.5
+    truth = ep.pos[0, 30:90] * np.array([-1, -1, 1])                  # the take's frame
+    err = np.linalg.norm(meas["centroid"][seen] @ take.MODEL_FROM_BELT - truth[seen], axis=1)
+    assert np.median(err) < 0.03
+    rows = take.evaluate(tk, meas, x_end=float(ep.scene[0, S["x_end"]]))
+    assert {r["process_model"] for r in rows} == {"constant velocity", "v2.1"}
+
+
+def test_take_loop_at_30_fps_matches_60_fps():
+    """A sensor slower than the model's 60 Hz: every model step between two frames must go through
+    the loop's persist update. Skipping it once put v2.1 into a vertical limit cycle."""
+    from lrn import take
+    from lrn.model import CHECKPOINTS, load
+    torch.set_grad_enabled(False)
+    try:
+        ep = sim.simulate(200, frames=180, seed=11)
+        i = next(j for j in range(200) if ep.contact[j, 30:].all() and ep.pos[j, 30:, 0].max()
+                 < ep.scene[j, S["x_end"]])
+        net = load(CHECKPOINTS / "learned_s0.pt", CPU)
+        sc = take.scene_vector(ep.scene[i, [S["hx"], S["hy"], S["hz"]]], float(ep.scene[i, S["x_end"]]),
+                               float(ep.scene[i, S["z_floor"]]))
+        errs = {}
+        for step in (1, 2):
+            z = ep.pos[i, 30::step].astype(np.float32)
+            r = take.track(z, np.full_like(z, 1e-6), np.ones(len(z), bool), net, {"q_scale": 2.0}, sc, step)
+            errs[step] = r["forecast_0.5s_p50_mm"]
+        assert errs[2] < 10 and errs[2] < 3 * errs[1] + 2
+    finally:
+        torch.set_grad_enabled(True)
