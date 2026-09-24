@@ -22,7 +22,7 @@ import torch
 
 from . import sim
 from .data import H_EVAL, REGIMES, EpisodeSet
-from .model import OUT, load
+from .model import CHECKPOINTS, OUT, default_checkpoint, load
 from .predict import Ballistic, ConstantVelocity, QuadraticFit, T, rollout
 from .sim import S
 
@@ -39,6 +39,8 @@ BELT, FLOOR, EDGE = (95, 100, 120), (60, 64, 72), (120, 125, 140)
 
 
 def color_of(name: str, i: int) -> tuple[int, int, int]:
+    if name.startswith("lrn-v1"):                     # the shipped checkpoints
+        name = "learned_g" if "g-given" in name else "learned" if name.endswith("s0") else name
     for key in ("learned_g", "learned", "bal_g", "ca", "cv"):
         if name.startswith(key):
             return COLORS[key] if name in (key, f"{key}_s0") else EXTRA[i % len(EXTRA)]
@@ -108,8 +110,13 @@ def main() -> None:
     ep = sim.simulate(a.n_test, seed=2)          # the gate's test set and observation noise
     es = EpisodeSet(ep, dev, noise_seed=202)
     trajs = a.traj or showcase(ep)
-    default = (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt")
-    paths = [Path(p) for p in a.models] if a.models is not None else [p for p in default if p.exists()]
+    if a.models is not None:
+        paths = [Path(p) for p in a.models]
+    elif (OUT / "models" / "learned_s0.pt").exists():
+        mine = (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt")
+        paths = [p for p in mine if p.exists()]
+    else:
+        paths = [CHECKPOINTS / "lrn-v1-s0.pt", CHECKPOINTS / "lrn-v1-g-given-s0.pt"]
     preds = [ConstantVelocity(), Ballistic(), QuadraticFit()]
     names = ["cv", "bal_g", "ca"]
     for p in paths:
@@ -222,12 +229,13 @@ def main_multi(a) -> None:
     ep = sim.simulate_groups(a.groups, K_BODIES, seed=2)
     es = EpisodeSet(ep, dev, noise_seed=202)
     vis = visibility(es.n, es.frames, seed=7)
-    model = Path(a.models[0]) if a.models else OUT / "models" / "learned_s0.pt"
+    model = Path(a.models[0]) if a.models else default_checkpoint()
     tuned = {}
     if (OUT / "loop.json").exists():
         tuned = {m["name"]: m["tuned"] for m in json.loads((OUT / "loop.json").read_text())["models"]}
     rows = [("constant velocity", ConstantVelocity(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
             ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 4.0), "sigma_a": 1.0})]
+    # the tuned scales come from out/loop.json when you ran it; else the published v1 values (x4, 10)
     res = [track(pred, es, vis, K_BODIES, states=True, **kw) for _, pred, kw in rows]
     own = torch.arange(es.n) % K_BODIES
 

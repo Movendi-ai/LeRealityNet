@@ -33,7 +33,9 @@
 | + start-velocity head, trained on h = 30 | 3.3 mm | 11.0 mm | 85 mm |
 | + 16-frame history | 2.8 mm | 7.0 mm | 32 mm |
 | + 32-frame history | 2.0 mm | 4.3 mm | 24 mm |
-| + start-position head, soft sigma ranges (**v1**, 3 seeds) | **1.2 mm** | **2.9-3.0 mm** | **29-30 mm** |
+| + start-position head, soft sigma ranges (open-loop only, 3 seeds) | 1.2 mm | 2.9-3.0 mm | 29-30 mm |
+| + in-loop training, weight 0.3, 10k steps (**v1**, 3 seeds) | **1.3 mm** | **3.0-3.1 mm** | **35-40 mm** |
+| ca: quadratic fit of 16 frames (g estimated, no learning) | 7.9 mm | 56.0 mm | 47 mm |
 
 (The v0 row was measured before the current test windows, which now start at frame 31. The other
 rows share one test set; `docs/results.md` has the full tables.)
@@ -58,17 +60,74 @@ What each step taught:
 
 ## Known limits of v1
 
-- **Calibration.** 1-sigma coverage is right in the dynamic regimes at h = 8 (0.69-0.71 against
-  0.683). It is too wide at rest and on the belt (0.83), and at h = 30 (0.93). The fully correlated
-  sum is conservative, and a learned per-horizon correlation is the next step.
-- **Bounces** are the hardest regime: h = 30 p50 of 42-45 mm without g, against 16 mm with g
-  given. Restitution is hidden, so the model has to widen its sigma, and it does.
-- **Scope.** Translation only, one body, no occlusion, clean geometry.
+- **Calibration (open-loop).** 1-sigma coverage is right in the dynamic regimes at h = 8
+  (0.64-0.75 against 0.683). It is too wide at rest and on the belt (0.83), and at h = 30 (0.95).
+  The fully correlated sum is conservative. In the loop, one noise scale is tuned per model (x4 for v1).
+- **Bounces** are the hardest regime: h = 30 p50 of 42-45 mm without g, against 20 mm with g given.
+  Restitution is hidden, so the model has to widen its sigma, and it does.
+- **The loop costs a little open-loop free flight.** h = 30 is 35-40 mm, against 29-30 for the
+  open-loop-only model. It is still below the ballistic model given the true g (42) and the
+  quadratic fit (47).
+- **Scope.** Translation only, bodies that do not collide with each other, clean geometry.
+
+## The loop (v1, `lrn/loop.py`)
+
+A reality model is not a forecaster. It keeps a persistent state of the world, and every frame it
+runs **predict, observe, compare, correct**:
+
+- Per body, the state is position and velocity with their covariance, plus the history the network reads.
+- The learned network is the filter's **process model**: it supplies the acceleration and Q.
+- The innovation's normalised size (NIS) is the model's **surprise**.
+- When the body is hidden, the prediction stands and becomes the history. That is **persistence**.
+
+### What the first loop run taught (23 Sep 2026, `python -m lrn.loop`, experiment models)
+
+The network trained open-loop only made a poor process model inside the filter:
+- **Filtering:** 2.87 mm, worse than the raw 2.0 mm observations.
+- **Short gaps:** identity 0.85 after a 0.1 s gap, below constant velocity's 0.92.
+- **Tuning:** its best noise scale sat at the grid edge (x8).
+
+The per-frame acceleration was not individually identified. In free flight it averaged
+-5.6 m/s^2 against a true -8.7, because the start-velocity correction had absorbed the rest. At
+rest it jittered by 2.3 m/s^2. Only the rolled-out sum was constrained by the open-loop loss.
+
+**Fix: train the process model inside its own loop** (`loop_nll`):
+- the same Kalman filter, differentiable, over 60-frame segments with random occlusion gaps;
+- the true position scored under the filter's predicted distribution at every frame;
+- a correction whenever the frame is seen.
+
+It is added to the open-loop loss (weight 0.3 in v1). With it (experiment, 1 seed, 6k steps), across
+0.1 / 0.25 / 0.5 / 1.0 s gaps:
+
+| process model | identity | surprise AUROC, pushes vs landings | filtered error |
+|---|---|---|---|
+| constant velocity | 0.92 / 0.84 / 0.75 / 0.62 | 0.28 | 1.82 mm |
+| quadratic fit (g estimated) | 0.89 / 0.72 / 0.56 / 0.46 | 0.27 | 1.83 mm |
+| learned, open-loop only | 0.85 / 0.94 / 0.94 / 0.93 | 0.94 | 2.87 mm |
+| learned, loop-trained | 1.00 / 1.00 / 0.98 / 0.95 | 0.995 | 0.84 mm |
+
+The open-loop forecast gives up a little for it (h = 8 p50 1.2 -> 1.6-1.8 mm), and stays far ahead
+of every baseline.
+
+The surprise column is the result that matters most:
+- To a constant-velocity or quadratic model, a landing is as surprising as an unphysical push, or
+  more (AUROC below 0.5).
+- The learned model is surprised by the push and not by the landing, because it knows landings.
+
+### Several bodies (`lrn/multi.py`)
+
+- **Setup:** four bodies per scene share one world. Observations are unlabeled, each body is hidden
+  for random 0.1-0.75 s gaps, and association is greedy on NIS inside the 99 % gate.
+- **Result:** v1 gets 94.4 % of association decisions correct, with 0.4-0.5 % swaps, and 96 % of
+  tracks still own their body at the end. Constant velocity gets 57.9 % correct with 6.4 % swaps,
+  and 50 % of tracks at the end (500 scenes, `docs/results_multi.md`).
+- **Tried and rejected:** a recovery pass that hands leftover observations to leftover tracks
+  without a gate. It made every model worse (swaps 6 % -> 24 %), because a track that took nothing
+  usually belongs to a hidden body. It is off by default and documented in the module.
 
 ## Next
 
-1. **The reality-model loop.** A Kalman filter driven by the learned process model, fed
-   observations with gaps (occlusion), with persistence scored through the gaps. Surprise is
-   scored from the normalised innovation.
-2. **Several bodies and unlabeled observations**, so identity has to persist through occlusion.
-3. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
+1. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
+2. **Collisions between bodies** (they pass through each other in v0), and births and deaths of tracks.
+3. **Point-cloud observations**, with model points instead of a centroid per body.
+4. **Calibration**: a learned per-horizon correlation in place of the fully correlated sum.

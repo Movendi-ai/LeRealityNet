@@ -228,7 +228,10 @@ def surprise(pred, es_k: EpisodeSet, kick_frame: torch.Tensor, q_scale: float, s
     t_land = onset.float().argmax(1) + 1
     neg_land = score[i[has], t_land[has]]
     thr = neg_all.quantile(0.95)                               # 5 % false alarms on ordinary frames
-    return {"n_push": int(kicked.sum()), "n_calm": int(calm.sum()), "n_landing": int(has.sum()),
+    thr_d = pos.quantile(0.05)                                 # catches 95 % of the pushes
+    return {"landing_alarms_at_95pct_detect": (neg_land >= thr_d).float().mean().item(),
+            "ordinary_alarms_at_95pct_detect": (neg_all >= thr_d).float().mean().item(),
+            "n_push": int(kicked.sum()), "n_calm": int(calm.sum()), "n_landing": int(has.sum()),
             "auroc_vs_ordinary": auroc(pos, neg_all), "auroc_vs_landings": auroc(pos, neg_land),
             "detect_at_5pct_fa": (pos > thr).float().mean().item(),
             "landing_alarms_at_5pct_fa": (neg_land > thr).float().mean().item()}
@@ -290,12 +293,14 @@ def results_md(rep: dict) -> str:
           "Score: the max NIS over 3 frames. Positives: the frames of an unphysical push. Negatives: "
           "random frames of trajectories without a push, and, separately, their landings "
           "(physics, which a model of physics should not find surprising).", "",
-          "| process model | AUROC vs ordinary frames | AUROC vs landings | pushes detected at 5 % "
-          "false alarms | landings flagged at that threshold |", "|---|---|---|---|---|"]
+          "| process model | AUROC vs ordinary frames | AUROC vs landings | at the threshold catching "
+          "95 % of pushes: landings flagged / ordinary frames flagged | at 5 % false alarms on "
+          "ordinary frames: pushes caught / landings flagged |", "|---|---|---|---|---|"]
     for m in rep["models"]:
         s = m["surprise"]
         L.append(f"| {m['name']} | {s['auroc_vs_ordinary']:.3f} | {s['auroc_vs_landings']:.3f} | "
-                 f"{s['detect_at_5pct_fa']:.2f} | {s['landing_alarms_at_5pct_fa']:.2f} |")
+                 f"{s['landing_alarms_at_95pct_detect']:.3f} / {s['ordinary_alarms_at_95pct_detect']:.3f} | "
+                 f"{s['detect_at_5pct_fa']:.2f} / {s['landing_alarms_at_5pct_fa']:.2f} |")
     L += ["", "## Filtering (every frame observed)", "",
           "| process model | corrected state error p50 / p90 (mm) | raw observation error p50 (mm) |",
           "|---|---|---|"]

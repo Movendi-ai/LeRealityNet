@@ -25,7 +25,7 @@ from matplotlib.patches import Ellipse, Rectangle  # noqa: E402
 
 from lrn import sim  # noqa: E402
 from lrn.data import H_EVAL, EpisodeSet  # noqa: E402
-from lrn.model import OUT, load  # noqa: E402
+from lrn.model import OUT, default_checkpoint, load  # noqa: E402
 from lrn.predict import ConstantVelocity, QuadraticFit, T, rollout  # noqa: E402
 from lrn.sim import S  # noqa: E402
 
@@ -81,13 +81,12 @@ def hero(model_path: Path, out: Path) -> None:
     x_lo, x_hi = min(xs.min(), -0.2) - 0.15, max(xs.max(), x_end) + 0.35
     z_hi = max(truth[:, 2].max() + 0.15, 0.4)
 
-    fig, ax = plt.subplots(figsize=(8, 3.6), dpi=100)
-    fig.subplots_adjust(left=0.07, right=0.99, top=0.86, bottom=0.14)
+    fig, ax = plt.subplots(figsize=(8, 4.6), dpi=100)
+    fig.subplots_adjust(left=0.1, right=0.98, top=0.9, bottom=0.25)
     ax.add_patch(Rectangle((x_lo - 1, z_floor), x_end - x_lo + 1, -z_floor, color=BELT, lw=0))
     ax.add_patch(Rectangle((x_end, z_floor - 0.05), x_hi - x_end + 1, 0.05, color=FLOOR, lw=0))
     ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(z_floor - 0.05, z_hi)
-    ax.set_aspect("equal")
     ax.set_xlabel("x (m), belt moving right")
     ax.set_ylabel("z (m)")
     ax.grid(color=GRID, lw=0.6)
@@ -105,7 +104,8 @@ def hero(model_path: Path, out: Path) -> None:
     ell = Ellipse((0, 0), 0, 0, fill=False, ec=COLOR["learned"], lw=1.2, ls="--")
     ax.add_patch(ell)
     (future,) = ax.plot([], [], color=INK, lw=1, ls=":", label="truth, next 0.5 s")
-    ax.legend(loc="upper right", fontsize=8.5, ncol=2)
+    ax.set_aspect("auto")
+    fig.legend(loc="lower center", fontsize=8.5, ncol=4, bbox_to_anchor=(0.53, 0.0))
 
     def draw(j):
         f = frames[j]
@@ -180,9 +180,11 @@ def loop_chart(loop: dict, out: Path) -> None:
     a2.barh(y, vals, 0.6, color=[COLOR[k] for k in order])
     a2.axvline(0.5, color=MUTED, lw=1, ls="--")
     a2.set_yticks(y, ["constant vel.", "ballistic", "quadratic fit", "LeRealityNet"])
-    a2.set_xlim(0, 1)
-    a2.set_xlabel("AUROC, pushes vs landings")
-    a2.set_title("Surprised by the impossible, not by physics", fontsize=10, loc="left")
+    a2.set_xlim(0, 1.15)
+    a2.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+    a2.text(0.52, -0.55, "chance", color=MUTED, fontsize=8, ha="left")
+    a2.set_xlabel("AUROC (1 = every push more surprising)")
+    a2.set_title("Surprise: pushes vs landings", fontsize=10, loc="left")
     for yi, v in zip(y, vals, strict=True):
         a2.text(v + 0.02, yi, f"{v:.2f}", va="center", color=INK2, fontsize=9)
     handles, labels = a1.get_legend_handles_labels()
@@ -193,7 +195,7 @@ def loop_chart(loop: dict, out: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default=str(OUT / "models" / "learned_s0.pt"))
+    ap.add_argument("--model", default=str(default_checkpoint()))
     a = ap.parse_args()
     IMG.mkdir(parents=True, exist_ok=True)
     forecast_chart(json.loads((OUT / "gate.json").read_text()), IMG / "forecast.png")

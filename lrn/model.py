@@ -80,6 +80,15 @@ def n_params(m: nn.Module) -> int:
     return sum(p.numel() for p in m.parameters())
 
 
+CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints"
+
+
+def default_checkpoint() -> Path:
+    """Your own trained model if there is one, else the shipped v1 checkpoint."""
+    mine = OUT / "models" / "learned_s0.pt"
+    return mine if mine.exists() else CHECKPOINTS / "lrn-v1-s0.pt"
+
+
 def load(path: str | Path, device: torch.device) -> DynamicsNet:
     ck = torch.load(path, map_location=device)
     net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"],
