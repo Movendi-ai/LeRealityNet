@@ -44,7 +44,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
           residual: bool = True, arch: str = "latent", train_kicks: float = 0.0,
-          actions: bool = False) -> dict:
+          actions: bool = False, latent: int = 64) -> dict:
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -62,7 +62,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
 
     if arch == "latent":
         from .latent import LatentNet
-        net = LatentNet(width=width, g_given=g_given, actions=actions).to(dev)
+        net = LatentNet(width=width, g_given=g_given, actions=actions, latent=latent).to(dev)
     else:
         net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
                           residual=residual).to(dev)
@@ -104,7 +104,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             if score < best:
                 best, best_step = score, step
                 torch.save({"state": net.state_dict(), "g_given": g_given, "width": width, "arch": arch,
-                            "actions": actions,
+                            "actions": actions, "latent": latent,
                             "hist_len": hist_len, "fit_inputs": getattr(net, "fit_inputs", False),
                             "residual": residual}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
@@ -143,6 +143,7 @@ def main() -> None:
                     help="fraction of training trajectories with one unphysical push")
     ap.add_argument("--actions", action="store_true",
                     help="latent model reads commanded pushes as actions (use with --train-kicks)")
+    ap.add_argument("--latent", type=int, default=64, help="latent size per body (LatentNet)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -150,7 +151,7 @@ def main() -> None:
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
               fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks,
-              actions=a.actions)
+              actions=a.actions, latent=a.latent)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 

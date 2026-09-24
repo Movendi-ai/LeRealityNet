@@ -36,16 +36,18 @@ def context(p: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
 class LatentNet(nn.Module):
     recurrent = True
 
-    def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False):
+    def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False,
+                 latent: int = LATENT):
         """actions=True: the model also reads the commanded velocity impulse of each frame (an
         announced push), in the head (to predict its effect) and in the memory update."""
         super().__init__()
         self.g_given = g_given
         self.width = width
         self.uses_actions = actions
+        self.latent = latent
         na = 3 if actions else 0
-        self.cell = nn.GRUCell(N_X + (1 if g_given else 0) + na, LATENT)
-        self.head = nn.Sequential(nn.Linear(LATENT + 12 + 3 + na, width), nn.GELU(),
+        self.cell = nn.GRUCell(N_X + (1 if g_given else 0) + na, latent)
+        self.head = nn.Sequential(nn.Linear(latent + 12 + 3 + na, width), nn.GELU(),
                                   nn.Linear(width, width), nn.GELU(), nn.Linear(width, 6))
         nn.init.zeros_(self.head[-1].weight)
         nn.init.zeros_(self.head[-1].bias)
@@ -55,7 +57,7 @@ class LatentNet(nn.Module):
         return "learned_g" if self.g_given else "learned"
 
     def init_latent(self, n: int, device) -> torch.Tensor:
-        return torch.zeros(n, LATENT, device=device)
+        return torch.zeros(n, self.latent, device=device)
 
     def update_latent(self, h, innov, seen, p, v, scene, action=None):
         """innov: (B, 3) normalised innovation y / sqrt(S) (ignored where not seen)."""

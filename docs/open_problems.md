@@ -48,6 +48,11 @@ after 90 frames).
 **Question.** How many bounces must a model see before it knows an object's restitution, and can
 it carry that estimate as a latent per-object state across occlusions?
 
+**Tried: a bigger memory.** A 128-float latent in place of 64 (`--latent 128`; 4k-step pilots,
+seed 0, 24 Sep 2026) was within noise of the 64-float one. At 0.5 s: bounce 42.8 vs 43.5 mm,
+landing 39.4 vs 42.0 mm, free flight 15.1 vs 14.0 mm. Loop identity was the same, and filtering was
+0.71 vs 0.61 mm. Memory size is not the bottleneck; training length was (v2 -> v2.1).
+
 ## 4. Learned association
 
 **Status.**
