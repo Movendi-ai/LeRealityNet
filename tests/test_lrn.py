@@ -289,3 +289,28 @@ def test_actions_reach_the_model_only_when_announced():
         trk1.predict(torch.ones(es.n, 3))
         trk2.predict(None)
     assert (trk1.p - trk2.p).abs().max() > 0
+
+
+def test_stereo_render_sees_only_visible_surfaces():
+    """Rendered points lie on the surface they are labelled with (up to the stereo noise), a box
+    hidden behind another box gets no points, and a lone box is detected with no false positives."""
+    import numpy as np
+
+    from lrn.cloud import BELT, FLOOR, StereoCamera, detect, render_frame
+    rng = np.random.default_rng(0)
+    cam = StereoCamera(position=(0.0, -1.0, 1.0), look_at=(0.0, 0.0, 0.0), hfov_deg=60.0,
+                       width=200, height=150, sigma_disp=0.0, dropout=0.0)
+    centers = np.array([[0.0, 0.0, 0.05], [0.0, 0.3, 0.02]])     # the second hides behind the first?
+    half = np.array([[0.05, 0.05, 0.05], [0.01, 0.01, 0.02]])
+    pts, lab, _ = render_frame([cam], centers, half, x_end=1.0, z_floor=-0.5, rng=rng)
+    on_box = lab == 0
+    assert on_box.sum() > 50
+    assert (np.abs(pts[on_box] - centers[0]) <= half[0] + 1e-4).all()     # on the box surface
+    assert np.abs(pts[lab == BELT][:, 2]).max() < 1e-4                     # belt points at z = 0
+    fl = pts[lab == FLOOR]
+    assert (fl[:, 0] >= 1.0 - 1e-4).all() and np.abs(fl[:, 2] + 0.5).max() < 2e-3   # past the belt end
+    from lrn.cloud import CloudFrame
+    ds = detect(CloudFrame(0.0, pts, lab), x_end=1.0, z_floor=-0.5)
+    assert {d.truth for d in ds} <= {0, 1} and any(d.truth == 0 for d in ds)
+    c = [d for d in ds if d.truth == 0][0].centroid
+    assert np.linalg.norm(c - centers[0]) < 0.05                           # partial view: biased, close

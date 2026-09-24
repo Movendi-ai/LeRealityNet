@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`lrn/cloud.py`:** synthetic stereo point clouds (two depth cameras, visible faces only, noise
+  growing with distance squared, exact occlusion), a classical frontend (support removal, voxel
+  clustering, per-object centroid and extent), statistics and a Rerun recording
+  (`python -m lrn.cloud`).
+
 Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
 model below is scored on benchmark v0 (`docs/benchmark.md`).
 

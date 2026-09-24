@@ -120,7 +120,8 @@ online after a change in physics, instead of flagging every later frame?
 ## 7. The next world (benchmark v1)
 
 Each of these needs a simulator extension and a new benchmark version (see `docs/benchmark.md`,
-Versioning):
+Versioning). Point-cloud observations have started: `lrn/cloud.py` renders two stereo depth cameras
+and runs a classical frontend (82 % detected, 17 mm median centroid bias; `docs/design.md`).
 - rotation (full 6-DoF);
 - collisions between bodies;
 - track birth and death;

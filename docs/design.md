@@ -288,6 +288,39 @@ Two unannounced-pushes pilots, 4k steps each, both rejected:
 | 10 % | 74.0 % | 95.0 % | 0.91 | 0.994 |
 | 30 % | 77.4 % | 94.1 % | 0.88 | 0.989 |
 
+## Point clouds, step 1: a synthetic stereo rig and a classical frontend (24 Sep 2026)
+
+This is the start of benchmark v1's point-cloud observations (`lrn/cloud.py`, `python -m lrn.cloud`).
+
+**Renderer.** Two stereo depth cameras on either side of the belt, about 1.4 m from its end region,
+70° field of view, 320 x 240 rays each (about 6 mm between rays there). Every ray is intersected
+with the boxes and the belt block (top, sides, end face) and the floor, and the nearest hit is kept:
+- only visible faces are sampled, and occlusion is exact;
+- stereo noise is sigma_z = z² sigma_d / (f B), with f = 640 px, B = 0.12 m, sigma_d = 0.2 px (about
+  5 mm at 1.4 m), applied along the ray;
+- 5 % of pixels are dropped;
+- each point keeps its true source for scoring.
+
+**Classical frontend** (the baseline a learned point encoder has to beat):
+- remove the known support surfaces within 3 sigma of each point's stereo noise;
+- take connected components of 3 cm voxels;
+- per cluster: centroid, axis-aligned extent, point count.
+
+20 scenes x 4 bodies, 740 frames:
+
+| detected | merged clusters (two bodies) | false detections | points per detection | centroid bias to the true box centre |
+|---|---|---|---|---|
+| 82 % | 33 | 0 per frame | 104 (median) | 17 mm median, 25 mm p90 |
+
+The centroid of a partial view is pulled toward the visible faces, and the noise-scaled removal also
+trims the bottom of small boxes. For 2-8 cm boxes that bias is large, and it is exactly what the
+point encoder of step 2 should learn to remove.
+
+Bugs the render check found in the frontend itself:
+- the belt block's side faces were not treated as support: about 7,000 points, two false clusters
+  per frame;
+- a fixed 1.5 cm tolerance was below the stereo noise at the far end of the scene.
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
