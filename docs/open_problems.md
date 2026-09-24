@@ -24,7 +24,7 @@ learned model reach the ballistic model's 5 mm without being told g?
 ## 2. Calibrated long-horizon uncertainty
 
 **Status.** v2's 1-sigma coverage is 0.83-0.84 at 0.133 s and 0.88-0.89 at 0.5 s, against the
-0.683 of a Gaussian. In the loop, one noise scale is tuned per model (x2-x8).
+0.683 of a Gaussian. In the loop, one noise scale is tuned per model (x2 for v2).
 
 **Measured by:** `python -m lrn.gate`, the calibration tables.
 
@@ -51,9 +51,10 @@ it carry that estimate as a latent per-object state across occlusions?
 ## 4. Learned association
 
 **Status.**
-- v2 associates by greedy NIS inside a 99 % gate: 95.2-97.4 % of decisions correct, 0.02-0.3 %
-  swaps. Under unexpected pushes it drops to about 71 % correct (H2).
-- Two recovery rules made things worse, and both are negative results worth knowing:
+- v2 associates by greedy NIS inside a 99 % gate: 96.9-97.4 % of decisions correct, 0.02 % swaps.
+  Under unexpected pushes it drops to about 71 % correct (H2).
+- Two recovery rules made things worse on earlier models (tried on v1 and v1.1, not re-run on v2),
+  and both are negative results worth knowing:
   - handing leftover observations to leftover tracks without a gate (see `lrn/multi.py`);
   - a second chance for tracks missing 2+ frames, inside the 99 % gate with the variance inflated
     by (s x frames missed x dt)^2, s swept over 0.5-8 m/s on validation scenes (23 Sep 2026). On

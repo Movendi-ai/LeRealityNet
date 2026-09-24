@@ -1,12 +1,12 @@
-"""Did the model discover the hidden physics? Linear probes of a latent state for g, vb, e, mu.
+"""What hidden physics does the model state carry? Linear probes of a latent state for g, vb, e, mu.
 
-    python -m lrn.probe --model out/models/latent_s0.pt
+    python -m lrn.probe --model out/models/learned_s0.pt
 
 The reality-model draft asks a model to find the variables that govern its environment. The
 trajectory's gravity g, the belt speed vb, the restitution e and the friction mu are never given
 to LeRealityNet. After the loop has watched a body for `--frames` frames, a ridge regression is fit
 from the state it carries to each hidden variable, on half the trajectories, and scored (R^2) on
-the other half.
+the other half. Decodability shows the information is present, not that the model uses it.
 
 Rows: the latent model's 64-float state h; the window MLP's own hidden features (its 128 last-layer
 activations on its 32-frame window); the raw window of positions (relative to the latest); and a

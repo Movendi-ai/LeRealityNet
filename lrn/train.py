@@ -1,4 +1,5 @@
-"""Train DynamicsNet by the Gaussian NLL of the truth over an H-frame rollout.
+"""Train LatentNet (v2, default) or DynamicsNet (--arch mlp) by the Gaussian NLL of the truth: in the
+loop (the Kalman filter through random occlusions) and over an H-frame open-loop rollout.
 
     python -m lrn.train --seed 0                # -> out/models/learned_s0.pt
     python -m lrn.train --seed 0 --g-given      # the ceiling row

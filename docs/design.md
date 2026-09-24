@@ -6,7 +6,7 @@
   acceleration plus a per-axis sigma, which is the control input and process noise Q of a Kalman
   filter's predict step.
 - **Data:** a built-in simulator (`lrn/sim.py`). Ground truth is exact, and the whole dataset fits in RAM.
-- **Compute:** a laptop. One model trains in about 20 minutes on a CPU.
+- **Compute:** a laptop. One v2 model trains in just under an hour on a laptop CPU (about 58 min).
 
 ## The contract
 
@@ -27,8 +27,9 @@
 
 The intermediate rows are historical runs, seed 0 only, and their files are not shipped. The
 baselines in this table are the historical ones, which started from a 4-frame least-squares
-velocity; the fair baselines are in the next table. Only the v1 row is reproducible from this
-repository (`results/gate.json`).
+velocity; the fair baselines are in the next table. The v1 and v1.1 rows reproduce from
+`checkpoints/v1/` and `checkpoints/v1.1/` (`python -m lrn.gate --models checkpoints/v1/*.pt`);
+`results/gate.json` holds v2.
 
 | step | h = 8 p50, all | h = 30 p50, all | h = 30 p50, free flight |
 |---|---|---|---|
@@ -144,9 +145,10 @@ The surprise column is the result that matters most:
 
 - **Setup:** four bodies per scene share one world. Observations are unlabeled, each body is hidden
   for random 0.1-0.75 s gaps, and association is greedy on NIS inside the 99 % gate.
-- **Result:** v1 gets 94.4-94.5 % of association decisions correct, with 0.4-0.5 % swaps, and 96 % of
-  tracks still own their body at the end. Constant velocity gets 57.9 % correct with 6.4 % swaps,
-  and 50 % of tracks at the end (500 scenes, `docs/results_multi.md`).
+- **Result (v1, re-run from `checkpoints/v1/`):** 94.4-94.5 % of association decisions correct,
+  with 0.4-0.5 % swaps, and 93 % of tracks still holding their body at its last sighting. Constant
+  velocity gets 57.9 % correct with 6.4 % swaps, and 40 % of tracks (500 scenes). v2's numbers are
+  in `docs/results_multi.md`.
 - **Tried and rejected:** a recovery pass that hands leftover observations to leftover tracks
   without a gate. It made every model worse (baseline swaps 6 % -> 24 %, 300 scenes, historical
   run), because a track that took nothing
@@ -196,7 +198,8 @@ history of inputs". v1 and v1.1 fail that test: they re-read a 32-frame window e
 filtering 0.72 vs 0.94 mm. Full training followed: 3 seeds plus the g-given ceiling, 10k steps,
 about 58 min each with four in parallel on a laptop CPU.
 
-**Rule check, 3-seed means, v1.1 -> v2.** Every check passes, most by a wide margin:
+**Rule check, 3-seed means, v1.1 -> v2.** Every check passes, most by a wide margin (identity at the
+0.1 s gap is a tie):
 
 | check | v1.1 | v2 |
 |---|---|---|
@@ -205,30 +208,41 @@ about 58 min each with four in parallel on a laptop CPU.
 | landing / bounce, h = 30 | 34.5 / 41.9 mm | 26.8 / 38.0 mm |
 | loop identity at 1 s | 0.96 | 0.97 |
 | surprise AUROC | 0.996 | 0.999 |
-| filtering | 0.79-0.94 mm | 0.56-0.80 mm |
-| multi-body correct / swaps | 94.1 % / 0.5-0.8 % | 96.5 % / 0.02-0.3 % |
+| filtering | 0.79-0.94 mm | 0.56-0.57 mm (after the tie-break fix) |
+| multi-body correct / swaps | 94.1 % / 0.5-0.8 % | 96.9-97.4 % / 0.02 % (after the tie-break fix) |
 
 **What the latent keeps** (`lrn/probe.py`, `docs/results_probe.md`):
 - A linear probe decodes the hidden gravity from h with R² 0.61 / 0.45 / 0.36 after 45 / 90 /
   150 frames.
 - The v1.1 MLP's hidden features give 0.42 / 0.31 / 0.22, and the raw window 0.10 / 0.02 / 0.00.
-- After landing, the window no longer shows gravity, and the latent still carries it. This is the
-  draft's "which hidden variables explain apparently random behavior" in its smallest form.
+- After landing, the window no longer shows gravity, and the latent keeps more of it than the MLP
+  (R² 0.36 vs 0.22 at 150 frames), though it also decays. This is linear decodability from one
+  seed, and it does not show the model uses the variable: a first, weak step toward the draft's
+  "which hidden variables explain apparently random behavior".
 - Friction is not decodable from any state.
 
-**H1 with a latent.** Holding a stale state (truncate) is catastrophic: a forecast of 621-644 mm,
-and an NLL up to +189 per observation. Reset is poor too (forecast 157-266 mm). Persisting gives
-8-12 mm.
+**H1 with a latent.** Holding a stale state (truncate) is the worst option: a forecast of 55-90 mm
+from 5 frames after reappearance, and an NLL of +130 to +189 per observation. Reset is next
+(11.2-11.5 mm). Persisting gives 2.4-2.7 mm.
 
-## Revising lost tracks: a negative result (23 Sep 2026)
+**Second review (23 Sep 2026) fixed four harness defects**, with every conclusion unchanged:
+- **H1's forecast** re-ran a burn-in on a synthetic history buffer instead of continuing the loop's
+  own state. That inflated truncate and reset to 621-644 and 157-266 mm.
+- **H2's last-position ablation** used the predicted mode's tight gate. It now tunes its own scale.
+- **Bootstrap intervals** resampled windows as if independent. They now resample trajectories,
+  and the intervals are about 5x wider.
+- **Noise-scale ties** went to the grid edge: v2 seed 0 got x8 on a 2-in-4,000 margin. Ties now go
+  to the smallest scale.
 
-H2 showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
+## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
+
+H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
 gate loses a pushed body, and nothing brings the track back.
 
 - **Tried:** a second, variance-inflated gated pass for tracks missing 2+ frames, with the scale
   swept on validation scenes.
-- **Result:** it hurt at every scale (ordinary scenes 93.7 % -> 76-51 % correct) and did not help
-  under pushes. A track that has missed a few frames is usually one whose body is hidden, and
+- **Result (v1.1, validation scenes; not re-run on v2):** it hurt at every scale (ordinary scenes
+  93.7 % -> 76-51 % correct) and did not help under pushes. A track that has missed a few frames is usually one whose body is hidden, and
   letting it take unclaimed observations creates swaps.
 - **Kept:** the code was reverted. The finding is recorded as open problem 4.
 

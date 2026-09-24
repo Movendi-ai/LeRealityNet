@@ -186,7 +186,7 @@ def loop_chart(loop: dict, out: Path) -> None:
     a2.set_xlabel("AUROC (1 = every push more surprising)")
     a2.set_title("Surprise: pushes vs landings", fontsize=10, loc="left")
     for yi, v in zip(y, vals, strict=True):
-        a2.text(v + 0.02, yi, f"{v:.2f}", va="center", color=INK2, fontsize=9)
+        a2.text(v + 0.02, yi, f"{v:.3f}", va="center", color=INK2, fontsize=9)
     handles, labels = a1.get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper left", ncol=4, fontsize=8.5, bbox_to_anchor=(0.06, 1.0))
     fig.savefig(out)
@@ -210,7 +210,7 @@ def multi_gif(model_path: Path, loop: dict, out: Path, groups: int = 300) -> Non
     tuned = {m["name"]: m["tuned"] for m in loop["models"]}
     net = load(model_path, dev)
     rows = [("constant velocity", CV(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
-            ("LeRealityNet", net, {"q_scale": tuned.get(model_path.stem, 4.0), "sigma_a": 1.0})]
+            ("LeRealityNet", net, {"q_scale": tuned.get(model_path.stem, 2.0), "sigma_a": 1.0})]
     res = [track(p, es, vis, K_BODIES, states=True, **kw) for _, p, kw in rows]
     own = torch.arange(es.n) % K_BODIES
 

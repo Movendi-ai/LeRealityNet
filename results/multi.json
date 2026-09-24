@@ -1,6 +1,6 @@
 {
  "harness": "lrn.multi",
- "date": "2026-09-23T22:55",
+ "date": "2026-09-23T23:10",
  "n_groups": 500,
  "k": 4,
  "frames": 180,
@@ -69,16 +69,16 @@
   {
    "name": "learned_s0",
    "tuned_key": "q_scale",
-   "tuned": 8,
+   "tuned": 2,
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9523095488548279,
-    "swapped": 0.003043487900868058,
-    "missed": 0.0446469783782959,
-    "correct_after_gap": 0.946183979511261,
-    "swapped_after_gap": 0.0081539461389184,
-    "owned_at_end": 0.9424999952316284
+    "correct": 0.9715043902397156,
+    "swapped": 0.0002197464054916054,
+    "missed": 0.02827586978673935,
+    "correct_after_gap": 0.9791259169578552,
+    "swapped_after_gap": 0.0,
+    "owned_at_end": 0.9729999899864197
    }
   },
   {

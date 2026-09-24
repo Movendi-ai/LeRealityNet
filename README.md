@@ -30,7 +30,7 @@ the first experiments, with exact ground truth and honest baselines:
 
 - **The world.** Small boxes fall, bounce, ride a moving belt and drop off its end. Every trajectory
   has its own hidden gravity (1-25 m/s²), belt speed, restitution and friction.
-- **The model (v2).** Each body carries a **compact, persistent latent state**: 64 numbers, updated
+- **The model (v2).** Each body carries a **persistent latent state** of 64 numbers, updated
   every frame by a recurrent cell (GRU) from what the loop just learned about the body. A small
   head reads the next acceleration and its uncertainty from that state and the local geometry. That
   output is exactly the control input and process noise of a Kalman filter. The model never re-reads
@@ -71,7 +71,7 @@ appears 2-20 cm away when it comes back. [Full tables](docs/results_loop.md).
 | constant velocity | 0.92 / 0.84 / 0.75 / 0.62 | 188 mm |
 | ballistic, given the true gravity | 0.93 / 0.84 / 0.73 / 0.59 | 195 mm |
 | quadratic fit | 0.90 / 0.79 / 0.63 / 0.50 | 485 mm |
-| **LeRealityNet v2** | **1.00 / 1.00 / 0.99 / 0.97** | **7-10 mm** |
+| **LeRealityNet v2** | **1.00 / 1.00 / 0.99 / 0.97** | **6.6-7.0 mm** |
 
 **Did something impossible happen?** Half the test trajectories get one unphysical push. A model
 that knows physics should flag the push and not the landings.
@@ -88,7 +88,7 @@ sensor never says which observation is which. [Full table](docs/results_multi.md
 | process model | associations correct | identity swaps | tracks holding their own body at its last sighting |
 |---|---|---|---|
 | constant velocity | 57.9 % | 6.4 % | 40 % |
-| **LeRealityNet v2** | **95.2-97.4 %** | **0.02-0.3 %** | **94-97 %** |
+| **LeRealityNet v2** | **96.9-97.4 %** | **0.02 %** | **97 %** |
 
 ![Identity through occlusion, seen from above](docs/img/multi.gif)
 
@@ -97,18 +97,18 @@ is a ring in the color of the body it should follow, with a dot in the color of 
 observation it currently holds. On the left, constant velocity loses track and swaps identities
 (rings and dots disagree). On the right, LeRealityNet keeps every body.*
 
-Filtering with every frame observed: 0.56-0.80 mm median error, against 2.0 mm for the raw
+Filtering with every frame observed: 0.56-0.57 mm median error, against 2.0 mm for the raw
 observations and 1.82 mm with constant velocity.
 
 ![Forecasting error by regime](docs/img/forecast.png)
 ![Identity through occlusion and surprise](docs/img/loop.png)
 
-### Did it discover the hidden physics?
+### What hidden physics does its state carry?
 
 Gravity, belt speed, restitution and friction are never given to the model. After the loop has
 watched a body for a while, a linear probe is fitted from the state the model carries to each
 hidden variable, and scored on held-out trajectories (R²: 1 = fully decodable, 0 = no better than
-guessing the mean). [Full table](docs/results_probe.md).
+guessing the mean). One seed (v2 and v1.1 seed 0); [full table](docs/results_probe.md).
 
 | state probed | gravity after 45 / 90 / 150 frames | belt speed after 90 frames | restitution after 90 frames |
 |---|---|---|---|
@@ -117,9 +117,9 @@ guessing the mean). [Full table](docs/results_probe.md).
 | raw 32-frame window of positions (96) | 0.10 / 0.02 / 0.00 | 0.07 | -0.01 |
 
 After most bodies have landed, the recent window no longer shows gravity. The latent state keeps
-it: the model computed gravity during the flight and carries it forward. The window MLP's features
-lose it faster. Friction is not decodable from any state (R² about 0), since it only shows while a
-body slides. Belt speed, restitution and friction are hidden per-trajectory variables that the model
+more of it than the window MLP's features (R² 0.36 vs 0.22 at 150 frames), though it also decays.
+Decodability shows the information is there, not that the model uses it. Friction is not decodable
+from any state (R² about 0), since it only shows while a body slides. Belt speed, restitution and friction are hidden per-trajectory variables that the model
 may or may not need to represent; the probe measures what it chose to keep.
 
 ### Hypotheses H1 and H2 of the reality-model position paper
@@ -136,28 +136,31 @@ and a body hidden for 0.5 s. Three conditions:
 
 | after a 0.5 s gap | state error, next 10 frames | NLL per observation | 0.5 s forecast from 5 frames after | identity at reappearance |
 |---|---|---|---|---|
-| persist | **0.9-1.1 mm** | **-14.8 to -15.0** | **8-12 mm** | **0.99** |
-| truncate | 1.7-4.8 mm | -10.7 to +189 | 621-644 mm | 0.17-0.23 |
-| reset | 1.4 mm | -13.9 to -14.0 | 157-266 mm | n/a |
+| persist | **0.9 mm** | **-15.0** | **2.4-2.7 mm** | **0.99** |
+| truncate | 4.4-5.0 mm | +130 to +189 | 55-90 mm | 0.17-0.18 |
+| reset | 1.5 mm | -13.6 | 11.2-11.5 mm | n/a |
 
-Supported, strongly. For a model with a persistent memory, holding a stale state (truncate) is worse
-than forgetting it (reset), and both are far worse than persisting. For constant velocity,
-persistence brings no state benefit (1.88-1.90 mm in all three conditions): persistence pays when
-there is a dynamics model worth persisting.
+Supported in this testbed. For a model with a persistent memory, holding a stale state (truncate) is worse
+than forgetting it (reset), and both are far worse than persisting. The forecast column continues
+the loop from its own state 5 frames after reappearance. For constant velocity, persistence brings
+no benefit (state error 1.88-1.89 mm and forecast about 77 mm in all three conditions): persistence
+pays when there is a dynamics model worth persisting.
 
 **H2: predictive attribution improves continuity.** Several bodies, unlabeled observations.
-Association by the predicted state, against the same association by each track's last position:
+Association by the predicted state, against the same association by each track's last position.
+Each mode gets its own noise scale, tuned on separate validation scenes (the last-position mode
+picks the widest gate on its grid):
 
 | association | ordinary scenes: correct / swaps | scenes with unexpected pushes: correct / swaps |
 |---|---|---|
-| LeRealityNet v2, predicted | **95.2-97.4 % / 0.0-0.3 %** | **70.5-71.9 % / 0.1-0.7 %** |
-| LeRealityNet v2, last position | 20.4-27.0 % / 0.6-1.4 % | 14.9-20.8 % / 0.7-1.7 % |
-| constant velocity, predicted | 57.9 % / 6.4 % | 54.7 % / 6.6 % |
-| constant velocity, last position | 47.5 % / 9.0 % | 44.1 % / 8.5 % |
+| LeRealityNet v2, predicted | **96.9-97.4 % / 0.02 %** | **70.5-71.0 % / 0.08-0.09 %** |
+| LeRealityNet v2, last position | 41.3-43.2 % / 7.9-8.9 % | 37.1-38.8 % / 8.3-9.5 % |
+| constant velocity, predicted | 63.1 % / 11.1 % | 61.9 % / 11.5 % |
+| constant velocity, last position | 57.0 % / 18.8 % | 55.3 % / 19.3 % |
 
-Supported. The failure mode the draft warns about is also visible and still open: under unexpected
-pushes the learned model falls from about 96 % to about 71 % correct, while constant velocity barely
-moves. A confident model is hurt more by the impossible, although it stays well ahead.
+Supported in this testbed. The failure mode the draft warns about is also visible and still open: under unexpected
+pushes the learned model falls from about 97 % to about 71 % correct, while constant velocity barely
+moves (63 % to 62 %). A confident model is hurt more by the impossible, although it stays well ahead.
 
 The gravity-given network (`learned_g`, 1 seed) is about equal on the all-window medians. It is
 better in bounces (13.5 vs 37-39 mm at 0.5 s), where knowing g exactly still helps.
@@ -302,18 +305,19 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
    was a poor filter (worse than the raw observations). Trained through the same differentiable
    Kalman filter with random occlusions, it became a good one.
 3. **Start from the physics a careful engineer would write** (v1.1). A learned correction on top of
-   a parabola through the last 32 frames halved the free-flight error.
+   a parabola through the last 32 frames cut the free-flight error by about 40 % (38 -> 22 mm).
 4. **Replace the window with a persistent memory** (v2). A 64-number recurrent state per body,
-   trained in the loop, beat the window model on every benchmark, halved free flight again, and
-   keeps the hidden gravity after the body has landed.
+   trained in the loop, beat the window model on every benchmark on 3-seed means (a tie at the
+   0.1 s gap), halved free flight again, and keeps more of the hidden gravity after the body has
+   landed (probe R² 0.36 vs 0.22).
 
 ## Limits (v0 world, v2 model)
 
 - **Hand-specified structure.** The Kalman filter's state (position, velocity, covariance), the
   measurement model and the association (hard, greedy on NIS) are given. The support space is 3-D
   space. The dynamics and a compact per-body memory are learned.
-- **Unexpected interventions.** Under unmodelled pushes, multi-body association falls to about
-  71 % correct (H2). Two recovery rules were tried and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
+- **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
+  97 % to about 71 % correct (H2). Two recovery rules were tried on earlier models (v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
 - **Bounces** remain the hardest regime (restitution is hidden): 37-39 mm at 0.5 s, against 13.5 mm
   when gravity is given.
 - **Scope.** Translation only: no rotation. Bodies do not collide with each other. Observations are

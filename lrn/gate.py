@@ -4,7 +4,7 @@
     python -m lrn.gate --publish  # -> results/gate.json, docs/results.md (the published tables)
 
 Rows: cv (floor), bal_g (analytic gravity with the TRUE g, no contact), ca (constant acceleration
-from a quadratic fit of the last 16 frames: gravity estimated on the fly), each trained model.
+from a quadratic fit of the last 32 frames: gravity estimated on the fly), each trained model.
 Numbers: position error |p_roll(h) - p_true(t+h)| p50 / p90 in mm at h = 8 (0.133 s) and
 h = 30 (0.5 s); for models with a variance head, the per-axis
 coverage of the 1- and 2-sigma intervals (Gaussian: 0.683 / 0.954).
@@ -60,10 +60,8 @@ def evaluate(pred, es: EpisodeSet, traj, t, chunk: int = 8192) -> dict:
             eh = err[m, h - 1]
             row = {"n": int(m.sum()), "p50_mm": eh.median().item() * 1e3,
                    "p90_mm": eh.quantile(0.9).item() * 1e3}
-            if name == "all":                                    # bootstrap 95 % interval of the median
-                idx = torch.randint(0, len(eh), (200, len(eh)), generator=gen)
-                meds = eh[idx].median(1).values
-                row["p50_ci_mm"] = [meds.quantile(0.025).item() * 1e3, meds.quantile(0.975).item() * 1e3]
+            if name == "all":                  # bootstrap 95 % interval of the median, by trajectory
+                row["p50_ci_mm"] = [x * 1e3 for x in traj_bootstrap(eh, traj, es.n, gen)]
             if c1 is not None:
                 row["cov1"] = c1[m, h - 1].mean().item()
                 row["cov2"] = c2[m, h - 1].mean().item()
@@ -71,6 +69,23 @@ def evaluate(pred, es: EpisodeSet, traj, t, chunk: int = 8192) -> dict:
             rows[name] = row
         out[f"h{h}"] = rows
     return out
+
+
+def traj_bootstrap(err: torch.Tensor, traj: torch.Tensor, n_traj: int, gen: torch.Generator,
+                   reps: int = 500) -> tuple[float, float]:
+    """95 % interval of the median when windows are grouped by trajectory: resample trajectories
+    with replacement (windows of one trajectory are not independent) and take the weighted median."""
+    order = err.argsort()
+    e_sorted, t_sorted = err[order], traj[order]
+    counts = torch.multinomial(torch.ones(n_traj), n_traj * reps, replacement=True, generator=gen)
+    counts = torch.bincount(counts.reshape(reps, n_traj).add(torch.arange(reps)[:, None] * n_traj).ravel(),
+                            minlength=reps * n_traj).reshape(reps, n_traj).float()
+    w = counts[:, t_sorted]                                           # (reps, windows)
+    cw = w.cumsum(1)
+    half = cw[:, -1:] / 2
+    k = torch.searchsorted(cw, half).clamp(max=len(err) - 1).squeeze(1)
+    meds = e_sorted[k]
+    return meds.quantile(0.025).item(), meds.quantile(0.975).item()
 
 
 def resources(pred, es: EpisodeSet) -> dict:
@@ -159,7 +174,7 @@ def main() -> None:
     ap.add_argument("--windows", type=int, default=100000)
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--models", nargs="*",
-                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v1)")
+                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v2)")
     ap.add_argument("--publish", action="store_true",
                     help="write results/gate.json and docs/results.md (the published, tracked tables)")
     a = ap.parse_args()

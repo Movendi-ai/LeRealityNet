@@ -110,7 +110,7 @@ def main() -> None:
     trajs = a.traj or showcase(ep)
     if a.models is not None:
         paths = [Path(p) for p in a.models]
-    else:                           # your seed-0 models if trained, else the shipped v1 ones
+    else:                           # your seed-0 models if trained, else the shipped v2 ones
         root = OUT / "models" if (OUT / "models" / "learned_s0.pt").exists() else CHECKPOINTS
         paths = [p for p in (root / "learned_s0.pt", root / "learned_g_s0.pt") if p.exists()]
     print("models:", ", ".join(str(p) for p in paths), flush=True)
@@ -235,8 +235,8 @@ def main_multi(a) -> None:
             tuned = {m["name"]: m["tuned"] for m in json.loads(loop_json.read_text())["models"]}
             break
     rows = [("constant velocity", ConstantVelocity(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
-            ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 4.0), "sigma_a": 1.0})]
-    # the tuned scales come from results/loop.json when you ran it; else the published v1 values (x4, 10)
+            ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 2.0), "sigma_a": 1.0})]
+    # the tuned scales come from results/loop.json when you ran it; else defaults (x2 for v2, 10 for cv)
     res = [track(pred, es, vis, K_BODIES, states=True, **kw) for _, pred, kw in rows]
     own = torch.arange(es.n) % K_BODIES
 

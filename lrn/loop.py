@@ -271,7 +271,9 @@ def tune(pred, es_val: EpisodeSet, grid, key: str) -> tuple[float, dict]:
     for g in grid:
         kw = {"q_scale": g, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": g}
         scores[g] = sum(persistence(pred, es_val, K, **kw)["all"]["identity"] for K in GAPS) / len(GAPS)
-    best = max(scores, key=scores.get)
+    # ties within 0.001 (about 2 events in 4,000) go to the smallest scale: the least noise inflation
+    top = max(scores.values())
+    best = min(g for g in grid if scores[g] >= top - 1e-3)
     return best, scores
 
 
@@ -332,7 +334,7 @@ def results_md(rep: dict) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="*",
-                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v1)")
+                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v2)")
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--n-val", type=int, default=1000)
     ap.add_argument("--publish", action="store_true",

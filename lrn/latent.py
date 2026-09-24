@@ -5,9 +5,9 @@ the normalised innovation of the observation (zero when the body is hidden, with
 the filter's velocity, and the geometry around it. The acceleration and its sigma are read from h
 and the local geometry. Nothing re-reads past positions: whatever the model needs from the past
 (the trajectory's gravity, how bouncy the body is, whether the belt carries it) has to be carried
-in h. That is the reality-model draft's compactness test ("prediction without replaying the
-history of inputs"), and a linear probe of h for the hidden physics (`lrn/probe.py`) tests whether
-the model discovered those variables.
+in h. That is the reality-model draft's test ("prediction without replaying the history of
+inputs"), and a linear probe of h for the hidden physics (`lrn/probe.py`) measures which of those
+variables are linearly decodable from it.
 
     python -m lrn.train --arch latent --seed 0
 """

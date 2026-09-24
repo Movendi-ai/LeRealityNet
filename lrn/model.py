@@ -1,4 +1,4 @@
-"""DynamicsNet: the learned process model (translation only).
+"""DynamicsNet (v1, v1.1): the window-MLP process model (translation only).
 
 history (31 x 3 relative positions) + support profile (8) + height above support (1) + extent (3)
 [+ g / 10 for the "g given" ceiling] -> Linear, GELU, Linear, GELU ->
@@ -69,7 +69,7 @@ class DynamicsNet(nn.Module):
 
     @property
     def name(self) -> str:
-        return "learned_g" if self.g_given else "learned"
+        return "learned_mlp_g" if self.g_given else "learned_mlp"   # v2 (LatentNet) is "learned"
 
     def fits(self, hist: torch.Tensor) -> dict[int, tuple[torch.Tensor, torch.Tensor]]:
         """{n: (coefficients (B, 3, 3): position, velocity, acceleration at now; residual rms (B, 3))}"""
@@ -121,14 +121,14 @@ CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v2"     
 
 
 def default_checkpoint() -> Path:
-    """Your own trained model if there is one, else the shipped v1 checkpoint."""
+    """Your own trained model if there is one, else the shipped v2 checkpoint."""
     mine = OUT / "models" / "learned_s0.pt"
     return mine if mine.exists() else CHECKPOINTS / "learned_s0.pt"
 
 
 def model_paths(given: list[str] | None) -> list[Path]:
     """The checkpoints a harness scores: the ones given, else your trained models in out/models,
-    else the shipped v1 checkpoints. Always printed, so a run never silently scores other models."""
+    else the shipped v2 checkpoints. Always printed, so a run never silently scores other models."""
     if given is not None:
         paths = [Path(p) for p in given]
     else:

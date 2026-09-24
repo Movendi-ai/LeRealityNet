@@ -17,7 +17,7 @@ ruff check lrn tests examples
 
 - **Numbers come from harnesses.** Every number in a doc names the command that printed it.
   `docs/results*.md` and `results/*.json` are generated; never edit them by hand.
-- **Keep it CPU-friendly.** A full training run should stay around 20 minutes on a laptop CPU,
+- **Keep it CPU-friendly.** A full training run should stay under about an hour on a laptop CPU,
   and each benchmark under a minute.
 - **Keep the benchmark stable.** A change that moves a benchmark number (the world, the seeds, the
   metrics) needs a new benchmark version in `docs/benchmark.md` and a note in the pull request.
