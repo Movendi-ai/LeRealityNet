@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lerealitynet"
 version = "0.1.0"
-description = "LeRealityNet: a miniature reality model, predictive network only (package lrn)"
+description = "LeRealityNet: a minimal, reproducible testbed for reality models (package lrn)"
 license = "MIT"
 license-files = ["LICENSE"]
 readme = "README.md"

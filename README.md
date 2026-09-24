@@ -1,6 +1,7 @@
 # LeRealityNet
 
-**A tiny reality model: learned physical prediction that you can train, test and take apart on a laptop.**
+**A minimal, reproducible testbed for reality models: learned physical prediction inside a persistent
+predict-observe-compare-correct loop, small enough to train, test and take apart on a laptop.**
 
 ![0.5 s predictions on a held-out trajectory](docs/img/hero.gif)
 
@@ -21,7 +22,10 @@ A **reality model** keeps a persistent estimate of the physical world and runs o
 When a thing is hidden, the prediction carries it. When an observation cannot be explained, that
 is a surprise.
 
-LeRealityNet is that loop at the smallest size where it is still interesting:
+LeRealityNet is a testbed for that loop at the smallest size where it is still interesting. It is
+not a full reality model: the state, the measurement model and the association are hand-specified,
+and only the dynamics are learned (see Limits). It is built for the first experiments, persistence
+and prediction-informed association, with exact ground truth and honest baselines:
 
 - **The world.** Small boxes fall, bounce, ride a moving belt and drop off its end. Every trajectory
   has its own hidden gravity (1-25 m/s²), belt speed, restitution and friction.
@@ -240,6 +244,10 @@ the numbers in this list are from the intermediate single-seed models, before in
 
 ## Limits (v0 world, v1 model)
 
+- **Hand-specified structure.** Per body, the state is position, velocity and their covariance,
+  plus a 32-frame window the network re-reads each step, not a compact learned latent. The support
+  space is 3-D space, the measurement model is given, and association is hard and greedy on NIS.
+  Only the dynamics (acceleration and its uncertainty) are learned.
 - **Scope.** Translation only: no rotation. Bodies do not collide with each other. Observations are
   box centres, not point clouds.
 - **Free flight.** The network is 2.5x worse than a quadratic fit over the same 32 frames (35-40 vs
