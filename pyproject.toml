@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lerealitynet"
+version = "0.1.0"
+description = "LeRealityNet: a miniature reality model, predictive network only (package lrn)"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["numpy", "torch"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+viz = ["rerun-sdk>=0.22"]
+
+[tool.setuptools.packages.find]
+include = ["lrn*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

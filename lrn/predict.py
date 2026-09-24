@@ -1,0 +1,118 @@
+"""Predictors and the one rollout they all share.
+
+A predictor is a process model: given the recent position history (observed, then its own
+predictions once rolled), the body's context and the current velocity, it returns the acceleration
+of the next frame and, if it has one, a per-axis sigma of that acceleration. `rollout` integrates
+p' = p + v dt + a dt^2 / 2, v' = v + a dt for H frames, so CV, ballistic and the network are scored
+through the same integrator. The (acceleration, sigma) pair is exactly what a Kalman filter's
+predict step takes as control input and process noise Q, so a trained model can drive one.
+
+Position sigma at horizon h (derived): an acceleration error held
+from step k to h displaces by sigma_k dt^2 (h - k + 1/2); taken as fully correlated over the rollout,
+so with a constant sigma the horizon-h sigma is sigma (h dt)^2 / 2, and the same head is the filter's Q.
+The observation noise is added in quadrature.
+"""
+from __future__ import annotations
+
+from typing import Callable, Protocol
+
+import torch
+
+from .sim import DT, S
+
+T = 8                    # history frames (the latest is "now")
+SIGMA_OBS = 0.0013       # m, per-axis position noise of an observation
+PROFILE_OFFS = (torch.arange(8, dtype=torch.float32) - 3.5) * 0.032  # support samples along x, m
+N_IN = (T - 1) * 3 + 8 + 1 + 3  # history, support profile, height above support, extent
+
+AccelFn = Callable[[torch.Tensor, torch.Tensor, torch.Tensor],
+                   tuple[torch.Tensor, torch.Tensor | None]]
+
+
+class Predictor(Protocol):
+    name: str
+
+    def accel(self, hist: torch.Tensor, v: torch.Tensor, scene: torch.Tensor
+              ) -> tuple[torch.Tensor, torch.Tensor | None]: ...
+
+
+def support_z(x: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
+    x_end = scene[:, S["x_end"]].unsqueeze(-1) if x.dim() == 2 else scene[:, S["x_end"]]
+    z_floor = scene[:, S["z_floor"]].unsqueeze(-1) if x.dim() == 2 else scene[:, S["z_floor"]]
+    return torch.where(x < x_end, torch.zeros_like(x), z_floor)
+
+
+def height_above_support(p: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
+    return p[:, 2] - scene[:, S["hz"]] - support_z(p[:, 0], scene)
+
+
+def features(hist: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
+    """(B, T, 3) positions -> (B, N_IN) network input. Nothing hidden is read: only the geometry
+    a 3-D map of the scene would show (support under and around the body, the body's extent)."""
+    p = hist[:, -1]
+    rel = (hist[:, :-1] - p[:, None]).reshape(len(p), -1) / 0.05
+    low = p[:, 2] - scene[:, S["hz"]]
+    xs = p[:, 0:1] + PROFILE_OFFS.to(p.device)
+    prof = ((support_z(xs, scene) - low[:, None]) / 0.1).clamp(-10, 10)
+    h = (height_above_support(p, scene) / 0.1).clamp(-1, 10)[:, None]
+    ext = scene[:, S["hx"]:S["hz"] + 1] / 0.1
+    return torch.cat([rel, prof, h, ext], dim=1)
+
+
+def ls_velocity(hist: torch.Tensor, n: int = 4) -> torch.Tensor:
+    """Least-squares slope of the last n positions (a simple tracker's velocity estimate)."""
+    t = torch.arange(n, dtype=hist.dtype, device=hist.device) - (n - 1) / 2
+    w = t / (t * t).sum()
+    return (hist[:, -n:] * w[None, :, None]).sum(1) / DT
+
+
+def rollout(pred: Predictor, hist: torch.Tensor, scene: torch.Tensor, horizon: int
+            ) -> tuple[torch.Tensor, torch.Tensor | None]:
+    """-> means (B, H, 3) and position sigmas (B, H, 3) (None for predictors without a variance)."""
+    p, v = hist[:, -1], ls_velocity(hist)
+    means, sigmas = [], []
+    for _ in range(horizon):
+        a, s = pred.accel(hist, v, scene)
+        p = p + v * DT + 0.5 * a * DT * DT
+        v = v + a * DT
+        hist = torch.cat([hist[:, 1:], p[:, None]], dim=1)
+        means.append(p)
+        if s is not None:
+            sigmas.append(s)
+    mean = torch.stack(means, 1)
+    if not sigmas:
+        return mean, None
+    sa = torch.stack(sigmas, 1)                                     # (B, H, 3) accel sigmas
+    h = torch.arange(1, horizon + 1, device=hist.device, dtype=hist.dtype)
+    w = (h[:, None] - h[None, :] + 0.5).clamp(min=0) * (h[:, None] >= h[None, :]) * DT * DT
+    pos_sig = torch.einsum("hk,bkc->bhc", w, sa)
+    return mean, torch.sqrt(pos_sig ** 2 + SIGMA_OBS ** 2)
+
+
+def gaussian_nll(mean: torch.Tensor, sigma: torch.Tensor, truth: torch.Tensor) -> torch.Tensor:
+    e = truth - mean
+    return (e * e / (2 * sigma * sigma) + torch.log(sigma)).mean()
+
+
+# --- baselines -----------------------------------------------------------------------------------
+
+class ConstantVelocity:
+    """The floor: constant velocity, a = 0."""
+    name = "cv"
+
+    def accel(self, hist, v, scene):
+        return torch.zeros_like(v), None
+
+
+class Ballistic:
+    """Ballistic(g): a = (0, 0, -g) while the body's lowest face is more than one
+    32 mm cell above the support under it, 0 otherwise; no contact response (it falls through).
+    Given the trajectory's TRUE g: the ceiling of what gravity alone buys."""
+    name = "bal_g"
+    cell = 0.032
+
+    def accel(self, hist, v, scene):
+        a = torch.zeros_like(v)
+        airborne = height_above_support(hist[:, -1], scene) > self.cell
+        a[:, 2] = torch.where(airborne, -scene[:, S["g"]], torch.zeros_like(a[:, 2]))
+        return a, None

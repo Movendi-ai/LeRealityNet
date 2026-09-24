@@ -1,0 +1,127 @@
+import numpy as np
+import torch
+
+from lrn import sim
+from lrn.data import REGIMES, EpisodeSet
+from lrn.model import DynamicsNet
+from lrn.predict import (N_IN, Ballistic, ConstantVelocity, features, gaussian_nll, ls_velocity,
+                         rollout)
+from lrn.sim import DT, S
+
+CPU = torch.device("cpu")
+
+
+def test_sim_shapes_and_bounds():
+    ep = sim.simulate(200, frames=120, seed=3)
+    assert ep.pos.shape == (200, 120, 3) and ep.contact.shape == (200, 120)
+    low = ep.pos[..., 2] - ep.scene[:, None, S["hz"]]
+    sup = np.where(ep.pos[..., 0] < ep.scene[:, None, S["x_end"]], 0.0, ep.scene[:, None, S["z_floor"]])
+    assert (low >= sup - 1e-4).all()          # never below the support under it
+    assert ep.contact[:, -1].mean() > 0.8     # most bodies have settled after 2 s
+
+
+def test_free_flight_is_a_parabola_at_the_trajectory_g():
+    ep = sim.simulate(500, frames=40, seed=4)
+    free = ~ep.contact[:, 4:15].any(1)
+    z = ep.pos[free, 5:15, 2].astype(np.float64)
+    acc = (z[:, 2:] - 2 * z[:, 1:-1] + z[:, :-2]) / DT ** 2
+    np.testing.assert_allclose(acc.mean(1), -ep.scene[free, S["g"]], rtol=1e-3, atol=0.05)
+
+
+def test_resting_body_stays_and_rides_the_belt():
+    sc = np.zeros((1, len(sim.SCENE_COLS)))
+    sc[0, [S["x_end"], S["z_floor"], S["hx"], S["hy"], S["hz"], S["g"], S["vb"], S["e"], S["mu"]]] = \
+        [10.0, -0.5, 0.02, 0.02, 0.02, 9.81, 0.5, 0.3, 0.5]
+    p, v = np.array([[0.0, 0.0, 0.02]]), np.zeros((1, 3))
+    for _ in range(240 * 2):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS)
+    assert abs(p[0, 2] - 0.02) < 1e-9 and abs(v[0, 0] - 0.5) < 1e-6
+
+
+def test_cv_and_ballistic_are_exact_on_their_own_worlds():
+    t = torch.arange(8, dtype=torch.float32)[None, :, None] * DT
+    scene = torch.zeros(1, len(sim.SCENE_COLS))
+    scene[0, S["x_end"]], scene[0, S["z_floor"]], scene[0, S["hz"]], scene[0, S["g"]] = 5.0, -1.0, 0.05, 9.0
+    v0 = torch.tensor([[[1.0, -0.5, 0.2]]])
+    hist = torch.tensor([[[0.0, 0.0, 10.0]]]) + v0 * t
+    mean, sig = rollout(ConstantVelocity(), hist, scene, 5)
+    assert sig is None
+    torch.testing.assert_close(ls_velocity(hist), v0[:, 0], atol=1e-4, rtol=1e-4)
+    torch.testing.assert_close(mean[0, -1], hist[0, -1] + v0[0, 0] * 5 * DT)
+    # ballistic: history of a falling body at g = 9 m/s^2, high above the belt
+    g = torch.tensor([0, 0, -9.0])
+    hist = torch.tensor([[[0.0, 0.0, 10.0]]]) + v0 * t + 0.5 * g * t * t
+    mean, _ = rollout(Ballistic(), hist, scene, 10)
+    t_now = 7 * DT
+    v_now = v0[0, 0] + g * t_now
+    exact = hist[0, -1] + v_now * 10 * DT + 0.5 * g * (10 * DT) ** 2
+    # ls_velocity is the slope at t - 1.5 frames: off by g * 1.5 dt for a parabola
+    assert (mean[0, -1] - exact).norm() < 9.0 * 1.5 * DT * 10 * DT + 1e-4
+
+
+def test_model_features_rollout_and_loss_are_finite():
+    es = EpisodeSet(sim.simulate(64, frames=60, seed=5), CPU)
+    traj, t = es.sample_index(32, torch.Generator().manual_seed(0))
+    b = es.batch(traj, t, 8)
+    assert features(b.hist, b.scene).shape == (32, N_IN)
+    for g_given in (False, True):
+        net = DynamicsNet(g_given=g_given)
+        mean, sig = rollout(net, b.hist, b.scene, 8)
+        assert mean.shape == sig.shape == (32, 8, 3) and (sig > 0).all()
+        loss = gaussian_nll(mean, sig, b.future)
+        loss.backward()
+        assert torch.isfinite(loss)
+
+
+def test_untrained_net_is_constant_velocity():
+    """The head is zero-initialised: a = 0 at step 0, so the rollout starts as the cv floor."""
+    es = EpisodeSet(sim.simulate(32, frames=60, seed=6), CPU, noise_seed=1)
+    traj, t = es.sample_index(16, torch.Generator().manual_seed(1))
+    b = es.batch(traj, t, 8)
+    m_net, _ = rollout(DynamicsNet(), b.hist, b.scene, 8)
+    m_cv, _ = rollout(ConstantVelocity(), b.hist, b.scene, 8)
+    torch.testing.assert_close(m_net, m_cv)
+
+
+def test_regimes_cover_every_sample():
+    es = EpisodeSet(sim.simulate(300, frames=90, seed=7), CPU)
+    traj, t = es.sample_index(5000, torch.Generator().manual_seed(2))
+    r = es.regime(traj, t, 8)
+    counts = torch.bincount(r, minlength=len(REGIMES))
+    assert counts.sum() == 5000 and (counts > 0).all()
+
+
+def test_short_training_run_writes_a_checkpoint(tmp_path, monkeypatch):
+    from lrn import train as tr
+    monkeypatch.setattr(tr, "OUT", tmp_path)
+    rep = tr.train(seed=0, steps=300, batch=512, eval_every=300, device="cpu", n_train=1000, n_val=200)
+    p50 = rep["curve"][-1]["val_h8_p50_mm"]
+    assert (tmp_path / "models" / "learned_s0.pt").exists()
+    assert np.isfinite(p50)
+
+
+def test_viewer_writes_a_recording(tmp_path, monkeypatch):
+    import sys
+
+    import pytest
+    pytest.importorskip("rerun")
+    from lrn import view
+    out = tmp_path / "v.rrd"
+    monkeypatch.setattr(sys, "argv", ["lrn.view", "--n-test", "200", "--models", "--save", str(out)])
+    view.main()
+    assert out.stat().st_size > 10_000
+
+
+def test_no_teleports_and_landing_on_the_belt_keeps_x():
+    """Regression: the belt-end wall once caught bodies landing on the belt (61 % of trajectories)
+    and moved them to x_end in one substep."""
+    ep = sim.simulate(1000, frames=120, seed=8)
+    step_x = np.abs(np.diff(ep.pos[..., 0], axis=1)).max()
+    assert step_x < 0.12                                  # < 7 m/s along x in any frame
+    sc = np.zeros((1, len(sim.SCENE_COLS)))
+    sc[0, [S["x_end"], S["z_floor"], S["hx"], S["hy"], S["hz"], S["g"], S["vb"], S["e"], S["mu"]]] = \
+        [1.0, -0.5, 0.02, 0.02, 0.02, 9.81, 0.0, 0.3, 0.5]
+    p, v = np.array([[-0.5, 0.0, 0.5]]), np.array([[0.0, 0.0, -2.0]])
+    for _ in range(240):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS)
+    assert abs(p[0, 0] + 0.5) < 1e-9 and abs(p[0, 2] - 0.02) < 1e-9

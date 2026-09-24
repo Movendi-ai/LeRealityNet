@@ -1,0 +1,79 @@
+"""Episodes on the device, sampled as (trajectory, frame) windows; regimes for the tables.
+
+Trajectories stay whole (16 k x 180 x 3 float32 = 35 MB) and windows are gathered per batch, so
+the window dataset (millions of samples) is never materialised.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+from .predict import SIGMA_OBS, T
+from .sim import Episodes
+
+H_EVAL = 30  # 0.5 s, the long evaluation horizon
+REGIMES = ("free", "landing", "bounce", "belt", "rest")
+
+
+@dataclass
+class Batch:
+    hist: torch.Tensor    # (B, T, 3) observed (noisy) positions, t-T+1 .. t
+    future: torch.Tensor  # (B, H, 3) truth positions, t+1 .. t+H
+    scene: torch.Tensor   # (B, n_scene)
+    traj: torch.Tensor    # (B,)
+    t: torch.Tensor       # (B,)
+
+
+class EpisodeSet:
+    def __init__(self, ep: Episodes, device: torch.device, noise_seed: int | None = None):
+        self.device = device
+        self.pos = torch.from_numpy(ep.pos).to(device)
+        self.contact = torch.from_numpy(ep.contact).to(device)
+        self.scene = torch.from_numpy(ep.scene).to(device)
+        self.n, self.frames = ep.pos.shape[:2]
+        # a fixed noise draw (val/test: every run scores the same observations); None = redraw per batch
+        self.obs = None
+        if noise_seed is not None:
+            rng = np.random.default_rng(noise_seed)
+            self.obs = self.pos + torch.from_numpy(
+                rng.normal(0, SIGMA_OBS, ep.pos.shape).astype(np.float32)).to(device)
+
+    @property
+    def t_range(self) -> tuple[int, int]:
+        return T - 1, self.frames - 1 - H_EVAL
+
+    def sample_index(self, b: int, gen: torch.Generator) -> tuple[torch.Tensor, torch.Tensor]:
+        lo, hi = self.t_range
+        traj = torch.randint(0, self.n, (b,), generator=gen)
+        t = torch.randint(lo, hi + 1, (b,), generator=gen)
+        return traj.to(self.device), t.to(self.device)
+
+    def batch(self, traj: torch.Tensor, t: torch.Tensor, horizon: int) -> Batch:
+        back = torch.arange(-T + 1, 1, device=self.device)
+        ahead = torch.arange(1, horizon + 1, device=self.device)
+        hist = self.pos[traj[:, None], t[:, None] + back]
+        if self.obs is None:
+            hist = hist + torch.randn_like(hist) * SIGMA_OBS
+        else:
+            hist = self.obs[traj[:, None], t[:, None] + back]
+        future = self.pos[traj[:, None], t[:, None] + ahead]
+        return Batch(hist, future, self.scene[traj], traj, t)
+
+    def regime(self, traj: torch.Tensor, t: torch.Tensor, horizon: int) -> torch.Tensor:
+        """Per sample, over frames t .. t+h, from the truth:
+        free = never on a support; landing = airborne at t, on a support within h;
+        rest = on a support throughout and moving < 2 cm/s; belt = on a support throughout, moving;
+        bounce = the rest (on a support at t, airborne later)."""
+        span = torch.arange(0, horizon + 1, device=self.device)
+        c = self.contact[traj[:, None], t[:, None] + span]
+        p = self.pos[traj[:, None], t[:, None] + span]
+        speed = (p[:, 1:] - p[:, :-1]).norm(dim=-1).amax(1) * 60.0
+        r = torch.full((len(traj),), REGIMES.index("bounce"), device=self.device)
+        r[~c.any(1)] = REGIMES.index("free")
+        r[(~c[:, 0]) & c.any(1)] = REGIMES.index("landing")
+        allc = c.all(1)
+        r[allc] = REGIMES.index("belt")
+        r[allc & (speed < 0.02)] = REGIMES.index("rest")
+        return r
