@@ -73,6 +73,15 @@ class Tracker:
                 self.correct(hist[:, k], seen)
             self.hist = hist.clone()
 
+    def reset(self, rows: torch.Tensor, p: torch.Tensor, R: torch.Tensor) -> None:
+        """Start new tracks in `rows` (a track birth): position p (B, 3) with variance R, velocity
+        unknown (zero, 1 m/s std), fresh memory, a history that holds p."""
+        self.p[rows], self.v[rows] = p, 0.0
+        self.P00[rows], self.P01[rows], self.P11[rows] = R, 0.0, 1.0
+        self.hist[rows] = p[:, None].expand(-1, self.hist.shape[1], -1)
+        if self.recurrent:
+            self.h[rows] = self.pred.init_latent(len(rows), self.h.device)
+
     def predict(self, action: torch.Tensor | None = None) -> None:
         """action: (B, 3) commanded velocity impulse for this frame. A model that reads actions gets
         it as an input; for any other model the filter applies it to its own velocity (known physics:

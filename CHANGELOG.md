@@ -9,6 +9,12 @@
 - **`lrn/pointenc.py`:** PointObsNet, a learned measurement model (points -> position, per-axis
   sigma, extent). Position error 1.5 mm vs 17.6 mm for the centroid; tracked with v2.1, the filtered
   error is 0.5 mm. Axis-aligned boxes only.
+- **`lrn/attend.py`:** AttendNet: foreground points attributed to tracks by attention over the
+  tracks' predictions (plus a "nobody" slot), and tentative track births from unclaimed points. On
+  pushed multi-body scenes it is 97.4 % correct (92.7 % after the push), against 92.0 % (77.4 %)
+  for clusters with a gate tuned on validation and 59.1 % (3.4 %) with the 99 % gate.
+  `Tracker.reset` starts a track in place. Checkpoints for the point-cloud models are in
+  `checkpoints/cloud/`.
 
 Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
 model below is scored on benchmark v0 (`docs/benchmark.md`).

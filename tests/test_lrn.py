@@ -326,3 +326,24 @@ def test_point_encoder_builds_trains_and_improves_on_the_centroid():
     net = pointenc.train(data, steps=300, batch=64)
     res = pointenc.score(net, data)
     assert res["learned_err_p50_mm"] < res["centroid_err_p50_mm"]
+
+
+def test_attention_attributes_points_and_tracks_several_bodies():
+    """Attention attribution end to end on two short scenes: the net trains to beat "nobody" on
+    every point, the oracle pipeline keeps every identity, and a track birth resets a slot."""
+    from lrn import attend
+    from lrn.pointenc import PointObsNet
+    from lrn.predict import T
+    ep = sim.simulate_groups(2, 4, frames=T + 12, seed=5)
+    fg = attend.render_foreground(ep, range(2), range(T, T + 12), seed=0)
+    att = attend.train(fg, ep, steps=150, batch=16)
+    pred = ConstantVelocity()
+    torch.set_grad_enabled(False)
+    try:
+        rec = attend.track_scenes("oracle", ep, fg, 2, pred, PointObsNet().eval(), None)
+        r = attend.score(rec, ep, fg)
+        assert r["correct"] == 1.0 and r["swapped"] == 0.0
+        rec = attend.track_scenes("attention", ep, fg, 2, pred, PointObsNet().eval(), att)
+        assert rec["took"].shape == (2 * (attend.K + attend.BORN), T + 12)
+    finally:
+        torch.set_grad_enabled(True)

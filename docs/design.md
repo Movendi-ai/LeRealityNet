@@ -360,6 +360,57 @@ a known support. Inferring the centre and size of an axis-aligned box from two v
 much easier than for rotated, irregular real objects. Real captures will be harder, and rotation is
 the next world extension.
 
+## Point clouds, step 3: attention attribution and track births (24 Sep 2026)
+
+**What.** AttendNet (`lrn/attend.py`, `python -m lrn.attend`) replaces clustering and association.
+- Every foreground point is scored against every live track. The inputs are the point's position
+  relative to the track's *prediction*, that prediction's sigma, the track's extent attribute and
+  the direction to the camera that saw the point.
+- A softmax over the tracks plus one "nobody" slot attributes the point.
+- A track's points go to PointObsNet (step 2) for its measurement.
+- Unclaimed points are clustered, and a cluster far from every track is born as a tentative track.
+- The extent attribute replaces the true box sizes in the process model's input.
+
+It is trained on rendered frames against the true point labels, with track beliefs drawn around the
+truth: sigma 1 mm-4 cm, some off by 3 sigma, 30 % off by 2-15 cm (a lost body), unknown extents,
+missing and ghost tracks. Rendering takes about 4 min and training (4k steps) about 2 min on a
+laptop CPU; the checkpoint is `checkpoints/cloud/attend.pt`.
+
+**Result** (50 test scenes x 4 bodies, sim groups seed 2, `docs/results_attend.md`; v2.1 and
+PointObsNet in every pipeline):
+
+| scenes | pipeline | correct | swapped | missed | position error p50 / p90 | correct after the push |
+|---|---|---|---|---|---|---|
+| clean | clusters, 99 % gate | 78.3 % | 0.4 % | 21.4 % | 1.6 / 19.2 mm | - |
+| clean | clusters, gate tuned on validation | 97.0 % | 1.1 % | 1.9 % | 1.0 / 8.1 mm | - |
+| clean | attention | 98.7 % | 0.5 % | 0.7 % | 1.0 / 7.9 mm | - |
+| clean | oracle (true labels) | 100 % | 0 | 0 | 1.0 / 6.7 mm | - |
+| pushed | clusters, 99 % gate | 59.1 % | 0.3 % | 40.5 % | 4.1 / 327 mm | 3.4 % |
+| pushed | clusters, gate tuned on validation | 92.0 % | 1.2 % | 6.8 % | 1.4 / 24.4 mm | 77.4 % |
+| pushed | attention | 97.4 % | 0.1 % | 2.6 % | 1.3 / 13.7 mm | 92.7 % |
+| pushed | oracle (true labels) | 100 % | 0 | 0 | 1.2 / 9.7 mm | 100 % |
+
+No pipeline confirmed a track on support clutter.
+
+**What we learned along the way:**
+- **The 99 % NIS gate is brittle with a learned measurement model.** PointObsNet's sigma and v2.1's
+  covariance both claim millimetre precision, so a small bias throws the true cluster out of the
+  gate for long stretches. Merged clusters explain only 1.8 % of visible body-frames.
+- **So the cluster baseline was tuned.** On validation (sim seed 1, 15 scenes) wider gates were
+  better, clean and pushed; the tuned 10^4 is in effect nearest-neighbour association inside a scene.
+  Against that baseline, the first attention model (errors up to 3 sigma in training) lost under
+  pushes: 86 % correct against 92 %.
+- **Training on lost bodies fixed it.** Drawing 30 % of the training beliefs 2-15 cm off, whatever
+  their stated sigma, took the pushed validation scenes from 86 % to 99.7 % correct. 30 % was chosen
+  on validation over 10 %.
+
+**Caveats:**
+- The test is easier than the real world: one training seed, axis-aligned boxes, bodies in separate
+  lanes that never collide, and a known support geometry.
+- The remaining gap to the oracle (2.6 % missed under pushes) is where the next work is.
+- Births work as a safety net (coverage 98-99 %), but a re-acquired body gets a new identity:
+  re-identification of a born track with a lost one is not done.
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
@@ -379,6 +430,8 @@ gate loses a pushed body, and nothing brings the track back.
 2. **Actions without hedging**: a model that reads announced actions (92-93 % correct under
    commanded pushes) without losing accuracy on ordinary motion.
 3. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
-4. **Collisions between bodies** (they pass through each other in v0), and births and deaths of tracks.
-5. **Point-cloud observations**, with model points instead of a centroid per body.
+4. **Collisions between bodies** (they pass through each other in v0), and deaths of tracks and
+   re-identification of born ones (births from unclaimed points exist since point-cloud step 3).
+5. **Point-cloud observations**: steps 1-3 are done (`lrn/cloud.py`, `lrn/pointenc.py`,
+   `lrn/attend.py`); motion states and kind heads (step 4) and real captures (step 5) are next.
 6. **Calibration**: a learned per-horizon correlation in place of the fully correlated sum.

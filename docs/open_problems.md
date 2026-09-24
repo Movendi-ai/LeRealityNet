@@ -121,10 +121,12 @@ online after a change in physics, instead of flagging every later frame?
 
 Each of these needs a simulator extension and a new benchmark version (see `docs/benchmark.md`,
 Versioning). Point-cloud observations have started: `lrn/cloud.py` renders two stereo depth cameras
-and runs a classical frontend (82 % detected, 17 mm median centroid bias; `docs/design.md`).
+and runs a classical frontend (82 % detected, 17 mm median centroid bias). A learned measurement
+model (`lrn/pointenc.py`) and attention attribution with track births (`lrn/attend.py`) follow
+(`docs/design.md`).
 - rotation (full 6-DoF);
 - collisions between bodies;
-- track birth and death;
+- track death, and re-identification of a born track with a lost one (births exist);
 - point-cloud observations, with model points in place of one centroid per body;
 - sim-to-real on a real conveyor.
 
