@@ -314,3 +314,15 @@ def test_stereo_render_sees_only_visible_surfaces():
     assert {d.truth for d in ds} <= {0, 1} and any(d.truth == 0 for d in ds)
     c = [d for d in ds if d.truth == 0][0].centroid
     assert np.linalg.norm(c - centers[0]) < 0.05                           # partial view: biased, close
+
+
+def test_point_encoder_builds_trains_and_improves_on_the_centroid():
+    """A few rendered scenes: the dataset has single-body clusters, the net trains, and on its own
+    training data it beats the raw centroid (a smoke test of the whole measurement pipeline)."""
+    from lrn import pointenc
+    ep = sim.simulate_groups(6, 4, seed=5)
+    data = pointenc.build(ep, 4, range(6), range(40, 180, 10), seed=0)
+    assert len(data["feat"]) > 40 and data["feat"].shape[1:] == (pointenc.N_PTS, 6)
+    net = pointenc.train(data, steps=300, batch=64)
+    res = pointenc.score(net, data)
+    assert res["learned_err_p50_mm"] < res["centroid_err_p50_mm"]

@@ -321,6 +321,45 @@ Bugs the render check found in the frontend itself:
   per frame;
 - a fixed 1.5 cm tolerance was below the stereo noise at the far end of the scene.
 
+## Point clouds, step 2: a learned measurement model (24 Sep 2026)
+
+**What.** PointObsNet (`lrn/pointenc.py`, `python -m lrn.pointenc`) reads one detected cluster:
+- each point as its position relative to the cluster centroid plus the unit direction to the camera
+  that saw it;
+- a shared per-point MLP, then a max-pool (PointNet).
+
+It returns a correction of the centroid toward the object's true centre, a per-axis sigma (the
+Kalman filter's measurement noise R, per observation), and the object's half-extents. It is trained
+on rendered scenes against the truth: 150 scenes, 17,447 single-body clusters, 3k steps, about a
+minute of training after about 5 min of rendering.
+
+**Measurement** (40 held-out scenes, 4,964 objects, `docs/results_pointenc.md`):
+
+| measurement | position error p50 / p90 | extent error (mean) |
+|---|---|---|
+| classical centroid + bounding box | 17.6 / 24.5 mm | 6.2 mm |
+| PointObsNet | 1.5 / 6.4 mm | 1.4 mm |
+
+Sigma coverage is 0.84 / 0.98 at 1 / 2 sigma.
+
+**Tracking from point clouds** (60 single-body test trajectories, 82.5 % of frames observed; the
+same Kalman loop; the centroid's R is its measured error variance):
+
+| measurement | process model | filtered error p50 / p90 | 0.5 s forecast from frame 100 (median) |
+|---|---|---|---|
+| centroid | constant velocity | 17.0 / 25.5 mm | 27.5 mm |
+| centroid | v2.1 | 10.4 / 25.7 mm | 23.6 mm |
+| learned | constant velocity | 1.4 / 7.1 mm | 48.2 mm |
+| learned | v2.1 | 0.5 / 5.6 mm | 1.3 mm |
+
+The measurement model fixes where the object is, the process model where it is going; each needs
+the other. The forecast median starts at frame 100, when many bodies are at rest, so it is lenient.
+
+**Caveat, stated plainly.** The boxes are axis-aligned (the world has no rotation), and most rest on
+a known support. Inferring the centre and size of an axis-aligned box from two views of its faces is
+much easier than for rotated, irregular real objects. Real captures will be harder, and rotation is
+the next world extension.
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight

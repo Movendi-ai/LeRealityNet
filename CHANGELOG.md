@@ -6,6 +6,9 @@
   growing with distance squared, exact occlusion), a classical frontend (support removal, voxel
   clustering, per-object centroid and extent), statistics and a Rerun recording
   (`python -m lrn.cloud`).
+- **`lrn/pointenc.py`:** PointObsNet, a learned measurement model (points -> position, per-axis
+  sigma, extent). Position error 1.5 mm vs 17.6 mm for the centroid; tracked with v2.1, the filtered
+  error is 0.5 mm. Axis-aligned boxes only.
 
 Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
 model below is scored on benchmark v0 (`docs/benchmark.md`).

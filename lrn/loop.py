@@ -99,12 +99,13 @@ class Tracker:
         P11 = self.P11 + q * DT * DT
         self.P00, self.P01, self.P11 = P00, P01, P11
 
-    def nis(self, z: torch.Tensor) -> torch.Tensor:
+    def nis(self, z: torch.Tensor, R: torch.Tensor | None = None) -> torch.Tensor:
         y = z - self.p
-        return (y * y / (self.P00 + SIGMA_OBS ** 2)).sum(-1)
+        return (y * y / (self.P00 + (SIGMA_OBS ** 2 if R is None else R))).sum(-1)
 
-    def correct(self, z: torch.Tensor, seen: torch.Tensor) -> None:
-        S = self.P00 + SIGMA_OBS ** 2
+    def correct(self, z: torch.Tensor, seen: torch.Tensor, R: torch.Tensor | None = None) -> None:
+        """R: (B, 3) per-observation measurement variance (default: the sensor's SIGMA_OBS^2)."""
+        S = self.P00 + (SIGMA_OBS ** 2 if R is None else R)
         k0, k1 = self.P00 / S, self.P01 / S
         y = z - self.p
         m = seen[:, None]
