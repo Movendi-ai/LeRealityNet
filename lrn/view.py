@@ -7,7 +7,8 @@
 Per trajectory (laid out side by side along y): the belt block and the floor, the body's truth box
 labelled with its regime, the noisy observations, the truth path ahead (dim), and from the current
 frame each predictor's 0.5 s rollout; for models with a variance head the 1-sigma ellipsoid at
-h = 8 (and h = 30 with --sigma30). The time series panel plots each predictor's h = 8 error; scrub the "frame" timeline.
+h = 8 (and h = 30 with --sigma30). The time series panel plots each predictor's h = 8 error;
+scrub the "frame" timeline.
 
 Requires the optional extra: pip install -e ".[viz]".
 """
@@ -21,9 +22,9 @@ import torch
 
 from . import sim
 from .data import H_EVAL, REGIMES, EpisodeSet
-from .predict import T, Ballistic, ConstantVelocity, rollout
+from .model import OUT, load
+from .predict import Ballistic, ConstantVelocity, QuadraticFit, T, rollout
 from .sim import S
-from .train import OUT, load
 
 SPACING = 1.6          # m between trajectories along y
 HALF_W = 0.40          # m, half width of the belt and floor strips
@@ -31,14 +32,14 @@ ERR_RANGE_MM = 300     # y range of the error plot (errors above it run off the 
 TRAIL = 30             # frames of truth path shown behind the body
 OBS_SHOWN = 8          # most recent observations drawn
 COLORS = {"truth": (235, 235, 235), "body": (225, 170, 110), "future": (150, 150, 150), "obs": (250, 200, 40),
-          "cv": (90, 140, 230), "bal_g": (240, 130, 40), "learned": (60, 200, 110),
+          "cv": (90, 140, 230), "bal_g": (240, 130, 40), "ca": (230, 80, 80), "learned": (60, 200, 110),
           "learned_g": (190, 110, 230)}
 EXTRA = [(230, 80, 80), (80, 210, 210), (210, 210, 80), (200, 120, 160)]
 BELT, FLOOR, EDGE = (95, 100, 120), (60, 64, 72), (120, 125, 140)
 
 
 def color_of(name: str, i: int) -> tuple[int, int, int]:
-    for key in ("learned_g", "learned", "bal_g", "cv"):
+    for key in ("learned_g", "learned", "bal_g", "ca", "cv"):
         if name.startswith(key):
             return COLORS[key] if name in (key, f"{key}_s0") else EXTRA[i % len(EXTRA)]
     return EXTRA[i % len(EXTRA)]
@@ -91,7 +92,14 @@ def main() -> None:
     ap.add_argument("--sigma30", action="store_true",
                     help="also draw the 1-sigma ellipsoid at h = 30 (metres wide today: under-confident)")
     ap.add_argument("--save", help="write an .rrd recording instead of opening the viewer")
+    ap.add_argument("--multi", action="store_true",
+                    help="several bodies per scene, unlabeled observations: identity through occlusion")
+    ap.add_argument("--groups", type=int, default=300, help="--multi: scenes to search")
+    ap.add_argument("--scenes", type=int, default=3, help="--multi: scenes to show")
     a = ap.parse_args()
+    if a.multi:
+        main_multi(a)
+        return
 
     import rerun as rr
     import rerun.blueprint as rrb
@@ -100,10 +108,10 @@ def main() -> None:
     ep = sim.simulate(a.n_test, seed=2)          # the gate's test set and observation noise
     es = EpisodeSet(ep, dev, noise_seed=202)
     trajs = a.traj or showcase(ep)
-    paths = ([Path(p) for p in a.models] if a.models is not None else
-             [p for p in (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt") if p.exists()])
-    preds = [ConstantVelocity(), Ballistic()]
-    names = ["cv", "bal_g"]
+    default = (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt")
+    paths = [Path(p) for p in a.models] if a.models is not None else [p for p in default if p.exists()]
+    preds = [ConstantVelocity(), Ballistic(), QuadraticFit()]
+    names = ["cv", "bal_g", "ca"]
     for p in paths:
         preds.append(load(p, dev))
         names.append(p.stem)
@@ -149,7 +157,7 @@ def main() -> None:
         regime = es.regime(torch.full_like(tt, tid), tt, 8).numpy()
         rolls = {}
         with torch.no_grad():
-            for name, pred in zip(names, preds):
+            for name, pred in zip(names, preds, strict=True):
                 mean, sig = rollout(pred, b.hist, b.scene, H_EVAL)
                 rolls[name] = (mean.numpy() + off, None if sig is None else sig.numpy())
         future = b.future.numpy()
@@ -189,6 +197,109 @@ def main() -> None:
                                    f"{SPACING:g} m apart. Hidden per trajectory: g, belt speed, "
                                    "restitution, friction (the network never sees them).",
                                    media_type=rr.MediaType.MARKDOWN), static=True)
+    if a.save:
+        print(f"-> {a.save}  (open with: rerun {a.save})")
+
+
+BODY_COLORS = [(42, 120, 214), (235, 104, 52), (27, 175, 122), (237, 161, 0)]   # palette slots 1-4
+MULTI_SPACING = 1.0
+RING_MAX = 0.10          # m: a lost track's belief grows without bound; the ring is capped for legibility
+
+
+def main_multi(a) -> None:
+    """Several bodies, unlabeled observations: each scene twice, tracked by constant velocity and by
+    the learned model. Truth boxes wear their body's color (wireframe while hidden); a track is a
+    sphere in the color of the body whose observation it holds, inside a ring of its own color, so an
+    identity swap is a sphere whose color differs from its ring."""
+    import json
+
+    import rerun as rr
+    import rerun.blueprint as rrb
+
+    from .multi import K_BODIES, track, visibility
+
+    dev = torch.device("cpu")
+    ep = sim.simulate_groups(a.groups, K_BODIES, seed=2)
+    es = EpisodeSet(ep, dev, noise_seed=202)
+    vis = visibility(es.n, es.frames, seed=7)
+    model = Path(a.models[0]) if a.models else OUT / "models" / "learned_s0.pt"
+    tuned = {}
+    if (OUT / "loop.json").exists():
+        tuned = {m["name"]: m["tuned"] for m in json.loads((OUT / "loop.json").read_text())["models"]}
+    rows = [("constant velocity", ConstantVelocity(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
+            ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 4.0), "sigma_a": 1.0})]
+    res = [track(pred, es, vis, K_BODIES, states=True, **kw) for _, pred, kw in rows]
+    own = torch.arange(es.n) % K_BODIES
+
+    def swaps(r):
+        t = r["took"][:, T:]
+        return ((t >= 0) & (t != own[:, None])).reshape(a.groups, -1).sum(1)
+
+    gap = swaps(res[0]) - swaps(res[1])
+    scenes = gap.argsort(descending=True)[:a.scenes].tolist()
+
+    rr.init("lerealitynet_multi")
+    blueprint = rrb.Blueprint(
+        rrb.Horizontal(rrb.Spatial3DView(
+            origin="/world", name="world", eye_controls=rrb.EyeControls3D(
+                position=(-2.2, -1.4, 1.6), look_target=(0.3, MULTI_SPACING * (a.scenes - 0.5), -0.2),
+                eye_up=(0, 0, 1))),
+            rrb.TextDocumentView(origin="/info", name="how to read"), column_shares=[4, 1]),
+        rrb.TimePanel(state="collapsed"), rrb.BlueprintPanel(state="collapsed"),
+        rrb.SelectionPanel(state="collapsed"))
+    if a.save:
+        rr.save(a.save, default_blueprint=blueprint)
+    else:
+        rr.spawn(default_blueprint=blueprint)
+    rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+    k = K_BODIES
+    for si, g in enumerate(scenes):
+        ids = list(range(g * k, g * k + k))
+        for ri, (label, _, _) in enumerate(rows):
+            y0 = (si * len(rows) + ri) * MULTI_SPACING
+            root = f"world/scene_{si}/{'cv' if ri == 0 else 'learned'}"
+            off = np.array([0.0, y0, 0.0], np.float32)
+            log_scene(rr, f"{root}/scene", ep.scene[ids[0]], y0, ep.pos[ids][:, :, 0].ravel())
+            x_lo = min(-1.5, float(ep.pos[ids][:, :, 0].min()) - 0.3)
+            rr.log(f"{root}/name", rr.Points3D([(x_lo, y0, 0.05)], radii=0.001, labels=[label],
+                                               show_labels=True), static=True)
+            r = res[ri]
+            held = [-1] * k
+            for f in range(es.frames):
+                rr.set_time("frame", sequence=f)
+                for j, i in enumerate(ids):
+                    half = ep.scene[i][[S["hx"], S["hy"], S["hz"]]]
+                    seen = bool(vis[i, f])
+                    rr.log(f"{root}/body_{j}", rr.Boxes3D(
+                        centers=[ep.pos[i, f] + off], half_sizes=[half], colors=[BODY_COLORS[j]],
+                        fill_mode="solid" if seen else "majorwireframe"))
+                    if f < T:
+                        continue
+                    t = int(r["took"][i, f])
+                    if t >= 0:
+                        held[j] = t
+                    c = BODY_COLORS[held[j]] if held[j] >= 0 else (160, 160, 160)
+                    m = r["means"][i, f].numpy() + off
+                    sd = np.sqrt(r["pvars"][i, f].numpy())
+                    if m[2] < float(ep.scene[i, S["z_floor"]]) - 0.1 or abs(m[1] - y0) > 1.0:
+                        rr.log(f"{root}/track_{j}", rr.Clear(recursive=True))   # lost, left the scene
+                        continue
+                    rr.log(f"{root}/track_{j}/estimate", rr.Points3D([m], colors=[c], radii=0.012))
+                    rr.log(f"{root}/track_{j}/ring", rr.Ellipsoids3D(
+                        centers=[m], half_sizes=[np.clip(2 * sd, 0.02, RING_MAX)], colors=[BODY_COLORS[j]],
+                        fill_mode="majorwireframe"))
+                obs = [es.obs[i, f].numpy() + off for i in ids if vis[i, f]]
+                rr.log(f"{root}/observations", rr.Points3D(obs, colors=[(90, 90, 90)], radii=0.005))
+    rr.log("info", rr.TextDocument(
+        "Each scene appears twice: tracked with **constant velocity**, and with **LeRealityNet** as the "
+        "process model. Everything else is identical.\n\n"
+        "- **Boxes**: the true bodies, solid while visible, wireframe while hidden.\n"
+        "- **Grey dots**: the observations, which carry no label.\n"
+        "- **Rings**: each track's belief (2-sigma, capped at 10 cm), in the color of the body it "
+        "should follow. A lost track that leaves the scene is no longer drawn.\n"
+        "- **Spheres**: the track's estimate, in the color of the body it currently holds.\n\n"
+        "A sphere whose color differs from its ring is an **identity swap**.",
+        media_type=rr.MediaType.MARKDOWN), static=True)
     if a.save:
         print(f"-> {a.save}  (open with: rerun {a.save})")
 

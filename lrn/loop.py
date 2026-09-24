@@ -1,0 +1,336 @@
+"""The reality-model loop: predict, observe, compare, correct; persist when unobserved.
+
+Per body the model keeps a state (position, velocity, their covariance) and the history of what it
+believes the body did. Every frame:
+
+    predict   the process model gives the acceleration a and its sigma; x' = F x + B a, P' = F P F' + Q
+    observe   an observation arrives, or not (occlusion)
+    compare   innovation y = z - p', its covariance S = P'_pp + R, surprise NIS = y' S^-1 y
+    correct   Kalman update with z; the history takes z
+    persist   no observation: the prediction stands as the state, and the history takes the prediction
+
+The process model is pluggable (constant velocity, ballistic, or the learned network), and every
+one gets the same filter and one tuned noise scale, so the comparison is about the dynamics only.
+Axes are independent (diagonal Q and R), so the covariance is kept as three 2 x 2 blocks.
+
+Benchmarks (`python -m lrn.loop`, -> out/loop.json, docs/results_loop.md):
+
+- persistence: hide the body for K frames; when it reappears, the error of the prediction and
+  whether the true observation falls inside the 99 % gate;
+- identity: at reappearance a look-alike appears 2-20 cm from the body; the model keeps the
+  identity if the true observation is the more likely of the two AND inside the gate
+  (the correspondence problem in its smallest form);
+- surprise: some trajectories receive an unphysical push; the push frames' NIS should stand out
+  from ordinary frames and, above all, from landings and bounces, which are physics;
+- filtering: with every frame observed, the error of the corrected state against the truth.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+import math
+from pathlib import Path
+
+import torch
+
+from . import sim
+from .data import REGIMES, EpisodeSet
+from .model import OUT, load
+from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T, ls_velocity
+from .sim import DT
+
+GATE_99 = 11.345                  # chi-square, 3 dof, 99 %
+GAPS = (6, 15, 30, 60)            # frames hidden: 0.1, 0.25, 0.5, 1.0 s
+DISTRACTOR_CM = (2.0, 20.0)       # log-uniform distance of the look-alike
+ROOT = OUT.parent
+
+
+class Tracker:
+    """A batch of independent Kalman filters, one body each, with a pluggable process model."""
+
+    def __init__(self, pred, hist: torch.Tensor, scene: torch.Tensor, q_scale: float = 1.0,
+                 sigma_a: float = 1.0):
+        self.pred, self.scene = pred, scene
+        self.q_scale, self.sigma_a = q_scale, sigma_a
+        self.hist = hist.clone()
+        self.p = hist[:, -1].clone()
+        self.v = ls_velocity(hist)
+        n = len(hist)
+        self.P00 = torch.full((n, 3), SIGMA_OBS ** 2)
+        self.P01 = torch.zeros(n, 3)
+        self.P11 = torch.full((n, 3), 0.1 ** 2)   # the least-squares start: ~0.1 m/s
+
+    def predict(self) -> None:
+        a, sa = self.pred.accel(self.hist, self.v, self.scene)
+        if sa is None:
+            sa = torch.full_like(a, self.sigma_a)
+        q = (sa * self.q_scale) ** 2
+        self.p = self.p + self.v * DT + 0.5 * a * DT * DT
+        self.v = self.v + a * DT
+        P00 = self.P00 + 2 * DT * self.P01 + DT * DT * self.P11 + q * DT ** 4 / 4
+        P01 = self.P01 + DT * self.P11 + q * DT ** 3 / 2
+        P11 = self.P11 + q * DT * DT
+        self.P00, self.P01, self.P11 = P00, P01, P11
+
+    def nis(self, z: torch.Tensor) -> torch.Tensor:
+        y = z - self.p
+        return (y * y / (self.P00 + SIGMA_OBS ** 2)).sum(-1)
+
+    def correct(self, z: torch.Tensor, seen: torch.Tensor) -> None:
+        S = self.P00 + SIGMA_OBS ** 2
+        k0, k1 = self.P00 / S, self.P01 / S
+        y = z - self.p
+        m = seen[:, None]
+        self.p = torch.where(m, self.p + k0 * y, self.p)
+        self.v = torch.where(m, self.v + k1 * y, self.v)
+        P00, P01, P11 = (1 - k0) * self.P00, (1 - k0) * self.P01, self.P11 - k1 * self.P01
+        self.P00 = torch.where(m, P00, self.P00)
+        self.P01 = torch.where(m, P01, self.P01)
+        self.P11 = torch.where(m, P11, self.P11)
+        self.hist = torch.cat([self.hist[:, 1:], torch.where(m, z, self.p)[:, None]], dim=1)
+
+
+SEG = 60          # frames of a training segment scored in the loop
+WARMUP = 10       # observed frames the filter settles on first (not scored)
+MAX_GAP = 45      # longest training occlusion (0.75 s)
+
+
+def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: torch.Generator
+             ) -> torch.Tensor:
+    """Train the process model inside the loop it will run in: the same Kalman filter, differentiable,
+    over SEG frames with random occlusion gaps; at every frame the true position is scored under the
+    filter's predicted distribution N(p', P'_pp), then the filter corrects if the frame is seen.
+    Only a sequence of consistent per-frame accelerations, and a Q the filter can use, scores well."""
+    hist = es.batch(traj, t0, 1).hist
+    trk = Tracker(net, hist, es.scene[traj])
+    with torch.no_grad():                                      # settle on observed frames
+        for k in range(1, WARMUP + 1):
+            trk.predict()
+            trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool))
+    b = len(traj)
+    seen = torch.ones(b, SEG, dtype=torch.bool)
+    ks = torch.arange(SEG)[None]
+    for _ in range(2):                                        # up to two gaps per segment
+        has = torch.rand(b, generator=gen) < 0.6
+        start = torch.randint(0, SEG, (b,), generator=gen)
+        length = torch.randint(1, MAX_GAP + 1, (b,), generator=gen)
+        seen &= ~(has[:, None] & (ks >= start[:, None]) & (ks < (start + length)[:, None]))
+    loss = 0.0
+    for k in range(SEG):
+        f = t0 + WARMUP + 1 + k
+        trk.predict()
+        var = trk.P00 + 1e-8
+        e = es.pos[traj, f] - trk.p
+        loss = loss + (e * e / (2 * var) + 0.5 * torch.log(var)).mean()
+        trk.correct(es.obs_at(traj, f), seen[:, k])
+    return loss / SEG
+
+
+def run(pred, es: EpisodeSet, seen: torch.Tensor, q_scale: float, sigma_a: float, stop: int | None = None
+        ) -> dict[str, torch.Tensor]:
+    """Run the loop over every trajectory from frame T-1 (a full history observed) to the end.
+    seen: (N, F) bool. -> per frame: prior mean, prior position variance, NIS, posterior mean."""
+    n, frames = es.n, stop or es.frames
+    trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a)
+    prior = torch.zeros(n, frames, 3)
+    pvar = torch.zeros(n, frames, 3)
+    nis = torch.zeros(n, frames)
+    post = torch.zeros(n, frames, 3)
+    with torch.no_grad():
+        for f in range(T, frames):
+            trk.predict()
+            prior[:, f], pvar[:, f] = trk.p, trk.P00
+            z = es.obs[:, f]
+            nis[:, f] = trk.nis(z)
+            trk.correct(z, seen[:, f])
+            post[:, f] = trk.p
+    return {"prior": prior, "pvar": pvar, "nis": nis, "post": post}
+
+
+def auroc(pos: torch.Tensor, neg: torch.Tensor) -> float:
+    """P(score of a random positive > score of a random negative), ties counted half."""
+    scores = torch.cat([pos, neg])
+    order = scores.argsort()
+    ranks = torch.empty_like(scores)
+    ranks[order] = torch.arange(1, len(scores) + 1, dtype=scores.dtype)
+    # average ranks over ties
+    uniq, inv = scores.unique(return_inverse=True)
+    sums = torch.zeros(len(uniq)).index_add_(0, inv, ranks)
+    cnt = torch.zeros(len(uniq)).index_add_(0, inv, torch.ones_like(ranks))
+    ranks = (sums / cnt)[inv]
+    r_pos = ranks[:len(pos)].sum()
+    return ((r_pos - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))).item()
+
+
+# --- benchmarks ----------------------------------------------------------------------------------
+
+def persistence(pred, es: EpisodeSet, K: int, q_scale: float, sigma_a: float, seed: int = 0) -> dict:
+    gen = torch.Generator().manual_seed(seed * 1000 + K)
+    lo, hi = T + 8, es.frames - K - 2
+    g0 = torch.randint(lo, hi + 1, (es.n,), generator=gen)            # last frame seen before the gap
+    r = g0 + K + 1                                                      # reappearance frame
+    f = torch.arange(es.frames)[None]
+    seen = ~((f > g0[:, None]) & (f < r[:, None]))
+    out = run(pred, es, seen, q_scale, sigma_a, stop=int(r.max()) + 1)
+    i = torch.arange(es.n)
+    err = (out["prior"][i, r] - es.pos[i, r]).norm(dim=-1)
+    var = out["pvar"][i, r] + SIGMA_OBS ** 2
+    z = es.obs[i, r]
+    nis_true = ((z - out["prior"][i, r]) ** 2 / var).sum(-1)
+    # the look-alike: a horizontal offset from the true observation
+    d = torch.exp(torch.empty(es.n).uniform_(math.log(DISTRACTOR_CM[0]), math.log(DISTRACTOR_CM[1]),
+                                             generator=gen)) / 100
+    ang = torch.empty(es.n).uniform_(0, 2 * math.pi, generator=gen)
+    zd = z + torch.stack([d * torch.cos(ang), d * torch.sin(ang), torch.zeros_like(d)], -1)
+    nis_d = ((zd - out["prior"][i, r]) ** 2 / var).sum(-1)
+    reacq = nis_true < GATE_99
+    ident = reacq & (nis_true < nis_d)
+    regime = es.regime(i, g0, K + 1)
+    rows = {}
+    for name in ("all", "moving") + REGIMES:
+        if name == "all":
+            m = torch.ones(es.n, dtype=torch.bool)
+        elif name == "moving":
+            m = regime != REGIMES.index("rest")
+        else:
+            m = regime == REGIMES.index(name)
+        if m.sum() == 0:
+            continue
+        rows[name] = {"n": int(m.sum()), "err_p50_mm": err[m].median().item() * 1e3,
+                      "err_p90_mm": err[m].quantile(0.9).item() * 1e3,
+                      "reacquired": reacq[m].float().mean().item(),
+                      "identity": ident[m].float().mean().item()}
+    return rows
+
+
+def surprise(pred, es_k: EpisodeSet, kick_frame: torch.Tensor, q_scale: float, sigma_a: float,
+             seed: int = 0) -> dict:
+    seen = torch.ones(es_k.n, es_k.frames, dtype=torch.bool)
+    out = run(pred, es_k, seen, q_scale, sigma_a)
+    nis = out["nis"]
+    win = 3                                                   # score = max NIS over 3 frames
+    score = torch.stack([nis[:, k:k + win].amax(1) if k + win <= es_k.frames else nis[:, k:].amax(1)
+                         for k in range(es_k.frames)], 1)
+    kicked = kick_frame >= 0
+    i = torch.arange(es_k.n)
+    pos = score[i[kicked], kick_frame[kicked]]
+    calm = ~kicked
+    gen = torch.Generator().manual_seed(seed)
+    t_rand = torch.randint(45, 140, (es_k.n,), generator=gen)
+    neg_all = score[i[calm], t_rand[calm]]
+    # physics events: the first landing (contact onset) of each calm trajectory inside the window
+    c = es_k.contact
+    onset = c[:, 1:] & ~c[:, :-1]
+    onset[:, :44] = False
+    onset[:, 139:] = False
+    has = onset.any(1) & calm
+    t_land = onset.float().argmax(1) + 1
+    neg_land = score[i[has], t_land[has]]
+    thr = neg_all.quantile(0.95)                               # 5 % false alarms on ordinary frames
+    return {"n_push": int(kicked.sum()), "n_calm": int(calm.sum()), "n_landing": int(has.sum()),
+            "auroc_vs_ordinary": auroc(pos, neg_all), "auroc_vs_landings": auroc(pos, neg_land),
+            "detect_at_5pct_fa": (pos > thr).float().mean().item(),
+            "landing_alarms_at_5pct_fa": (neg_land > thr).float().mean().item()}
+
+
+def filtering(pred, es: EpisodeSet, q_scale: float, sigma_a: float) -> dict:
+    seen = torch.ones(es.n, es.frames, dtype=torch.bool)
+    out = run(pred, es, seen, q_scale, sigma_a)
+    e_post = (out["post"][:, T:] - es.pos[:, T:]).norm(dim=-1)
+    e_obs = (es.obs[:, T:] - es.pos[:, T:]).norm(dim=-1)
+    return {"post_p50_mm": e_post.median().item() * 1e3, "post_p90_mm": e_post.quantile(0.9).item() * 1e3,
+            "obs_p50_mm": e_obs.median().item() * 1e3}
+
+
+def tune(pred, es_val: EpisodeSet, grid, key: str) -> tuple[float, dict]:
+    """The one tuned scalar per process model: mean identity over the gaps, on the validation set."""
+    scores = {}
+    for g in grid:
+        kw = {"q_scale": g, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": g}
+        scores[g] = sum(persistence(pred, es_val, K, **kw)["all"]["identity"] for K in GAPS) / len(GAPS)
+    best = max(scores, key=scores.get)
+    return best, scores
+
+
+def results_md(rep: dict) -> str:
+    L = ["# LeRealityNet loop results", "",
+         f"Generated by `python -m lrn.loop` ({rep['date']}); every number is from `out/loop.json`. "
+         f"Test: {rep['n_test']} trajectories (sim seed 2, observation noise seed 202); surprise test: "
+         f"{rep['n_test']} trajectories (sim seed 4, half pushed). Each process model runs in the same "
+         "Kalman filter with one noise scale tuned on the validation set (sim seed 1) for mean "
+         "identity over the gaps.", "",
+         "| process model | tuned | value |", "|---|---|---|"]
+    for m in rep["models"]:
+        L.append(f"| {m['name']} | {m['tuned_key']} | {m['tuned']:g} |")
+    L += ["", "## Persistence and identity through occlusion", "",
+          "Hidden for K frames; at reappearance: prediction error p50 / p90 (mm), reacquired (true "
+          "observation inside the 99 % gate), identity kept (reacquired and more likely than a "
+          "look-alike 2-20 cm away).", ""]
+    for scope in ("all", "moving"):
+        L += [f"### {scope} ({'every gap' if scope == 'all' else 'gaps where the body is not at rest'})", "",
+              "| process model | " + " | ".join(f"K = {K} ({K / sim.FPS:.2f} s)" for K in GAPS) + " |",
+              "|---|" + "---|" * len(GAPS)]
+        for m in rep["models"]:
+            cells = []
+            for K in GAPS:
+                r = m["persistence"][str(K)][scope]
+                cells.append(f"{r['err_p50_mm']:.1f} / {r['err_p90_mm']:.0f} mm, "
+                             f"R {r['reacquired']:.2f}, ID {r['identity']:.2f}")
+            L.append(f"| {m['name']} | " + " | ".join(cells) + " |")
+        L.append("")
+    L += ["### identity by regime of the gap, K = 30 (0.5 s)", ""]
+    regs = [r for r in REGIMES if r in rep["models"][0]["persistence"]["30"]]
+    L += ["| process model | " + " | ".join(f"{r} (n={rep['models'][0]['persistence']['30'][r]['n']})"
+                                            for r in regs) + " |", "|---|" + "---|" * len(regs)]
+    for m in rep["models"]:
+        L.append(f"| {m['name']} | " + " | ".join(f"{m['persistence']['30'][r]['identity']:.2f}"
+                                                   for r in regs) + " |")
+    L += ["", "## Surprise", "",
+          "Score: the max NIS over 3 frames. Positives: the frames of an unphysical push. Negatives: "
+          "random frames of trajectories without a push, and, separately, their landings "
+          "(physics, which a model of physics should not find surprising).", "",
+          "| process model | AUROC vs ordinary frames | AUROC vs landings | pushes detected at 5 % "
+          "false alarms | landings flagged at that threshold |", "|---|---|---|---|---|"]
+    for m in rep["models"]:
+        s = m["surprise"]
+        L.append(f"| {m['name']} | {s['auroc_vs_ordinary']:.3f} | {s['auroc_vs_landings']:.3f} | "
+                 f"{s['detect_at_5pct_fa']:.2f} | {s['landing_alarms_at_5pct_fa']:.2f} |")
+    L += ["", "## Filtering (every frame observed)", "",
+          "| process model | corrected state error p50 / p90 (mm) | raw observation error p50 (mm) |",
+          "|---|---|---|"]
+    for m in rep["models"]:
+        f = m["filtering"]
+        L.append(f"| {m['name']} | {f['post_p50_mm']:.2f} / {f['post_p90_mm']:.2f} | {f['obs_p50_mm']:.2f} |")
+    return "\n".join(L) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models/*.pt)")
+    ap.add_argument("--n-test", type=int, default=2000)
+    ap.add_argument("--n-val", type=int, default=1000)
+    a = ap.parse_args()
+    from .bench import loop_suite
+    torch.set_grad_enabled(False)
+    dev = torch.device("cpu")
+    paths = [Path(p) for p in a.models] if a.models else sorted((OUT / "models").glob("*.pt"))
+    entries = [("cv", ConstantVelocity()), ("bal_g", Ballistic()), ("ca", QuadraticFit())]
+    entries += [(p.stem, load(p, dev)) for p in paths]
+    models = []
+    for name, pred in entries:
+        m = {"name": name, **loop_suite(pred, n_test=a.n_test, n_val=a.n_val)}
+        models.append(m)
+        ids = " ".join(f"{m['persistence'][str(K)]['all']['identity']:.2f}" for K in GAPS)
+        print(f"{name:>14s} {m['tuned_key']}={m['tuned']:<5g} identity K={GAPS}: {ids}  surprise "
+              f"AUROC(landings) {m['surprise']['auroc_vs_landings']:.3f}  filter p50 "
+              f"{m['filtering']['post_p50_mm']:.2f} mm", flush=True)
+    rep = {"harness": "lrn.loop", "date": _dt.datetime.now().isoformat(timespec="minutes"),
+           "n_test": a.n_test, "n_val": a.n_val, "gaps": GAPS, "models": models}
+    (OUT / "loop.json").write_text(json.dumps(rep, indent=1))
+    (ROOT / "docs" / "results_loop.md").write_text(results_md(rep))
+    print("-> out/loop.json, docs/results_loop.md")
+
+
+if __name__ == "__main__":
+    main()

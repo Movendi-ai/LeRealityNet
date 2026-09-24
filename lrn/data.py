@@ -61,6 +61,12 @@ class EpisodeSet:
         future = self.pos[traj[:, None], t[:, None] + ahead]
         return Batch(hist, future, self.scene[traj], traj, t)
 
+    def obs_at(self, traj: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+        """(B, 3) observations at frames t (a fresh noise draw when the set has no fixed one)."""
+        if self.obs is not None:
+            return self.obs[traj, t]
+        return self.pos[traj, t] + torch.randn(len(traj), 3, device=self.device) * SIGMA_OBS
+
     def regime(self, traj: torch.Tensor, t: torch.Tensor, horizon: int) -> torch.Tensor:
         """Per sample, over frames t .. t+h, from the truth:
         free = never on a support; landing = airborne at t, on a support within h;

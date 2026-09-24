@@ -19,7 +19,8 @@ correlated); without one the observation noise is added in quadrature.
 """
 from __future__ import annotations
 
-from typing import Callable, Protocol
+from collections.abc import Callable
+from typing import Protocol
 
 import torch
 
@@ -140,3 +141,26 @@ class Ballistic:
         airborne = height_above_support(hist[:, -1], scene) > self.cell
         a[:, 2] = torch.where(airborne, -scene[:, S["g"]], torch.zeros_like(a[:, 2]))
         return a, None
+
+
+class QuadraticFit:
+    """Constant acceleration from a least-squares quadratic fit of the last n positions: the classical
+    way to estimate an unknown gravity on the fly (no learning, no contact model). The fit's position
+    and velocity at "now" also replace the start, like a learned start estimate would."""
+    name = "ca"
+
+    def __init__(self, n: int = 16):
+        self.n = n
+        t = (torch.arange(n, dtype=torch.float64) - (n - 1)) * DT      # ..., -dt, 0
+        A = torch.stack([torch.ones_like(t), t, 0.5 * t * t], 1)       # p0, v, a
+        self.pinv = torch.linalg.pinv(A).float()                        # (3, n)
+
+    def _fit(self, hist: torch.Tensor) -> torch.Tensor:
+        return torch.einsum("kn,bnc->bkc", self.pinv.to(hist.device), hist[:, -self.n:])
+
+    def accel(self, hist, v, scene):
+        return self._fit(hist)[:, 2], None
+
+    def init_state(self, hist, scene):
+        c = self._fit(hist)
+        return c[:, 0] - hist[:, -1], None, c[:, 1] - ls_velocity(hist), None

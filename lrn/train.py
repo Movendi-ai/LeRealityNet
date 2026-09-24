@@ -12,16 +12,14 @@ import argparse
 import json
 import math
 import time
-from pathlib import Path
 
 import torch
 
 from . import sim
 from .data import H_EVAL, EpisodeSet
-from .model import DynamicsNet, n_params, pick_device
+from .loop import SEG, WARMUP, loop_nll
+from .model import OUT, DynamicsNet, n_params, pick_device
 from .predict import gaussian_nll, rollout
-
-OUT = Path(__file__).resolve().parent.parent / "out"
 
 
 def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
@@ -39,10 +37,10 @@ def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
     return torch.cat(e8).median().item(), torch.cat(e30).median().item()
 
 
-def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 1024,
+def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int = 1024,
           horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "auto",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
-          hist_len: int = 32) -> dict:
+          hist_len: int = 32, loop_weight: float = 0.3) -> dict:
     dev = pick_device(device)
     torch.manual_seed(seed)
     t0 = time.time()
@@ -59,6 +57,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: 1e-5 / lr + (1 - 1e-5 / lr) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
 
+    loop_batch = max(64, batch // 4)
     name = tag or f"{net.name}_s{seed}"
     best, best_step, curve = float("inf"), -1, []
     ckpt = OUT / "models" / f"{name}.pt"
@@ -69,6 +68,11 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
         b = tr.batch(traj, t, horizon)
         mean, sig = rollout(net, b.hist, b.scene, horizon)
         loss = gaussian_nll(mean, sig, b.future)
+        if loop_weight > 0:
+            lo, hi = tr.t_range
+            lt = torch.randint(lo, tr.frames - 1 - WARMUP - SEG + 1, (loop_batch,), generator=gen)
+            ltraj = torch.randint(0, tr.n, (loop_batch,), generator=gen)
+            loss = loss + loop_weight * loop_nll(net, tr, ltraj, lt, gen)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -86,7 +90,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
                 torch.save({"state": net.state_dict(), "g_given": g_given, "width": width,
                             "hist_len": hist_len}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
-              "width": width, "hist_len": hist_len, "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
+              "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
+              "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
               "best_step": best_step, "curve": curve, "checkpoint": str(ckpt.relative_to(OUT.parent))}
@@ -94,23 +99,17 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
     return report
 
 
-def load(path: str | Path, device: torch.device) -> DynamicsNet:
-    ck = torch.load(path, map_location=device)
-    net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"],
-                      hist_len=ck.get("hist_len", 8)).to(device)
-    net.load_state_dict(ck["state"])
-    return net.eval()
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--g-given", action="store_true")
-    ap.add_argument("--steps", type=int, default=8000)
+    ap.add_argument("--steps", type=int, default=10000)
     ap.add_argument("--batch", type=int, default=1024)
     ap.add_argument("--horizon", type=int, default=30)
     ap.add_argument("--width", type=int, default=128)
     ap.add_argument("--hist", type=int, default=32, help="history frames the network reads (<= 32)")
+    ap.add_argument("--loop-weight", type=float, default=0.3,
+                    help="weight of the in-loop (Kalman filter) loss; 0 = open-loop rollout only")
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--device", default="cpu")  # measured: cpu 11 ms/step vs mps 17 on this MLP
@@ -118,7 +117,7 @@ def main() -> None:
     ap.add_argument("--tag")
     a = ap.parse_args()
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
-              a.n_train, tag=a.tag, width=a.width, hist_len=a.hist)
+              a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 

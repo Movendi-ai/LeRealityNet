@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use LeRealityNet, please cite it as below."
+title: "LeRealityNet: a tiny reality model"
+abstract: >-
+  A laptop-sized reality model: a learned process model of rigid-body motion (gravity, contact,
+  a moving belt) trained on exact simulated ground truth, run inside a Kalman filter that
+  predicts, observes, compares and corrects, with benchmarks for forecasting, persistence
+  through occlusion, identity under ambiguity and surprise.
+type: software
+authors:
+  - name: "Movendi"
+  - family-names: "Leroy"
+    given-names: "Luc"
+license: MIT
+repository-code: "https://github.com/Movendi-ai/LeRealityNet"
+version: "0.1.0"
+date-released: "2026-09-24"
+keywords:
+  - physical AI
+  - world model
+  - reality model
+  - Kalman filter
+  - learned dynamics
+  - benchmark

@@ -31,6 +31,8 @@ class Episodes:
     pos: np.ndarray      # (N, F, 3) float32, truth centre, m
     contact: np.ndarray  # (N, F) bool, touched a support during the frame (f-1, f]
     scene: np.ndarray    # (N, len(SCENE_COLS)) float32
+    kick_frame: np.ndarray | None = None  # (N,) int, frame of an unphysical push (-1: none)
+    kick_dv: np.ndarray | None = None     # (N, 3) float32, the push (m/s)
 
     def __len__(self) -> int:
         return len(self.pos)
@@ -109,21 +111,66 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float) -> np.ndar
     return contact
 
 
-def simulate(n: int, frames: int = 180, seed: int = 0) -> Episodes:
+def simulate(n: int, frames: int = 180, seed: int = 0, kick_frac: float = 0.0,
+             kick_frames: tuple[int, int] = (45, 140)) -> Episodes:
+    """kick_frac > 0: that fraction of trajectories receives one unphysical push (an instantaneous
+    velocity change of 0.5-2 m/s, mostly horizontal) at a random frame; the anomaly the surprise
+    benchmark must detect. The pushes come from their own generator, so the physics of every
+    trajectory up to its push is the same as without them."""
     rng = np.random.default_rng(seed)
     scene = sample_scene(n, rng)
     p, v = sample_initial(scene, rng)
+    kick_frame = np.full(n, -1)
+    kick_dv = np.zeros((n, 3))
+    if kick_frac > 0:
+        krng = np.random.default_rng(seed + 1000)
+        hit = krng.random(n) < kick_frac
+        kick_frame[hit] = krng.integers(kick_frames[0], kick_frames[1], hit.sum())
+        ang = krng.uniform(0, 2 * np.pi, n)
+        mag = krng.uniform(0.5, 2.0, n)
+        kick_dv[:, 0], kick_dv[:, 1] = mag * np.cos(ang), mag * np.sin(ang)
+        kick_dv[:, 2] = krng.uniform(0.0, 1.0, n)
+        kick_dv[~hit] = 0.0
     pos = np.empty((n, frames, 3), np.float32)
     contact = np.empty((n, frames), bool)
     dts = DT / SUBSTEPS
     for f in range(frames):
+        kicked = kick_frame == f
+        if kicked.any():
+            v[kicked] += kick_dv[kicked]
         c = np.zeros(n, bool)
         for _ in range(SUBSTEPS):
             c |= step(p, v, scene, dts)
         pos[:, f] = p
         # touched a support at any substep of the frame (a mid-frame bounce is contact, not free)
         contact[:, f] = c
-    return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32))
+    return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32),
+                    kick_frame=kick_frame, kick_dv=kick_dv.astype(np.float32))
+
+
+def simulate_groups(n_groups: int, k: int = 4, frames: int = 180, seed: int = 0) -> Episodes:
+    """n_groups scenes with k bodies each (rows g*k .. g*k+k-1): the world (belt, floor, gravity,
+    belt speed, restitution, friction) is shared inside a group, sizes and launches are per body.
+    Bodies do not collide with each other (v0 limit); they start in separate lanes across the belt."""
+    rng = np.random.default_rng(seed + 5000)
+    world = sample_scene(n_groups, rng)
+    scene = np.repeat(world, k, axis=0)
+    for key in ("hx", "hy", "hz"):
+        scene[:, S[key]] = rng.uniform(0.01, 0.04, n_groups * k)
+    p, v = sample_initial(scene, rng)
+    lanes = (np.arange(k) - (k - 1) / 2) / max(k - 1, 1) * 0.4        # -0.2 .. 0.2 m across the belt
+    p[:, 1] = np.tile(lanes, n_groups) + rng.normal(0, 0.01, n_groups * k)
+    pos = np.empty((n_groups * k, frames, 3), np.float32)
+    contact = np.empty((n_groups * k, frames), bool)
+    dts = DT / SUBSTEPS
+    for f in range(frames):
+        c = np.zeros(n_groups * k, bool)
+        for _ in range(SUBSTEPS):
+            c |= step(p, v, scene, dts)
+        pos[:, f] = p
+        contact[:, f] = c
+    return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32),
+                    kick_frame=np.full(n_groups * k, -1), kick_dv=np.zeros((n_groups * k, 3), np.float32))
 
 
 def splits(n_train: int = 16000, n_val: int = 2000, n_test: int = 2000, frames: int = 180

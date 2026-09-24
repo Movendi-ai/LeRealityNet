@@ -1,0 +1,183 @@
+"""Several bodies, unlabeled observations: identity is something the model has to keep.
+
+Each scene has k bodies sharing one world. Every frame the sensor returns the positions of the
+bodies it can see, WITHOUT saying which is which; each body is hidden for random gaps. The model
+keeps one track per body (its own belief of where that body is, with a covariance), predicts all
+of them, associates the observations to the tracks by likelihood (greedy on NIS inside the 99 %
+gate), corrects the tracks that got an observation and lets the others coast on prediction.
+
+`recover=True` also hands observations nobody took to tracks that took nothing, without a gate. It
+is off by default because it was measured to hurt every process model (swaps 6 % -> 24 % for the
+baselines, 300 scenes, 23 Sep 2026): a track that took nothing is usually a track whose body is
+hidden, and giving it a stray observation creates the identity swap it was meant to prevent.
+
+A wrong association corrupts that track's history and state, so errors compound, as they do in a
+real system. The process model is the only thing that differs between rows.
+
+    python -m lrn.multi            # -> out/multi.json, docs/results_multi.md
+
+Metrics, over every track-frame where the track's own body is visible:
+- correct: the track took its own body's observation;
+- swapped: it took another body's observation (an identity error);
+- missed: it took nothing (its body was outside its gate: the track is lost);
+- after a gap: the same, on the first frame the body is visible again;
+- owned at the end: the fraction of tracks whose last observation was their own body's.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from . import sim
+from .data import EpisodeSet
+from .loop import GATE_99, Tracker
+from .model import OUT, load
+from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T
+
+K_BODIES = 4
+GAP_RATE = 1 / 45        # per body per frame, chance a gap starts
+GAP_LEN = (6, 45)        # frames (0.1-0.75 s)
+ROOT = OUT.parent
+
+
+def visibility(n: int, frames: int, seed: int) -> torch.Tensor:
+    """(n, frames) bool: the first T frames visible (a full history to start from), then random gaps."""
+    rng = np.random.default_rng(seed)
+    vis = np.ones((n, frames), bool)
+    for f in range(T, frames):
+        start = rng.random(n) < GAP_RATE
+        for i in np.flatnonzero(start):
+            vis[i, f:f + rng.integers(GAP_LEN[0], GAP_LEN[1] + 1)] = False
+    return torch.from_numpy(vis)
+
+
+def associate(nis: torch.Tensor) -> torch.Tensor:
+    """Greedy assignment per group. nis (G, k tracks, k observations), inf = not allowed.
+    -> (G, k) index of the observation each track takes, -1 for none."""
+    g, k, _ = nis.shape
+    nis = nis.clone()
+    take = torch.full((g, k), -1, dtype=torch.long)
+    rows = torch.arange(g)
+    for _ in range(k):
+        flat = nis.reshape(g, -1)
+        best, idx = flat.min(1)
+        ok = torch.isfinite(best)
+        ti, oj = idx // k, idx % k
+        take[rows[ok], ti[ok]] = oj[ok]
+        nis[rows[ok], ti[ok], :] = float("inf")
+        nis[rows[ok], :, oj[ok]] = float("inf")
+    return take
+
+
+def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma_a: float,
+          recover: bool = False, states: bool = False) -> dict:
+    """states=True also returns the per-frame track means and variances (for the viewer)."""
+    n, frames = es.n, es.frames
+    g = n // k
+    trk = Tracker(pred, es.obs[:, :T], es.scene, q_scale, sigma_a)
+    own = torch.arange(n) % k                                   # body index of each track inside its group
+    took = torch.full((n, frames), -2, dtype=torch.long)       # -2 before start, -1 none, else body index
+    means = torch.zeros(n, frames, 3)
+    pvars = torch.zeros(n, frames, 3)
+    with torch.no_grad():
+        for f in range(T, frames):
+            trk.predict()
+            z = es.obs[:, f].reshape(g, k, 3)                   # observations of the group's bodies
+            v = vis[:, f].reshape(g, k)
+            p = trk.p.reshape(g, k, 3)
+            var = (trk.P00 + SIGMA_OBS ** 2).reshape(g, k, 3)
+            raw = ((z[:, None] - p[:, :, None]) ** 2 / var[:, :, None]).sum(-1)   # (g, track, obs)
+            inf = torch.full_like(raw, float("inf"))
+            take = associate(torch.where(v[:, None, :] & (raw < GATE_99), raw, inf))   # (g, k)
+            if recover:
+                # the number of bodies is known: leftover observations go to leftover tracks by
+                # likelihood, without a gate (how a lost track is found again)
+                used = torch.zeros(g, k, dtype=torch.bool)
+                used.scatter_(1, take.clamp(min=0), take >= 0)
+                free_t = (take < 0)[:, :, None]
+                free_o = (v & ~used)[:, None, :]
+                late = associate(torch.where(free_t & free_o, raw, inf))
+                take = torch.where(take >= 0, take, late)
+            got = take >= 0
+            zt = torch.gather(z, 1, take.clamp(min=0)[..., None].expand(-1, -1, 3))
+            trk.correct(zt.reshape(n, 3), got.reshape(n))
+            took[:, f] = take.reshape(n)
+            means[:, f], pvars[:, f] = trk.p, trk.P00
+    visible = vis[:, T:]
+    t_ = took[:, T:]
+    correct = (t_ == own[:, None]) & visible
+    swapped = (t_ >= 0) & (t_ != own[:, None]) & visible
+    missed = (t_ == -1) & visible
+    reap = visible & ~vis[:, T - 1:-1]                          # first visible frame after a gap
+    last = torch.where(t_ >= 0, torch.arange(frames - T)[None].expand(n, -1), torch.full_like(t_, -1)).amax(1)
+    last_take = t_[torch.arange(n), last.clamp(min=0)]
+    nv, nr = visible.sum().item(), reap.sum().item()
+    out = {"track_frames": int(nv), "reappearances": int(nr),
+           "correct": (correct.sum() / nv).item(), "swapped": (swapped.sum() / nv).item(),
+           "missed": (missed.sum() / nv).item(),
+           "correct_after_gap": ((correct & reap).sum() / nr).item(),
+           "swapped_after_gap": ((swapped & reap).sum() / nr).item(),
+           "owned_at_end": ((last_take == own) & (last >= 0)).float().mean().item()}
+    if states:
+        out.update(took=took, means=means, pvars=pvars)
+    return out
+
+
+def results_md(rep: dict) -> str:
+    L = ["# LeRealityNet multi-body results", "",
+         f"Generated by `python -m lrn.multi` ({rep['date']}); every number is from `out/multi.json`. "
+         f"Test: {rep['n_groups']} scenes x {rep['k']} bodies (group sim seed 2, noise seed 202), "
+         f"{rep['frames']} frames; each body hidden for random 0.1-0.75 s gaps (about "
+         f"{rep['hidden_frac'] * 100:.0f} % of its frames). Observations are unlabeled; association is "
+         "greedy on NIS inside the 99 % gate. Each process model uses the noise scale tuned for it in "
+         "`python -m lrn.loop` (`out/loop.json`).", "",
+         "| process model | correct | swapped | missed | correct after a gap | swapped after a gap | "
+         "tracks owned at the end |", "|---|---|---|---|---|---|---|"]
+    for m in rep["models"]:
+        r = m["result"]
+        L.append(f"| {m['name']} | {r['correct']:.3f} | {r['swapped']:.3f} | {r['missed']:.3f} | "
+                 f"{r['correct_after_gap']:.3f} | {r['swapped_after_gap']:.3f} | {r['owned_at_end']:.3f} |")
+    return "\n".join(L) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models/*.pt)")
+    ap.add_argument("--groups", type=int, default=500)
+    a = ap.parse_args()
+    torch.set_grad_enabled(False)
+    dev = torch.device("cpu")
+    ep = sim.simulate_groups(a.groups, K_BODIES, seed=2)
+    es = EpisodeSet(ep, dev, noise_seed=202)
+    vis = visibility(es.n, es.frames, seed=7)
+    tuned = {}
+    loop_json = OUT / "loop.json"
+    if loop_json.exists():
+        for m in json.loads(loop_json.read_text())["models"]:
+            tuned[m["name"]] = (m["tuned_key"], m["tuned"])
+    paths = [Path(p) for p in a.models] if a.models else sorted((OUT / "models").glob("*.pt"))
+    entries = [("cv", ConstantVelocity()), ("bal_g", Ballistic()), ("ca", QuadraticFit())]
+    entries += [(p.stem, load(p, dev)) for p in paths]
+    models = []
+    for name, pred in entries:
+        key, val = tuned.get(name, ("sigma_a" if name in ("cv", "bal_g", "ca") else "q_scale", 1.0))
+        kw = {"q_scale": val, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": val}
+        r = track(pred, es, vis, K_BODIES, **kw)
+        models.append({"name": name, "tuned_key": key, "tuned": val, "result": r})
+        print(f"{name:>14s} correct {r['correct']:.3f} swapped {r['swapped']:.3f} missed {r['missed']:.3f} "
+              f"after gap {r['correct_after_gap']:.3f} owned {r['owned_at_end']:.3f}", flush=True)
+    rep = {"harness": "lrn.multi", "date": _dt.datetime.now().isoformat(timespec="minutes"),
+           "n_groups": a.groups, "k": K_BODIES, "frames": es.frames,
+           "hidden_frac": 1 - vis[:, T:].float().mean().item(), "models": models}
+    (OUT / "multi.json").write_text(json.dumps(rep, indent=1))
+    (ROOT / "docs" / "results_multi.md").write_text(results_md(rep))
+    print("-> out/multi.json, docs/results_multi.md")
+
+
+if __name__ == "__main__":
+    main()

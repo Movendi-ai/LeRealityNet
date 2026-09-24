@@ -4,8 +4,16 @@ import torch
 from lrn import sim
 from lrn.data import REGIMES, EpisodeSet
 from lrn.model import DynamicsNet
-from lrn.predict import (N_IN, Ballistic, ConstantVelocity, features, gaussian_nll, ls_velocity,
-                         rollout)
+from lrn.predict import (
+    N_IN,
+    Ballistic,
+    ConstantVelocity,
+    QuadraticFit,
+    features,
+    gaussian_nll,
+    ls_velocity,
+    rollout,
+)
 from lrn.sim import DT, S
 
 CPU = torch.device("cpu")
@@ -137,3 +145,46 @@ def test_every_sigma_head_has_a_gradient_at_init():
     g = net.body[-1].bias.grad
     for sl in (slice(3, 6), slice(9, 12), slice(15, 18)):      # log sigma_a, sigma_p, sigma_v
         assert (g[sl].abs() > 0).all()
+
+
+def test_quadratic_fit_is_exact_on_a_parabola():
+    t = torch.arange(32, dtype=torch.float32)[None, :, None] * DT
+    p0, v0, a0 = torch.tensor([0.0, 0, 5]), torch.tensor([1.0, 0, 2]), torch.tensor([0.0, 0, -9])
+    hist = p0 + v0 * t + 0.5 * a0 * t * t
+    mean, sig = rollout(QuadraticFit(), hist, torch.zeros(1, len(sim.SCENE_COLS)), 10)
+    tt = 41 * DT
+    assert sig is None and (mean[0, -1] - (p0 + v0 * tt + 0.5 * a0 * tt * tt)).norm() < 1e-4
+
+
+def test_loop_tracks_and_persists():
+    """The loop with the constant-velocity model on bodies that move at constant velocity (at rest or
+    riding the belt): the filtered error is below the raw observation noise, and after an occlusion
+    the body at rest is found again inside the gate."""
+    from lrn.loop import persistence, run
+    es = EpisodeSet(sim.simulate(400, frames=120, seed=10), CPU, noise_seed=3)
+    seen = torch.ones(es.n, es.frames, dtype=torch.bool)
+    out = run(ConstantVelocity(), es, seen, q_scale=1.0, sigma_a=1.0)
+    p = es.pos[:, 60:]
+    c = (p[:, 2:] - 2 * p[:, 1:-1] + p[:, :-2]).norm(dim=-1).amax(1) < 1e-5
+    e_post = (out["post"][c, 60:] - es.pos[c, 60:]).norm(dim=-1).median()
+    e_obs = (es.obs[c, 60:] - es.pos[c, 60:]).norm(dim=-1).median()
+    assert c.sum() > 100 and e_post < 0.75 * e_obs
+    rows = persistence(ConstantVelocity(), es, 15, q_scale=1.0, sigma_a=1.0)
+    assert rows["rest"]["reacquired"] > 0.85 and rows["belt"]["reacquired"] > 0.8
+
+
+def test_bench_api_scores_a_custom_predictor():
+    """The public API a lab would use: any object with name + accel runs through both suites."""
+    from lrn.bench import forecast, loop_suite
+
+    class Zero:
+        name = "zero"
+
+        def accel(self, hist, v, scene):
+            return torch.zeros_like(v), None
+
+    rows = forecast(Zero(), n_test=100, windows=2000)
+    assert rows["h8"]["all"]["n"] == 2000 and rows["h30"]["all"]["p50_mm"] > 0
+    loop = loop_suite(Zero(), n_test=100, n_val=60)
+    assert loop["tuned_key"] == "sigma_a" and set(loop["persistence"]) == {"6", "15", "30", "60"}
+    assert 0 <= loop["surprise"]["auroc_vs_landings"] <= 1

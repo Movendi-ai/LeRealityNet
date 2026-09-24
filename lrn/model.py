@@ -8,11 +8,15 @@ once, at step 0: the network is also the state estimator of the open-loop rollou
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import torch
 from torch import nn
 
 from .predict import features, n_in
 from .sim import S
+
+OUT = Path(__file__).resolve().parent.parent / "out"
 
 A_SCALE = 10.0            # the head's a is in units of 10 m/s^2
 P_SCALE = 0.01            # dp in cm
@@ -74,3 +78,11 @@ class DynamicsNet(nn.Module):
 
 def n_params(m: nn.Module) -> int:
     return sum(p.numel() for p in m.parameters())
+
+
+def load(path: str | Path, device: torch.device) -> DynamicsNet:
+    ck = torch.load(path, map_location=device)
+    net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"],
+                      hist_len=ck.get("hist_len", 8)).to(device)
+    net.load_state_dict(ck["state"])
+    return net.eval()

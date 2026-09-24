@@ -2,9 +2,10 @@
 
     python -m lrn.gate            # every out/models/*.pt + cv + bal_g -> out/gate.json, docs/results.md
 
-Rows: cv (floor), bal_g (analytic gravity with the TRUE g, no contact), each trained model.
+Rows: cv (floor), bal_g (analytic gravity with the TRUE g, no contact), ca (constant acceleration
+from a quadratic fit of the last 16 frames: gravity estimated on the fly), each trained model.
 Numbers: position error |p_roll(h) - p_true(t+h)| p50 / p90 in mm at h = 8 (trained horizon) and
-h = 30 (0.5 s, never trained: a generalisation); for models with a variance head, the per-axis
+h = 30 (0.5 s); for models with a variance head, the per-axis
 coverage of the 1- and 2-sigma intervals (Gaussian: 0.683 / 0.954).
 """
 from __future__ import annotations
@@ -19,9 +20,8 @@ import torch
 
 from . import sim
 from .data import REGIMES, EpisodeSet
-from .model import pick_device
-from .predict import Ballistic, ConstantVelocity, rollout
-from .train import OUT, load
+from .model import OUT, load, pick_device
+from .predict import Ballistic, ConstantVelocity, QuadraticFit, rollout
 
 HORIZONS = (8, 30)
 ROOT = OUT.parent
@@ -89,7 +89,8 @@ def results_md(report: dict) -> str:
         lines.append("")
         cal = [r for r in report["rows"] if "cov1" in r["metrics"][f"h{h}"]["all"]]
         if cal:
-            lines += [f"Calibration at h = {h}: per-axis coverage of 1 / 2 sigma (Gaussian 0.683 / 0.954)", "",
+            lines += [f"Calibration at h = {h}: per-axis coverage of 1 / 2 sigma "
+                      "(Gaussian 0.683 / 0.954)", "",
                       "| predictor | " + " | ".join(regs) + " |", "|---|" + "---|" * len(regs)]
             for row in cal:
                 m = row["metrics"][f"h{h}"]
@@ -110,7 +111,7 @@ def main() -> None:
 
     es = EpisodeSet(sim.simulate(a.n_test, seed=2), dev, noise_seed=202)
     traj, t = es.sample_index(a.windows, torch.Generator().manual_seed(2024))
-    preds = [ConstantVelocity(), Ballistic()]
+    preds = [ConstantVelocity(), Ballistic(), QuadraticFit()]
     paths = [Path(p) for p in a.models] if a.models else sorted((OUT / "models").glob("*.pt"))
     names = {}
     for p in paths:
