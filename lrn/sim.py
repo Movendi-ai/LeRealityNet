@@ -20,8 +20,7 @@ DT = 1.0 / FPS
 SUBSTEPS = 4
 
 # columns of the per-trajectory scene array
-# skew: the belt's direction of travel, rad from +x (0 in the benchmark)
-SCENE_COLS = ("x_end", "z_floor", "hx", "hy", "hz", "g", "vb", "e", "mu", "skew")
+SCENE_COLS = ("x_end", "z_floor", "hx", "hy", "hz", "g", "vb", "e", "mu")
 S = {name: i for i, name in enumerate(SCENE_COLS)}
 
 REST_VZ = 0.15  # m/s: a bounce slower than this is absorbed (the body settles)
@@ -43,8 +42,8 @@ def support_z(x: np.ndarray, scene: np.ndarray) -> np.ndarray:
     return np.where(x < scene[:, S["x_end"]], 0.0, scene[:, S["z_floor"]])
 
 
-def sample_scene(n: int, rng: np.random.Generator, mu_range: tuple[float, float] = (0.2, 0.8),
-                 skew_deg: float = 0.0) -> np.ndarray:
+def sample_scene(n: int, rng: np.random.Generator,
+                 mu_range: tuple[float, float] = (0.2, 0.8)) -> np.ndarray:
     sc = np.zeros((n, len(SCENE_COLS)), np.float64)
     sc[:, S["x_end"]] = rng.uniform(0.3, 1.5, n)
     sc[:, S["z_floor"]] = rng.uniform(-0.8, -0.2, n)
@@ -59,10 +58,6 @@ def sample_scene(n: int, rng: np.random.Generator, mu_range: tuple[float, float]
         srng = np.random.default_rng(7777)
         slip = srng.random(n) < 0.5
         sc[slip, S["mu"]] = np.exp(srng.uniform(np.log(lo), np.log(0.2), slip.sum()))
-    if skew_deg > 0:      # half the belts carry at an angle to x (misaligned tracking; own generator)
-        krng = np.random.default_rng(8888)
-        sk = krng.random(n) < 0.5
-        sc[sk, S["skew"]] = np.radians(krng.uniform(-skew_deg, skew_deg, sk.sum()))
     return sc
 
 
@@ -82,9 +77,7 @@ def sample_initial(scene: np.ndarray, rng: np.random.Generator) -> tuple[np.ndar
     v[:, 1] = rng.normal(0.0, 0.15, n)
     v[:, 2] = rng.uniform(-1.0, 1.5, n)
     v[rest] = 0.0
-    sk = scene[:, S["skew"]]
-    v[rest, 0] = vb[rest] * np.cos(sk[rest])
-    v[rest, 1] = vb[rest] * np.sin(sk[rest])
+    v[rest, 0] = vb[rest]
     v[throw, 0] = rng.normal(0.0, 2.0, throw.sum())
     v[throw, 1] = rng.normal(0.0, 0.3, throw.sum())
     v[throw, 2] = rng.uniform(0.5, 4.0, throw.sum())
@@ -115,10 +108,8 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float) -> np.ndar
         v[c & (v[:, 2] < REST_VZ), 2] = 0.0
         # Coulomb friction toward the surface velocity (belt: +vb along x, floor: 0)
         u = np.where(p[:, 0] < x_end, vb, 0.0)
-        sk = scene[:, S["skew"]]
         rel = v[:, :2].copy()
-        rel[:, 0] -= u * np.cos(sk)
-        rel[:, 1] -= u * np.sin(sk)
+        rel[:, 0] -= u
         speed = np.linalg.norm(rel, axis=1)
         dv = np.minimum(speed, mu * g * dts)
         scale = np.where(speed > 1e-9, dv / np.maximum(speed, 1e-9), 0.0)
@@ -128,8 +119,7 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float) -> np.ndar
 
 def simulate(n: int, frames: int = 180, seed: int = 0, kick_frac: float = 0.0,
              kick_frames: tuple[int, int] = (45, 140),
-             mu_range: tuple[float, float] = (0.2, 0.8),
-             skew_deg: float = 0.0) -> Episodes:
+             mu_range: tuple[float, float] = (0.2, 0.8)) -> Episodes:
     """mu_range: friction range (the benchmark's is 0.2-0.8; with a lower bound below 0.2, half the
     scenes are slippery, log-uniform down to it, as the first real take suggests). The benchmark's
     sets never change it.
@@ -138,7 +128,7 @@ def simulate(n: int, frames: int = 180, seed: int = 0, kick_frac: float = 0.0,
     benchmark must detect. The pushes come from their own generator, so the physics of every
     trajectory up to its push is the same as without them."""
     rng = np.random.default_rng(seed)
-    scene = sample_scene(n, rng, mu_range, skew_deg)
+    scene = sample_scene(n, rng, mu_range)
     p, v = sample_initial(scene, rng)
     kick_frame = np.full(n, -1)
     kick_dv = np.zeros((n, 3))

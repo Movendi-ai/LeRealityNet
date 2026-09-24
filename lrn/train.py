@@ -44,8 +44,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
           residual: bool = True, arch: str = "latent", train_kicks: float = 0.0,
-          actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2,
-          skew_deg: float = 0.0) -> dict:
+          actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2) -> dict:
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -53,8 +52,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     t0 = time.time()
     # train_kicks > 0: that fraction of training trajectories receives one unphysical push, so the
     # model learns that the unexpected happens (the validation and test sets are unchanged)
-    tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8),
-                                 skew_deg=skew_deg), dev)
+    tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8)), dev)
     vs = EpisodeSet(sim.simulate(n_val, seed=1), dev, noise_seed=101)
     t_sim = time.time() - t0
 
@@ -115,7 +113,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
               "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
               "train_kicks": train_kicks, "actions": actions, "init": init,
-              "mu_min": mu_min, "skew_deg": skew_deg,
+              "mu_min": mu_min,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -153,8 +151,6 @@ def main() -> None:
     ap.add_argument("--mu-min", type=float, default=0.2,
                     help="lowest training friction (the benchmark's is 0.2; "
                          "the first real take fits 0.01-0.02)")
-    ap.add_argument("--skew-deg", type=float, default=0.0,
-                    help="half the training belts carry at up to this angle to x (the benchmark's: 0)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -163,7 +159,7 @@ def main() -> None:
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
               fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks,
               actions=a.actions, latent=a.latent, init=a.init,
-              mu_min=a.mu_min, skew_deg=a.skew_deg)
+              mu_min=a.mu_min)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 

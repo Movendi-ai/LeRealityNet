@@ -447,12 +447,34 @@ sideways at about 0.07 m/s, a steady ~8 degrees off the belt axis. In the simula
 belt speed within about 0.1 s, and sideways motion always dies. The motor stream records only the
 conveyor's run bit (running throughout), not its speed.
 
-**Changes** (training only; the benchmark v0 sets are bit-identical):
-- `simulate(mu_range=...)` / `train --mu-min`: half the training scenes slippery, down to that
-  friction;
-- `simulate(skew_deg=...)` / `train --skew-deg`: half the belts carry at an angle to x, up to that
-  many degrees (a new scene column, `skew`, 0 in the benchmark);
-- `train --init`: fine-tune from a checkpoint.
+**Fine-tunes from v2.1** (4k steps, lr 5e-4; real take, centroid, 0.5 s forecast, median per
+axis x / y / z and norm):
+
+| process model | along the belt | across | height | norm | reappearance after 0.5 s |
+|---|---|---|---|---|---|
+| constant velocity (sigma_a 10) | 23.1 | 15.4 | 7.7 | 36.1 mm | 22 mm, in the gate |
+| quadratic fit (32 frames) | 16.8 | 23.2 | 12.5 | 50.7 mm | - |
+| v2.1 | 72.6 | 42.5 | 9.2 | 89.4 mm | 99 mm, outside |
+| + slippery belts (half the scenes, friction down to 0.01) | 27.8 | 55.1 | 9.2 | 67.2 mm | 75 mm, outside |
+| + slippery and skewed belts (up to 10 degrees) | 43.6 | 57.1 | 9.1 | 73.4 mm | 26 mm, in the gate |
+
+- **Slippery belts fixed the along-belt axis** (73 -> 28 mm), at a small cost in simulation (the
+  60 fps validation score 1.25 -> 1.31 mm).
+- **Neither fixed the across-belt axis.** The real sideways track is not a steady skew: y rises
+  for 0.4 s, falls for 1.3 s, then rises again. The box's measured x-extent varies (3.0-3.9 cm),
+  which points to the box turning, and the simulator has no rotation.
+- **Skew was removed.** It did not help across the belt and cost accuracy in simulation.
+  `train --mu-min` (slippery belts) and `train --init` are kept.
+- **No checkpoint is shipped.** All three directions were chosen on the same single take, so these
+  numbers are a diagnosis, not a result. Held-out takes are needed before any model is called
+  better on real data.
+
+**What this take says about the next step.** The sim-to-real gap is in the dynamics, not in the
+reader, the frame rate or the measurement. Closing it needs:
+- rotation in the world;
+- takes that differ (belt speeds, objects, sideways motion);
+- self-supervised training on real takes, where the loop scores its own predictions against the
+  next observations: the same objective as in simulation, with observations in place of truth.
 
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 

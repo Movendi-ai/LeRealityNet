@@ -22,9 +22,9 @@
   `export_sim` writes simulated scenes in the same format. On the first take, v2.1 loses to
   constant velocity (0.5 s: 89 vs 36 mm): the real box slides on the belt and drifts sideways,
   which the simulator never does.
-- **Training-only world options** (the benchmark sets are unchanged): `train --mu-min` (slippery
-  belts), `--skew-deg` (a belt carrying at an angle; a new scene column `skew`, 0 by default) and
-  `--init` (fine-tune from a checkpoint).
+- **Training-only options** (the benchmark sets are unchanged): `train --mu-min` (slippery belts;
+  it takes the real take's along-belt forecast error from 73 to 28 mm) and `--init` (fine-tune from
+  a checkpoint). A skewed-belt option was tried and removed: it helped nothing.
 
 Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
 model below is scored on benchmark v0 (`docs/benchmark.md`).
