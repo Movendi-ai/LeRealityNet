@@ -60,10 +60,10 @@ def test_cv_and_ballistic_are_exact_on_their_own_worlds():
 
 
 def test_model_features_rollout_and_loss_are_finite():
-    es = EpisodeSet(sim.simulate(64, frames=60, seed=5), CPU)
+    es = EpisodeSet(sim.simulate(64, frames=90, seed=5), CPU)
     traj, t = es.sample_index(32, torch.Generator().manual_seed(0))
     b = es.batch(traj, t, 8)
-    assert features(b.hist, b.scene).shape == (32, N_IN)
+    assert features(b.hist[:, -8:], b.scene).shape == (32, N_IN)
     for g_given in (False, True):
         net = DynamicsNet(g_given=g_given)
         mean, sig = rollout(net, b.hist, b.scene, 8)
@@ -75,7 +75,7 @@ def test_model_features_rollout_and_loss_are_finite():
 
 def test_untrained_net_is_constant_velocity():
     """The head is zero-initialised: a = 0 at step 0, so the rollout starts as the cv floor."""
-    es = EpisodeSet(sim.simulate(32, frames=60, seed=6), CPU, noise_seed=1)
+    es = EpisodeSet(sim.simulate(32, frames=90, seed=6), CPU, noise_seed=1)
     traj, t = es.sample_index(16, torch.Generator().manual_seed(1))
     b = es.batch(traj, t, 8)
     m_net, _ = rollout(DynamicsNet(), b.hist, b.scene, 8)
@@ -94,7 +94,7 @@ def test_regimes_cover_every_sample():
 def test_short_training_run_writes_a_checkpoint(tmp_path, monkeypatch):
     from lrn import train as tr
     monkeypatch.setattr(tr, "OUT", tmp_path)
-    rep = tr.train(seed=0, steps=300, batch=512, eval_every=300, device="cpu", n_train=1000, n_val=200)
+    rep = tr.train(seed=0, steps=100, batch=256, eval_every=100, device="cpu", n_train=500, n_val=200)
     p50 = rep["curve"][-1]["val_h8_p50_mm"]
     assert (tmp_path / "models" / "learned_s0.pt").exists()
     assert np.isfinite(p50)
@@ -125,3 +125,15 @@ def test_no_teleports_and_landing_on_the_belt_keeps_x():
     for _ in range(240):
         sim.step(p, v, sc, DT / sim.SUBSTEPS)
     assert abs(p[0, 0] + 0.5) < 1e-9 and abs(p[0, 2] - 0.02) < 1e-9
+
+
+def test_every_sigma_head_has_a_gradient_at_init():
+    """Regression: a hard clamp froze the start-position sigma at its bound (coverage 1.00)."""
+    es = EpisodeSet(sim.simulate(32, frames=90, seed=9), CPU)
+    b = es.batch(*es.sample_index(16, torch.Generator().manual_seed(3)), 30)
+    net = DynamicsNet()
+    mean, sig = rollout(net, b.hist, b.scene, 30)
+    gaussian_nll(mean, sig, b.future).backward()
+    g = net.body[-1].bias.grad
+    for sl in (slice(3, 6), slice(9, 12), slice(15, 18)):      # log sigma_a, sigma_p, sigma_v
+        assert (g[sl].abs() > 0).all()

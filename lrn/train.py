@@ -3,8 +3,8 @@
     python -m lrn.train --seed 0                # -> out/models/learned_s0.pt
     python -m lrn.train --seed 0 --g-given      # the ceiling row
 
-Model selection: the validation set's h = 8 position error p50, checked every
---eval-every steps on a fixed 20 k-window sample; the best checkpoint is kept.
+Model selection: the geometric mean of the validation set's h = 8 and h = 30 position error p50,
+checked every --eval-every steps on a fixed 20 k-window sample; the best checkpoint is kept.
 """
 from __future__ import annotations
 
@@ -17,28 +17,32 @@ from pathlib import Path
 import torch
 
 from . import sim
-from .data import EpisodeSet
+from .data import H_EVAL, EpisodeSet
 from .model import DynamicsNet, n_params, pick_device
 from .predict import gaussian_nll, rollout
 
 OUT = Path(__file__).resolve().parent.parent / "out"
 
 
-def val_p50(net, vs: EpisodeSet, traj, t, h: int = 8) -> float:
+def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
+    """-> (h = 8 p50, h = 30 p50) in m."""
     net.eval()
-    errs = []
+    e8, e30 = [], []
     with torch.no_grad():
         for i in range(0, len(traj), 4096):
-            b = vs.batch(traj[i:i + 4096], t[i:i + 4096], h)
-            mean, _ = rollout(net, b.hist, b.scene, h)
-            errs.append((mean[:, -1] - b.future[:, -1]).norm(dim=-1))
+            b = vs.batch(traj[i:i + 4096], t[i:i + 4096], H_EVAL)
+            mean, _ = rollout(net, b.hist, b.scene, H_EVAL)
+            e = (mean - b.future).norm(dim=-1)
+            e8.append(e[:, 7])
+            e30.append(e[:, -1])
     net.train()
-    return torch.cat(errs).median().item()
+    return torch.cat(e8).median().item(), torch.cat(e30).median().item()
 
 
 def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 1024,
-          horizon: int = 8, lr: float = 2e-3, eval_every: int = 500, device: str = "auto",
-          n_train: int = 16000, n_val: int = 2000, tag: str | None = None) -> dict:
+          horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "auto",
+          n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
+          hist_len: int = 32) -> dict:
     dev = pick_device(device)
     torch.manual_seed(seed)
     t0 = time.time()
@@ -50,7 +54,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
     vgen = torch.Generator().manual_seed(12345)
     v_traj, v_t = vs.sample_index(20000, vgen)
 
-    net = DynamicsNet(g_given=g_given).to(dev)
+    net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: 1e-5 / lr + (1 - 1e-5 / lr) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
@@ -71,17 +75,20 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
         opt.step()
         sched.step()
         if step % eval_every == 0 or step == steps:
-            p50 = val_p50(net, vs, v_traj, v_t)
-            curve.append({"step": step, "loss": loss.item(), "val_h8_p50_mm": p50 * 1e3})
-            print(f"[{name}] step {step:6d} loss {loss.item():8.3f} val h8 p50 {p50 * 1e3:6.2f} mm "
-                  f"({time.time() - t1:.0f} s)", flush=True)
-            if p50 < best:
-                best, best_step = p50, step
-                torch.save({"state": net.state_dict(), "g_given": g_given}, ckpt)
+            p8, p30 = val_p50(net, vs, v_traj, v_t)
+            score = math.sqrt(p8 * p30)
+            curve.append({"step": step, "loss": loss.item(), "val_h8_p50_mm": p8 * 1e3,
+                          "val_h30_p50_mm": p30 * 1e3})
+            print(f"[{name}] step {step:6d} loss {loss.item():8.3f} val p50 h8 {p8 * 1e3:6.2f} "
+                  f"h30 {p30 * 1e3:6.2f} mm ({time.time() - t1:.0f} s)", flush=True)
+            if score < best:
+                best, best_step = score, step
+                torch.save({"state": net.state_dict(), "g_given": g_given, "width": width,
+                            "hist_len": hist_len}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
-              "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
+              "width": width, "hist_len": hist_len, "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
-              "train_s": round(time.time() - t1, 1), "best_val_h8_p50_mm": best * 1e3,
+              "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
               "best_step": best_step, "curve": curve, "checkpoint": str(ckpt.relative_to(OUT.parent))}
     (OUT / "models" / f"{name}.json").write_text(json.dumps(report, indent=1))
     return report
@@ -89,7 +96,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 8000, batch: int = 
 
 def load(path: str | Path, device: torch.device) -> DynamicsNet:
     ck = torch.load(path, map_location=device)
-    net = DynamicsNet(g_given=ck["g_given"]).to(device)
+    net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"],
+                      hist_len=ck.get("hist_len", 8)).to(device)
     net.load_state_dict(ck["state"])
     return net.eval()
 
@@ -100,7 +108,9 @@ def main() -> None:
     ap.add_argument("--g-given", action="store_true")
     ap.add_argument("--steps", type=int, default=8000)
     ap.add_argument("--batch", type=int, default=1024)
-    ap.add_argument("--horizon", type=int, default=8)
+    ap.add_argument("--horizon", type=int, default=30)
+    ap.add_argument("--width", type=int, default=128)
+    ap.add_argument("--hist", type=int, default=32, help="history frames the network reads (<= 32)")
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--device", default="cpu")  # measured: cpu 11 ms/step vs mps 17 on this MLP
@@ -108,7 +118,7 @@ def main() -> None:
     ap.add_argument("--tag")
     a = ap.parse_args()
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
-              a.n_train, tag=a.tag)
+              a.n_train, tag=a.tag, width=a.width, hist_len=a.hist)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 

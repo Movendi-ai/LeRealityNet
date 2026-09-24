@@ -7,10 +7,15 @@ p' = p + v dt + a dt^2 / 2, v' = v + a dt for H frames, so CV, ballistic and the
 through the same integrator. The (acceleration, sigma) pair is exactly what a Kalman filter's
 predict step takes as control input and process noise Q, so a trained model can drive one.
 
+A predictor may also estimate the start: `init_state` returns position and velocity corrections
+with their sigmas (the last observation carries the sensor noise; the least-squares slope of the last
+4 frames is the velocity 1.5 frames ago, which lags by a * 1.5 dt under an acceleration a).
+
 Position sigma at horizon h (derived): an acceleration error held
 from step k to h displaces by sigma_k dt^2 (h - k + 1/2); taken as fully correlated over the rollout,
 so with a constant sigma the horizon-h sigma is sigma (h dt)^2 / 2, and the same head is the filter's Q.
-The observation noise is added in quadrature.
+With a start estimate the position sigma is sigma_p + sigma_v h dt + the acceleration term (all
+correlated); without one the observation noise is added in quadrature.
 """
 from __future__ import annotations
 
@@ -20,10 +25,19 @@ import torch
 
 from .sim import DT, S
 
-T = 8                    # history frames (the latest is "now")
+T = 32                   # frames of history every batch carries (the latest is "now"); a predictor
+                         # reads only the last frames it needs, so all are scored on the same windows
 SIGMA_OBS = 0.0013       # m, per-axis position noise of an observation
+SIGMA_FLOOR = 1e-4       # m, numerical floor of a position sigma
 PROFILE_OFFS = (torch.arange(8, dtype=torch.float32) - 3.5) * 0.032  # support samples along x, m
-N_IN = (T - 1) * 3 + 8 + 1 + 3  # history, support profile, height above support, extent
+
+
+def n_in(hist_len: int) -> int:
+    """history (hist_len - 1 relative positions), support profile (8), height above support, extent."""
+    return (hist_len - 1) * 3 + 8 + 1 + 3
+
+
+N_IN = n_in(8)
 
 AccelFn = Callable[[torch.Tensor, torch.Tensor, torch.Tensor],
                    tuple[torch.Tensor, torch.Tensor | None]]
@@ -34,6 +48,9 @@ class Predictor(Protocol):
 
     def accel(self, hist: torch.Tensor, v: torch.Tensor, scene: torch.Tensor
               ) -> tuple[torch.Tensor, torch.Tensor | None]: ...
+
+    # optional: def init_state(hist, scene) -> (dp, sigma_p, dv, sigma_v) corrects the start
+    # (the last observed position and the least-squares velocity) and gives its uncertainty
 
 
 def support_z(x: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
@@ -47,7 +64,7 @@ def height_above_support(p: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
 
 
 def features(hist: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
-    """(B, T, 3) positions -> (B, N_IN) network input. Nothing hidden is read: only the geometry
+    """(B, L, 3) positions -> (B, n_in(L)) network input. Nothing hidden is read: only the geometry
     a 3-D map of the scene would show (support under and around the body, the body's extent)."""
     p = hist[:, -1]
     rel = (hist[:, :-1] - p[:, None]).reshape(len(p), -1) / 0.05
@@ -70,6 +87,10 @@ def rollout(pred: Predictor, hist: torch.Tensor, scene: torch.Tensor, horizon: i
             ) -> tuple[torch.Tensor, torch.Tensor | None]:
     """-> means (B, H, 3) and position sigmas (B, H, 3) (None for predictors without a variance)."""
     p, v = hist[:, -1], ls_velocity(hist)
+    sig_p = sig_v = None
+    if hasattr(pred, "init_state"):
+        dp, sig_p, dv, sig_v = pred.init_state(hist, scene)
+        p, v = p + dp, v + dv
     means, sigmas = [], []
     for _ in range(horizon):
         a, s = pred.accel(hist, v, scene)
@@ -86,6 +107,9 @@ def rollout(pred: Predictor, hist: torch.Tensor, scene: torch.Tensor, horizon: i
     h = torch.arange(1, horizon + 1, device=hist.device, dtype=hist.dtype)
     w = (h[:, None] - h[None, :] + 0.5).clamp(min=0) * (h[:, None] >= h[None, :]) * DT * DT
     pos_sig = torch.einsum("hk,bkc->bhc", w, sa)
+    if sig_p is not None:                   # start errors, correlated: sigma_p + sigma_v h dt
+        pos_sig = pos_sig + sig_p[:, None] + sig_v[:, None] * (h * DT)[None, :, None]
+        return mean, torch.sqrt(pos_sig ** 2 + SIGMA_FLOOR ** 2)
     return mean, torch.sqrt(pos_sig ** 2 + SIGMA_OBS ** 2)
 
 

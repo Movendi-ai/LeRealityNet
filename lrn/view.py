@@ -29,6 +29,7 @@ SPACING = 1.6          # m between trajectories along y
 HALF_W = 0.40          # m, half width of the belt and floor strips
 ERR_RANGE_MM = 300     # y range of the error plot (errors above it run off the top)
 TRAIL = 30             # frames of truth path shown behind the body
+OBS_SHOWN = 8          # most recent observations drawn
 COLORS = {"truth": (235, 235, 235), "body": (225, 170, 110), "future": (150, 150, 150), "obs": (250, 200, 40),
           "cv": (90, 140, 230), "bal_g": (240, 130, 40), "learned": (60, 200, 110),
           "learned_g": (190, 110, 230)}
@@ -164,7 +165,7 @@ def main() -> None:
                                                colors=[COLORS["body"]], labels=[label]))
             rr.log(f"{root}/trail", rr.LineStrips3D([truth[max(0, f - TRAIL):f + 1]],
                                                     colors=[COLORS["truth"]], radii=0.003))
-            rr.log(f"{root}/obs", rr.Points3D(obs[max(0, f - T + 1):f + 1],
+            rr.log(f"{root}/obs", rr.Points3D(obs[max(0, f - OBS_SHOWN + 1):f + 1],
                                               colors=[COLORS["obs"]], radii=0.006))
             if not 0 <= k < len(regime):
                 rr.log(f"{root}/pred", rr.Clear(recursive=True))

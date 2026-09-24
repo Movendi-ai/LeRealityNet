@@ -11,7 +11,7 @@ pair is exactly the control input and process noise Q of a Kalman filter's predi
 trained model can replace a hand-written motion model in a tracker.
 
 Everything is small on purpose. A built-in simulator provides exact ground truth, one model trains
-in about two minutes on a laptop CPU, and no external dataset is needed.
+in under ten minutes on a laptop CPU, and no external dataset is needed.
 
 - `lrn/sim.py`: the world. Small boxes (2-8 cm per side) dropped, thrown or resting on a belt (z = 0, moving at vb along x)
   that ends at x_end in a drop to a floor. Per trajectory, hidden: g in 1..25 m/s^2, belt speed,
@@ -19,9 +19,10 @@ in about two minutes on a laptop CPU, and no external dataset is needed.
 - `lrn/predict.py`: the one rollout every predictor goes through (p' = p + v dt + a dt^2/2), the
   features (history, support profile, height above support, extent), the baselines `cv` and
   `bal_g` (ballistic with the TRUE g), the Gaussian NLL.
-- `lrn/model.py`: DynamicsNet, 21.6 k parameters: (a, log sigma_a) per frame; sigma_a is the Q.
+- `lrn/model.py`: DynamicsNet, an MLP over the last 32 positions and the local geometry: per frame
+  (a, sigma_a), plus a start-state estimate (dp, sigma_p, dv, sigma_v); sigma_a is the Q.
 - `lrn/data.py`: episodes kept whole on the device, windows gathered per batch; regimes.
-- `lrn/train.py`: NLL over an 8-frame rollout, AdamW + cosine, model selection on val h = 8 p50.
+- `lrn/train.py`: NLL over a 30-frame (0.5 s) rollout, AdamW + cosine; selection on val h = 8 and h = 30.
 - `lrn/gate.py`: the gate. It writes `out/gate.json` and `docs/results.md` (generated, do not edit).
 - `lrn/view.py`: the viewer (Rerun): truth vs every predictor's rollout, scrubbable per frame.
 
@@ -39,7 +40,7 @@ pip install -e ".[test,viz]"                           # viz = Rerun, for the vi
 
 ```bash
 pytest -q                                   # 9 tests, ~10 s
-python -m lrn.train --seed 0                # ~100 s on CPU -> out/models/learned_s0.pt
+python -m lrn.train --seed 0                # ~8 min on a laptop CPU -> out/models/learned_s0.pt
 python -m lrn.train --seed 0 --g-given      # the ceiling row
 python -m lrn.gate                          # -> out/gate.json, docs/results.md
 ```
