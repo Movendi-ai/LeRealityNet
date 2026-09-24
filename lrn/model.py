@@ -117,7 +117,7 @@ def n_params(m: nn.Module) -> int:
     return sum(p.numel() for p in m.parameters())
 
 
-CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v1.1"   # the current release
+CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v2"     # the current release
 
 
 def default_checkpoint() -> Path:

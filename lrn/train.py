@@ -40,8 +40,10 @@ def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
 def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int = 1024,
           horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "cpu",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
-          hist_len: int = 32, loop_weight: float = 0.3, fit_inputs: bool = False,
-          residual: bool = True, arch: str = "mlp") -> dict:
+          hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
+          residual: bool = True, arch: str = "latent") -> dict:
+    if loop_weight is None:                  # the latent model lives in the loop: weight it fully
+        loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
     torch.manual_seed(seed)
     t0 = time.time()
@@ -116,8 +118,8 @@ def main() -> None:
     ap.add_argument("--horizon", type=int, default=30)
     ap.add_argument("--width", type=int, default=128)
     ap.add_argument("--hist", type=int, default=32, help="history frames the network reads (<= 32)")
-    ap.add_argument("--loop-weight", type=float, default=0.3,
-                    help="weight of the in-loop (Kalman filter) loss; 0 = open-loop rollout only")
+    ap.add_argument("--loop-weight", type=float, default=None,
+                    help="weight of the in-loop (Kalman filter) loss; default 1.0 for latent, 0.3 for mlp")
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--device", default="cpu")  # small MLP: CPU beats MPS here (about 0.13 s/step)
@@ -125,10 +127,12 @@ def main() -> None:
     ap.add_argument("--fit-inputs", action="store_true", help="physics-informed inputs: quadratic fits")
     ap.add_argument("--no-residual", dest="residual", action="store_false",
                     help="v1 design: no residual on the 32-frame quadratic fit (v1.1 default: residual)")
-    ap.add_argument("--arch", default="mlp", choices=["mlp", "latent"],
+    ap.add_argument("--arch", default="latent", choices=["latent", "mlp"],
                     help="mlp: reads a 32-frame window; latent: a persistent recurrent state per body")
     ap.add_argument("--tag")
     a = ap.parse_args()
+    if a.loop_weight is None:
+        a.loop_weight = 1.0 if a.arch == "latent" else 0.3
     r = train(a.seed, a.g_given, a.steps, a.batch, a.horizon, a.lr, a.eval_every, a.device,
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
               fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch)

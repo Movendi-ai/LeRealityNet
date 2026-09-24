@@ -47,8 +47,8 @@ class LatentNet(nn.Module):
         nn.init.zeros_(self.head[-1].bias)
 
     @property
-    def name(self) -> str:
-        return "latent_g" if self.g_given else "latent"
+    def name(self) -> str:                           # the release model is always "learned"
+        return "learned_g" if self.g_given else "learned"
 
     def init_latent(self, n: int, device) -> torch.Tensor:
         return torch.zeros(n, LATENT, device=device)

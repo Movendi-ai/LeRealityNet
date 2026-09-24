@@ -179,7 +179,48 @@ The residual starts every prediction from the physics a careful engineer would w
 learns only what that physics gets wrong: contact, support, the belt. A parabola alone is still
 better in pure free flight (14 mm), so the correction costs a little there.
 
-### Revising lost tracks: a negative result (23 Sep 2026)
+## v2: a compact, persistent latent per body (23 Sep 2026, same pre-registered rule)
+
+**Why.** The reality-model draft asks for a state that supports prediction "without replaying the
+history of inputs". v1 and v1.1 fail that test: they re-read a 32-frame window every step.
+
+**What.** LatentNet (`lrn/latent.py`, 43.8 k parameters):
+- Each body carries h, 64 floats. A GRU cell updates it every frame from the filter's normalised
+  innovation (zero while the body is hidden, with a seen flag), the filter velocity and the local
+  support geometry.
+- A head reads (a, sigma_a) from h and the geometry.
+- It is trained with the in-loop loss at full weight (1.0), plus the open-loop rollout.
+- The burn-in is the loop itself over the observed history.
+
+**Pilot.** At 4k steps and 1 seed it already beat v1.1: forecast 1.0 / 2.3 vs 1.2 / 2.8 mm,
+filtering 0.72 vs 0.94 mm. Full training followed: 3 seeds plus the g-given ceiling, 10k steps,
+about 58 min each with four in parallel on a laptop CPU.
+
+**Rule check, 3-seed means, v1.1 -> v2.** Every check passes, most by a wide margin:
+
+| check | v1.1 | v2 |
+|---|---|---|
+| all, h = 8 / h = 30 | 1.19 / 2.72 mm | 0.94 / 2.17 mm |
+| free flight, h = 30 | 22.1 mm | 10.9 mm (now below the quadratic fit's 14.4) |
+| landing / bounce, h = 30 | 34.5 / 41.9 mm | 26.8 / 38.0 mm |
+| loop identity at 1 s | 0.96 | 0.97 |
+| surprise AUROC | 0.996 | 0.999 |
+| filtering | 0.79-0.94 mm | 0.56-0.80 mm |
+| multi-body correct / swaps | 94.1 % / 0.5-0.8 % | 96.5 % / 0.02-0.3 % |
+
+**What the latent keeps** (`lrn/probe.py`, `docs/results_probe.md`):
+- A linear probe decodes the hidden gravity from h with R² 0.61 / 0.45 / 0.36 after 45 / 90 /
+  150 frames.
+- The v1.1 MLP's hidden features give 0.42 / 0.31 / 0.22, and the raw window 0.10 / 0.02 / 0.00.
+- After landing, the window no longer shows gravity, and the latent still carries it. This is the
+  draft's "which hidden variables explain apparently random behavior" in its smallest form.
+- Friction is not decodable from any state.
+
+**H1 with a latent.** Holding a stale state (truncate) is catastrophic: a forecast of 621-644 mm,
+and an NLL up to +189 per observation. Reset is poor too (forecast 157-266 mm). Persisting gives
+8-12 mm.
+
+## Revising lost tracks: a negative result (23 Sep 2026)
 
 H2 showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
 gate loses a pushed body, and nothing brings the track back.
@@ -193,8 +234,8 @@ gate loses a pushed body, and nothing brings the track back.
 
 ## Next
 
-1. **Free flight**: the correction should vanish when the fit is right; a learned gate on the fit
-   residual is the next thing to try.
+1. **Unexpected interventions**: v2 still falls from ~96 % to ~71 % correct under unmodelled
+   pushes. Telling a hidden body from a lost one is the open problem.
 2. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
 3. **Collisions between bodies** (they pass through each other in v0), and births and deaths of tracks.
 4. **Point-cloud observations**, with model points instead of a centroid per body.
