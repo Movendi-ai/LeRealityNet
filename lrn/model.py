@@ -13,8 +13,8 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from .predict import features, n_in
-from .sim import S
+from .predict import features, n_in, poly_fit_pinv
+from .sim import DT, S
 
 OUT = Path(__file__).resolve().parent.parent / "out"          # models you train, scratch
 RESULTS = OUT.parent / "results"                               # the benchmark jsons (tracked)
@@ -26,6 +26,8 @@ LOG_SIG_RANGE = (-4.0, 3.0)  # sigma_a in 0.018 .. 20 m/s^2
 LOG_SIGP_RANGE = (-9.0, -3.0)  # sigma_p in 0.12 .. 50 mm
 LOG_SIGV_RANGE = (-7.0, 1.0)  # sigma_v in 0.001 .. 2.7 m/s
 N_OUT = 18
+FIT_WINDOWS = (16, 32)
+N_FIT = len(FIT_WINDOWS) * 12      # per window: position offset, velocity, acceleration, residual rms
 
 
 def soft_range(x: torch.Tensor, lo: float, hi: float) -> torch.Tensor:
@@ -45,12 +47,20 @@ def pick_device(name: str = "auto") -> torch.device:
 
 
 class DynamicsNet(nn.Module):
-    def __init__(self, width: int = 128, g_given: bool = False, hist_len: int = 32):
+    def __init__(self, width: int = 128, g_given: bool = False, hist_len: int = 32,
+                 fit_inputs: bool = False, residual: bool = False):
+        """fit_inputs: also read the least-squares quadratic fits of the last 16 and 32 positions
+        (position offset, velocity, acceleration, residual rms): a physics-informed input.
+        residual: the acceleration head is a correction added to the 32-frame fit's acceleration."""
         super().__init__()
         self.g_given = g_given
         self.width = width
         self.hist_len = hist_len
-        n = n_in(hist_len) + (1 if g_given else 0)
+        self.fit_inputs = fit_inputs or residual
+        self.residual = residual
+        n = n_in(hist_len) + (1 if g_given else 0) + (N_FIT if self.fit_inputs else 0)
+        for k in FIT_WINDOWS:
+            self.register_buffer(f"pinv{k}", poly_fit_pinv(k, 2), persistent=False)
         self.body = nn.Sequential(nn.Linear(n, width), nn.GELU(),
                                   nn.Linear(width, width), nn.GELU(),
                                   nn.Linear(width, N_OUT))
@@ -61,18 +71,44 @@ class DynamicsNet(nn.Module):
     def name(self) -> str:
         return "learned_g" if self.g_given else "learned"
 
+    def fits(self, hist: torch.Tensor) -> dict[int, tuple[torch.Tensor, torch.Tensor]]:
+        """{n: (coefficients (B, 3, 3): position, velocity, acceleration at now; residual rms (B, 3))}"""
+        out = {}
+        for k in FIT_WINDOWS:
+            h = hist[:, -k:]
+            c = torch.einsum("kn,bnc->bkc", getattr(self, f"pinv{k}"), h)
+            t = (torch.arange(k, dtype=h.dtype, device=h.device) - (k - 1)) * DT
+            recon = c[:, 0:1] + c[:, 1:2] * t[None, :, None] + 0.5 * c[:, 2:3] * (t * t)[None, :, None]
+            out[k] = (c, ((h - recon).pow(2).mean(1) + 1e-12).sqrt())   # finite gradient at 0
+        return out
+
     def forward(self, hist: torch.Tensor, scene: torch.Tensor) -> torch.Tensor:
+        return self._forward(hist, scene)[0]
+
+    def _forward(self, hist: torch.Tensor, scene: torch.Tensor):
         x = features(hist[:, -self.hist_len:], scene)
+        fits = None
+        if self.fit_inputs:
+            fits = self.fits(hist)
+            extra = []
+            for k in FIT_WINDOWS:
+                c, rms = fits[k]
+                extra += [(c[:, 0] - hist[:, -1]) / 0.01, c[:, 1], c[:, 2] / 10.0,
+                          (rms / 0.002).clamp(max=50.0).log1p()]
+            x = torch.cat([x] + extra, dim=1)
         if self.g_given:
             x = torch.cat([x, scene[:, S["g"]:S["g"] + 1] / 10.0], dim=1)
-        return self.body(x)
+        return self.body(x), fits
 
     def accel(self, hist: torch.Tensor, v: torch.Tensor, scene: torch.Tensor):
-        out = self(hist, scene)
-        return out[:, :3] * A_SCALE, torch.exp(soft_range(out[:, 3:6], *LOG_SIG_RANGE))
+        out, fits = self._forward(hist, scene)
+        a = out[:, :3] * A_SCALE
+        if self.residual:
+            a = a + fits[32][0][:, 2]
+        return a, torch.exp(soft_range(out[:, 3:6], *LOG_SIG_RANGE))
 
     def init_state(self, hist: torch.Tensor, scene: torch.Tensor):
-        out = self(hist, scene)
+        out, _ = self._forward(hist, scene)
         return (out[:, 6:9] * P_SCALE, torch.exp(soft_range(out[:, 9:12], *LOG_SIGP_RANGE)),
                 out[:, 12:15] * V_SCALE, torch.exp(soft_range(out[:, 15:18], *LOG_SIGV_RANGE)))
 
@@ -116,7 +152,7 @@ def output_paths(publish: bool, name: str) -> tuple[Path, Path]:
 
 def load(path: str | Path, device: torch.device) -> DynamicsNet:
     ck = torch.load(path, map_location=device)
-    net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"],
-                      hist_len=ck.get("hist_len", 8)).to(device)
+    net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"], hist_len=ck.get("hist_len", 8),
+                      fit_inputs=ck.get("fit_inputs", False), residual=ck.get("residual", False)).to(device)
     net.load_state_dict(ck["state"])
     return net.eval()

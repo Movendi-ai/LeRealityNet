@@ -85,6 +85,13 @@ sensor never says which observation is which. [Full table](docs/results_multi.md
 | constant velocity | 57.9 % | 6.4 % | 40 % |
 | **LeRealityNet** | **94.4-94.5 %** | **0.4-0.5 %** | **93 %** |
 
+![Identity through occlusion, seen from above](docs/img/multi.gif)
+
+*One test scene from above, with four bodies on the belt. A body is hollow while hidden. Each track
+is a ring in the color of the body it should follow, with a dot in the color of the body whose
+observation it currently holds. On the left, constant velocity loses track and swaps identities
+(rings and dots disagree). On the right, LeRealityNet keeps every body.*
+
 Filtering with every frame observed: 0.78-0.79 mm median error, against 2.0 mm for the raw
 observations and 1.82 mm with constant velocity.
 
@@ -244,7 +251,8 @@ the numbers in this list are from the intermediate single-seed models, before in
 - **Simulated world.** The point is a clean, exact testbed for ideas that then have to survive real
   sensors.
 
-Planned next: closing the free-flight gap, rotation, collisions, track birth and death, point-cloud observations with model
+Well-posed research questions, each with the number to beat and the harness that measures it, are
+in [docs/open_problems.md](docs/open_problems.md). Planned next: closing the free-flight gap, rotation, collisions, track birth and death, point-cloud observations with model
 points, and a learned correlation for calibrated long-horizon uncertainty. Contributions are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 

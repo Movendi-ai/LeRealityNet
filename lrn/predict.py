@@ -121,6 +121,14 @@ def gaussian_nll(mean: torch.Tensor, sigma: torch.Tensor, truth: torch.Tensor) -
 
 # --- baselines -----------------------------------------------------------------------------------
 
+def poly_fit_pinv(n: int, degree: int) -> torch.Tensor:
+    """(degree + 1, n) least-squares operator: positions of the last n frames -> position,
+    velocity[, acceleration] at "now" (t = 0)."""
+    t = (torch.arange(n, dtype=torch.float64) - (n - 1)) * DT
+    cols = [torch.ones_like(t), t] + ([0.5 * t * t] if degree == 2 else [])
+    return torch.linalg.pinv(torch.stack(cols, 1)).float()
+
+
 def poly_fit(hist: torch.Tensor, n: int, degree: int) -> torch.Tensor:
     """Least-squares polynomial fit of the last n positions, evaluated at "now" (t = 0).
     -> (B, degree + 1, 3): position, velocity[, acceleration]."""

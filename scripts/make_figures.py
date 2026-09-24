@@ -193,6 +193,83 @@ def loop_chart(loop: dict, out: Path) -> None:
     plt.close(fig)
 
 
+BODY = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]            # palette slots 1-4, one per body
+
+
+def multi_gif(model_path: Path, loop: dict, out: Path, groups: int = 300) -> None:
+    """One scene, four bodies, seen from above; left: tracked with constant velocity, right: with
+    LeRealityNet. A body is hollow while hidden. A track is a dot in the color of the body whose
+    observation it holds, inside a ring of its own color: a dot that changes color is a swap."""
+    from lrn.multi import K_BODIES, track, visibility
+    from lrn.predict import ConstantVelocity as CV
+
+    dev = torch.device("cpu")
+    ep = sim.simulate_groups(groups, K_BODIES, seed=2)
+    es = EpisodeSet(ep, dev, noise_seed=202)
+    vis = visibility(es.n, es.frames, seed=7)
+    tuned = {m["name"]: m["tuned"] for m in loop["models"]}
+    net = load(model_path, dev)
+    rows = [("constant velocity", CV(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
+            ("LeRealityNet", net, {"q_scale": tuned.get(model_path.stem, 4.0), "sigma_a": 1.0})]
+    res = [track(p, es, vis, K_BODIES, states=True, **kw) for _, p, kw in rows]
+    own = torch.arange(es.n) % K_BODIES
+
+    def swaps(r):
+        t = r["took"][:, T:]
+        return ((t >= 0) & (t != own[:, None])).reshape(groups, -1).sum(1)
+
+    g = int((swaps(res[0]) - swaps(res[1])).argmax())
+    ids = list(range(g * K_BODIES, g * K_BODIES + K_BODIES))
+    pos = ep.pos[ids]
+    x_end = float(ep.scene[ids[0], S["x_end"]])
+    frames = list(range(T, es.frames, 2))
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.4), dpi=100, sharey=True)
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.8, bottom=0.16, wspace=0.05)
+    x_lo, x_hi = pos[:, T:, 0].min() - 0.15, pos[:, T:, 0].max() + 0.15
+    arts = []
+    for ax, (label, _, _) in zip(axes, rows, strict=True):
+        ax.axvspan(x_lo - 1, x_end, color=BELT, alpha=0.5, lw=0)
+        ax.set_xlim(x_lo, x_hi)
+        ax.set_ylim(-0.35, 0.35)
+        ax.set_title(label, fontsize=10, loc="left")
+        ax.set_xlabel("x (m), belt moving right")
+        ax.grid(color=GRID, lw=0.6)
+        boxes = [Rectangle((0, 0), 0.04, 0.04, lw=1.5) for _ in ids]
+        for b in boxes:
+            ax.add_patch(b)
+        rings = [ax.plot([], [], "o", ms=11, mfc="none", mew=1.5, color=BODY[j])[0] for j in range(K_BODIES)]
+        dots = [ax.plot([], [], "o", ms=5)[0] for _ in range(K_BODIES)]
+        arts.append((boxes, rings, dots))
+    axes[0].set_ylabel("y (m)")
+    fig.suptitle("Four bodies, unlabeled observations, random occlusions: who is who?", x=0.07,
+                 ha="left", fontsize=10.5, color=INK)
+    held = [[-1] * K_BODIES for _ in rows]
+
+    def draw(k):
+        f = frames[k]
+        for ri, (boxes, rings, dots) in enumerate(arts):
+            r = res[ri]
+            for j, i in enumerate(ids):
+                hx, hy = float(ep.scene[i, S["hx"]]), float(ep.scene[i, S["hy"]])
+                b = boxes[j]
+                b.set_bounds(pos[j, f, 0] - hx, pos[j, f, 1] - hy, 2 * hx, 2 * hy)
+                seen = bool(vis[i, f])
+                b.set_facecolor(BODY[j] if seen else "none")
+                b.set_edgecolor(BODY[j])
+                t = int(r["took"][i, f])
+                if t >= 0:
+                    held[ri][j] = t
+                m = r["means"][i, f].numpy()
+                rings[j].set_data([m[0]], [m[1]])
+                dots[j].set_data([m[0]], [m[1]])
+                dots[j].set_color(BODY[held[ri][j]] if held[ri][j] >= 0 else MUTED)
+        return []
+
+    anim = FuncAnimation(fig, draw, frames=len(frames), blit=False)
+    anim.save(out, writer=PillowWriter(fps=10))
+    plt.close(fig)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=str(default_checkpoint()), help="model of the hero animation")
@@ -203,9 +280,11 @@ def main() -> None:
     img.mkdir(parents=True, exist_ok=True)
     res = Path(a.results)
     forecast_chart(json.loads((res / "gate.json").read_text()), img / "forecast.png")
-    loop_chart(json.loads((res / "loop.json").read_text()), img / "loop.png")
+    loop_chart(json.loads((res / "loop.json").read_text()), img / "loop.png")  # noqa: E501
+    loop = json.loads((res / "loop.json").read_text())
     hero(Path(a.model), img / "hero.gif")
-    print(f"-> {img}/hero.gif, forecast.png, loop.png (model {a.model}, results {res})")
+    multi_gif(Path(a.model), loop, img / "multi.gif")
+    print(f"-> {img}/hero.gif, multi.gif, forecast.png, loop.png (model {a.model}, results {res})")
 
 
 if __name__ == "__main__":

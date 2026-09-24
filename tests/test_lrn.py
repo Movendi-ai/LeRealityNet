@@ -194,3 +194,43 @@ def test_bench_api_scores_a_custom_predictor():
     loop = loop_suite(Zero(), n_test=100, n_val=60)
     assert loop["tuned_key"] == "sigma_a" and set(loop["persistence"]) == {"6", "15", "30", "60"}
     assert 0 <= loop["surprise"]["auroc_vs_landings"] <= 1
+
+
+def test_harnesses_default_to_the_shipped_checkpoints_and_never_overwrite_published_results(
+        tmp_path, monkeypatch):
+    from lrn import model
+    monkeypatch.setattr(model, "OUT", tmp_path / "out")
+    paths = model.model_paths(None)                        # no trained models: the shipped ones
+    assert paths and all(p.parent == model.CHECKPOINTS for p in paths)
+    js, md = model.output_paths(False, "loop")             # default: the untracked scratch folder
+    assert js == tmp_path / "out" / "results" / "loop.json" and md.parent == js.parent
+    js, md = model.output_paths(True, "loop")              # --publish: the tracked tables
+    assert js.parent == model.RESULTS and md.name == "results_loop.md"
+
+
+def test_multi_body_metrics_are_consistent():
+    """Every visible track-frame is correct, swapped or missed; a track owns its body at the end only
+    if it held that body's observation on the body's last visible frame."""
+    from lrn.multi import K_BODIES, track, visibility
+    es = EpisodeSet(sim.simulate_groups(20, K_BODIES, frames=90, seed=11), CPU, noise_seed=5)
+    vis = visibility(es.n, es.frames, seed=1)
+    r = track(ConstantVelocity(), es, vis, K_BODIES, q_scale=1.0, sigma_a=10.0, states=True)
+    assert abs(r["correct"] + r["swapped"] + r["missed"] - 1) < 1e-6
+    own = torch.arange(es.n) % K_BODIES
+    t = r["took"][:, 32:]
+    v = vis[:, 32:]
+    last = torch.where(v, torch.arange(t.shape[1])[None].expand_as(t), torch.full_like(t, -1)).amax(1)
+    owned = (t[torch.arange(es.n), last] == own).float().mean().item()
+    assert abs(owned - r["owned_at_end"]) < 1e-6
+
+
+def test_physics_informed_variants_have_finite_gradients():
+    """Regression: the fit-residual input sqrt(mean(r^2)) had an infinite gradient once the rollout
+    extends an exact parabola (r = 0), and training went NaN from the first step."""
+    es = EpisodeSet(sim.simulate(64, frames=90, seed=3), CPU)
+    b = es.batch(*es.sample_index(32, torch.Generator().manual_seed(0)), 30)
+    for kw in ({"fit_inputs": True}, {"residual": True}):
+        net = DynamicsNet(**kw)
+        mean, sig = rollout(net, b.hist, b.scene, 30)
+        gaussian_nll(mean, sig, b.future).backward()
+        assert all(torch.isfinite(p.grad).all() for p in net.parameters())
