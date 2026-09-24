@@ -1,12 +1,12 @@
 """README figures, from the harness outputs and a trained model.
 
     pip install -e ".[plots]"
-    python scripts/make_figures.py --model out/models/learned_s0.pt
-    -> docs/img/hero.gif, docs/img/forecast.png, docs/img/loop.png
+    python scripts/make_figures.py                      # published results -> out/img/
+    python scripts/make_figures.py --results out/results --model out/models/learned_s0.pt
+    python scripts/make_figures.py --publish            # -> docs/img/ (the README figures)
 
 hero.gif: one test trajectory seen from the side (x, z); every few frames, the 0.5 s prediction
-of each process model from the last 32 observations. forecast.png: out/gate.json. loop.png:
-out/loop.json.
+of each process model from the last 32 observations. forecast.png: gate.json. loop.png: loop.json.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from matplotlib.patches import Ellipse, Rectangle  # noqa: E402
 
 from lrn import sim  # noqa: E402
 from lrn.data import H_EVAL, EpisodeSet  # noqa: E402
-from lrn.model import OUT, default_checkpoint, load  # noqa: E402
+from lrn.model import OUT, RESULTS, default_checkpoint, load  # noqa: E402
 from lrn.predict import ConstantVelocity, QuadraticFit, T, rollout  # noqa: E402
 from lrn.sim import S  # noqa: E402
 
@@ -195,13 +195,17 @@ def loop_chart(loop: dict, out: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default=str(default_checkpoint()))
+    ap.add_argument("--model", default=str(default_checkpoint()), help="model of the hero animation")
+    ap.add_argument("--results", default=str(RESULTS), help="folder with gate.json and loop.json")
+    ap.add_argument("--publish", action="store_true", help="write docs/img/ (the README figures)")
     a = ap.parse_args()
-    IMG.mkdir(parents=True, exist_ok=True)
-    forecast_chart(json.loads((OUT / "gate.json").read_text()), IMG / "forecast.png")
-    loop_chart(json.loads((OUT / "loop.json").read_text()), IMG / "loop.png")
-    hero(Path(a.model), IMG / "hero.gif")
-    print("-> docs/img/hero.gif, docs/img/forecast.png, docs/img/loop.png")
+    img = IMG if a.publish else OUT / "img"
+    img.mkdir(parents=True, exist_ok=True)
+    res = Path(a.results)
+    forecast_chart(json.loads((res / "gate.json").read_text()), img / "forecast.png")
+    loop_chart(json.loads((res / "loop.json").read_text()), img / "loop.png")
+    hero(Path(a.model), img / "hero.gif")
+    print(f"-> {img}/hero.gif, forecast.png, loop.png (model {a.model}, results {res})")
 
 
 if __name__ == "__main__":

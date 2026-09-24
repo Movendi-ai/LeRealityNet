@@ -13,7 +13,7 @@ requires-python = ">=3.12"
 dependencies = ["numpy", "torch"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "ruff"]
 viz = ["rerun-sdk>=0.22"]
 plots = ["matplotlib", "pillow"]
 

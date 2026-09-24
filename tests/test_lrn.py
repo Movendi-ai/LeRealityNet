@@ -47,7 +47,7 @@ def test_resting_body_stays_and_rides_the_belt():
 
 
 def test_cv_and_ballistic_are_exact_on_their_own_worlds():
-    t = torch.arange(8, dtype=torch.float32)[None, :, None] * DT
+    t = torch.arange(32, dtype=torch.float32)[None, :, None] * DT
     scene = torch.zeros(1, len(sim.SCENE_COLS))
     scene[0, S["x_end"]], scene[0, S["z_floor"]], scene[0, S["hz"]], scene[0, S["g"]] = 5.0, -1.0, 0.05, 9.0
     v0 = torch.tensor([[[1.0, -0.5, 0.2]]])
@@ -55,16 +55,16 @@ def test_cv_and_ballistic_are_exact_on_their_own_worlds():
     mean, sig = rollout(ConstantVelocity(), hist, scene, 5)
     assert sig is None
     torch.testing.assert_close(ls_velocity(hist), v0[:, 0], atol=1e-4, rtol=1e-4)
-    torch.testing.assert_close(mean[0, -1], hist[0, -1] + v0[0, 0] * 5 * DT)
-    # ballistic: history of a falling body at g = 9 m/s^2, high above the belt
+    torch.testing.assert_close(mean[0, -1], hist[0, -1] + v0[0, 0] * 5 * DT, atol=1e-4, rtol=1e-4)
+    # ballistic: a body falling at g = 9 m/s^2 high above the belt; the gravity-corrected fit
+    # recovers the current velocity exactly, so the rollout is exact
     g = torch.tensor([0, 0, -9.0])
     hist = torch.tensor([[[0.0, 0.0, 10.0]]]) + v0 * t + 0.5 * g * t * t
     mean, _ = rollout(Ballistic(), hist, scene, 10)
-    t_now = 7 * DT
+    t_now = 31 * DT
     v_now = v0[0, 0] + g * t_now
     exact = hist[0, -1] + v_now * 10 * DT + 0.5 * g * (10 * DT) ** 2
-    # ls_velocity is the slope at t - 1.5 frames: off by g * 1.5 dt for a parabola
-    assert (mean[0, -1] - exact).norm() < 9.0 * 1.5 * DT * 10 * DT + 1e-4
+    assert (mean[0, -1] - exact).norm() < 1e-4
 
 
 def test_model_features_rollout_and_loss_are_finite():
@@ -82,12 +82,18 @@ def test_model_features_rollout_and_loss_are_finite():
 
 
 def test_untrained_net_is_constant_velocity():
-    """The head is zero-initialised: a = 0 at step 0, so the rollout starts as the cv floor."""
+    """The head is zero-initialised: a = 0 and no start correction at step 0, so the rollout starts as
+    constant velocity from the 4-frame least-squares velocity."""
+
+    class Cv4:
+        def accel(self, hist, v, scene):
+            return torch.zeros_like(v), None
+
     es = EpisodeSet(sim.simulate(32, frames=90, seed=6), CPU, noise_seed=1)
     traj, t = es.sample_index(16, torch.Generator().manual_seed(1))
     b = es.batch(traj, t, 8)
     m_net, _ = rollout(DynamicsNet(), b.hist, b.scene, 8)
-    m_cv, _ = rollout(ConstantVelocity(), b.hist, b.scene, 8)
+    m_cv, _ = rollout(Cv4(), b.hist, b.scene, 8)
     torch.testing.assert_close(m_net, m_cv)
 
 

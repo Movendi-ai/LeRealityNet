@@ -22,7 +22,7 @@ import torch
 
 from . import sim
 from .data import H_EVAL, REGIMES, EpisodeSet
-from .model import CHECKPOINTS, OUT, default_checkpoint, load
+from .model import CHECKPOINTS, OUT, RESULTS, default_checkpoint, load
 from .predict import Ballistic, ConstantVelocity, QuadraticFit, T, rollout
 from .sim import S
 
@@ -39,8 +39,6 @@ BELT, FLOOR, EDGE = (95, 100, 120), (60, 64, 72), (120, 125, 140)
 
 
 def color_of(name: str, i: int) -> tuple[int, int, int]:
-    if name.startswith("lrn-v1"):                     # the shipped checkpoints
-        name = "learned_g" if "g-given" in name else "learned" if name.endswith("s0") else name
     for key in ("learned_g", "learned", "bal_g", "ca", "cv"):
         if name.startswith(key):
             return COLORS[key] if name in (key, f"{key}_s0") else EXTRA[i % len(EXTRA)]
@@ -112,11 +110,10 @@ def main() -> None:
     trajs = a.traj or showcase(ep)
     if a.models is not None:
         paths = [Path(p) for p in a.models]
-    elif (OUT / "models" / "learned_s0.pt").exists():
-        mine = (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt")
-        paths = [p for p in mine if p.exists()]
-    else:
-        paths = [CHECKPOINTS / "lrn-v1-s0.pt", CHECKPOINTS / "lrn-v1-g-given-s0.pt"]
+    else:                           # your seed-0 models if trained, else the shipped v1 ones
+        root = OUT / "models" if (OUT / "models" / "learned_s0.pt").exists() else CHECKPOINTS
+        paths = [p for p in (root / "learned_s0.pt", root / "learned_g_s0.pt") if p.exists()]
+    print("models:", ", ".join(str(p) for p in paths), flush=True)
     preds = [ConstantVelocity(), Ballistic(), QuadraticFit()]
     names = ["cv", "bal_g", "ca"]
     for p in paths:
@@ -133,9 +130,10 @@ def main() -> None:
                          rrb.TextDocumentView(origin="/info", name="trajectories"),
                          row_shares=[2, 1]),
             column_shares=[3, 1]),
-        rrb.TimePanel(state="collapsed"), rrb.BlueprintPanel(state="collapsed"),
+        rrb.TimePanel(state="expanded"), rrb.BlueprintPanel(state="collapsed"),
         rrb.SelectionPanel(state="collapsed"))
     if a.save:
+        Path(a.save).parent.mkdir(parents=True, exist_ok=True)
         rr.save(a.save, default_blueprint=blueprint)
     else:
         rr.spawn(default_blueprint=blueprint)
@@ -230,12 +228,15 @@ def main_multi(a) -> None:
     es = EpisodeSet(ep, dev, noise_seed=202)
     vis = visibility(es.n, es.frames, seed=7)
     model = Path(a.models[0]) if a.models else default_checkpoint()
-    tuned = {}
-    if (OUT / "loop.json").exists():
-        tuned = {m["name"]: m["tuned"] for m in json.loads((OUT / "loop.json").read_text())["models"]}
+    print("model:", model, flush=True)
+    tuned = {}                      # your lrn.loop run if any, else the published one
+    for loop_json in (OUT / "results" / "loop.json", RESULTS / "loop.json"):
+        if loop_json.exists():
+            tuned = {m["name"]: m["tuned"] for m in json.loads(loop_json.read_text())["models"]}
+            break
     rows = [("constant velocity", ConstantVelocity(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
             ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 4.0), "sigma_a": 1.0})]
-    # the tuned scales come from out/loop.json when you ran it; else the published v1 values (x4, 10)
+    # the tuned scales come from results/loop.json when you ran it; else the published v1 values (x4, 10)
     res = [track(pred, es, vis, K_BODIES, states=True, **kw) for _, pred, kw in rows]
     own = torch.arange(es.n) % K_BODIES
 
@@ -253,9 +254,10 @@ def main_multi(a) -> None:
                 position=(-2.2, -1.4, 1.6), look_target=(0.3, MULTI_SPACING * (a.scenes - 0.5), -0.2),
                 eye_up=(0, 0, 1))),
             rrb.TextDocumentView(origin="/info", name="how to read"), column_shares=[4, 1]),
-        rrb.TimePanel(state="collapsed"), rrb.BlueprintPanel(state="collapsed"),
+        rrb.TimePanel(state="expanded"), rrb.BlueprintPanel(state="collapsed"),
         rrb.SelectionPanel(state="collapsed"))
     if a.save:
+        Path(a.save).parent.mkdir(parents=True, exist_ok=True)
         rr.save(a.save, default_blueprint=blueprint)
     else:
         rr.spawn(default_blueprint=blueprint)

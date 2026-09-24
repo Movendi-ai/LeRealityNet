@@ -121,20 +121,52 @@ def gaussian_nll(mean: torch.Tensor, sigma: torch.Tensor, truth: torch.Tensor) -
 
 # --- baselines -----------------------------------------------------------------------------------
 
+def poly_fit(hist: torch.Tensor, n: int, degree: int) -> torch.Tensor:
+    """Least-squares polynomial fit of the last n positions, evaluated at "now" (t = 0).
+    -> (B, degree + 1, 3): position, velocity[, acceleration]."""
+    t = (torch.arange(n, dtype=torch.float64) - (n - 1)) * DT
+    cols = [torch.ones_like(t), t] + ([0.5 * t * t] if degree == 2 else [])
+    pinv = torch.linalg.pinv(torch.stack(cols, 1)).float().to(hist.device)
+    return torch.einsum("kn,bnc->bkc", pinv, hist[:, -n:])
+
+
 class ConstantVelocity:
-    """The floor: constant velocity, a = 0."""
+    """Constant velocity, a = 0, started from a least-squares line through the last n positions
+    (n chosen on validation: `python -m lrn.baselines`)."""
     name = "cv"
+
+    def __init__(self, n: int = 16):
+        self.n = n
 
     def accel(self, hist, v, scene):
         return torch.zeros_like(v), None
+
+    def init_state(self, hist, scene):
+        c = poly_fit(hist, self.n, 1)
+        return c[:, 0] - hist[:, -1], None, c[:, 1] - ls_velocity(hist), None
 
 
 class Ballistic:
     """Ballistic(g): a = (0, 0, -g) while the body's lowest face is more than one
     32 mm cell above the support under it, 0 otherwise; no contact response (it falls through).
-    Given the trajectory's TRUE g: the ceiling of what gravity alone buys."""
+    Given the trajectory's TRUE g (it reads the hidden physics: a reference row, not a candidate).
+    Started from a least-squares fit of the last n positions with the known gravity removed while
+    airborne (n chosen on validation)."""
     name = "bal_g"
     cell = 0.032
+
+    def __init__(self, n: int = 16):
+        self.n = n
+
+    def init_state(self, hist, scene):
+        n = self.n
+        t = (torch.arange(n, dtype=hist.dtype, device=hist.device) - (n - 1)) * DT
+        airborne = (height_above_support(hist[:, -1], scene) > self.cell)[:, None]
+        g = torch.where(airborne, scene[:, S["g"]:S["g"] + 1], torch.zeros_like(airborne, dtype=hist.dtype))
+        z_corr = hist[:, -n:, 2] + 0.5 * g * (t * t)[None]         # remove the known fall
+        h = torch.cat([hist[:, -n:, :2], z_corr[..., None]], -1)
+        c = poly_fit(h, n, 1)
+        return c[:, 0] - hist[:, -1], None, c[:, 1] - ls_velocity(hist), None
 
     def accel(self, hist, v, scene):
         a = torch.zeros_like(v)
@@ -144,12 +176,13 @@ class Ballistic:
 
 
 class QuadraticFit:
-    """Constant acceleration from a least-squares quadratic fit of the last n positions: the classical
+    """Constant acceleration from a least-squares quadratic fit of the last n positions (n = 32,
+    chosen on validation by `python -m lrn.baselines`): the classical
     way to estimate an unknown gravity on the fly (no learning, no contact model). The fit's position
     and velocity at "now" also replace the start, like a learned start estimate would."""
     name = "ca"
 
-    def __init__(self, n: int = 16):
+    def __init__(self, n: int = 32):                           # n chosen on validation
         self.n = n
         t = (torch.arange(n, dtype=torch.float64) - (n - 1)) * DT      # ..., -dt, 0
         A = torch.stack([torch.ones_like(t), t, 0.5 * t * t], 1)       # p0, v, a

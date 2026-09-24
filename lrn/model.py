@@ -1,6 +1,6 @@
 """DynamicsNet: the learned process model (translation only).
 
-history (7 x 3 relative positions) + support profile (8) + height above support (1) + extent (3)
+history (31 x 3 relative positions) + support profile (8) + height above support (1) + extent (3)
 [+ g / 10 for the "g given" ceiling] -> Linear, GELU, Linear, GELU ->
 (a, log sigma_a, dp, log sigma_p, dv, log sigma_v): the acceleration of the next frame with its
 sigma (the Q), and corrections of the rollout's start position and velocity with their sigmas (used
@@ -16,7 +16,8 @@ from torch import nn
 from .predict import features, n_in
 from .sim import S
 
-OUT = Path(__file__).resolve().parent.parent / "out"
+OUT = Path(__file__).resolve().parent.parent / "out"          # models you train, scratch
+RESULTS = OUT.parent / "results"                               # the benchmark jsons (tracked)
 
 A_SCALE = 10.0            # the head's a is in units of 10 m/s^2
 P_SCALE = 0.01            # dp in cm
@@ -80,13 +81,37 @@ def n_params(m: nn.Module) -> int:
     return sum(p.numel() for p in m.parameters())
 
 
-CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints"
+CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v1"
 
 
 def default_checkpoint() -> Path:
     """Your own trained model if there is one, else the shipped v1 checkpoint."""
     mine = OUT / "models" / "learned_s0.pt"
-    return mine if mine.exists() else CHECKPOINTS / "lrn-v1-s0.pt"
+    return mine if mine.exists() else CHECKPOINTS / "learned_s0.pt"
+
+
+def model_paths(given: list[str] | None) -> list[Path]:
+    """The checkpoints a harness scores: the ones given, else your trained models in out/models,
+    else the shipped v1 checkpoints. Always printed, so a run never silently scores other models."""
+    if given is not None:
+        paths = [Path(p) for p in given]
+    else:
+        paths = sorted((OUT / "models").glob("*.pt")) or sorted(CHECKPOINTS.glob("*.pt"))
+    print("models:", ", ".join(str(p) for p in paths) or "(none: baselines only)", flush=True)
+    return paths
+
+
+def output_paths(publish: bool, name: str) -> tuple[Path, Path]:
+    """Where a harness writes its json and table. By default into out/results/ (yours, untracked);
+    with --publish into results/ and docs/ (the published tables, tracked in git)."""
+    table = f"results{'' if name == 'gate' else '_' + name}.md"
+    if publish:
+        js, md = RESULTS / f"{name}.json", RESULTS.parent / "docs" / table
+    else:
+        js, md = OUT / "results" / f"{name}.json", OUT / "results" / table
+    js.parent.mkdir(parents=True, exist_ok=True)
+    md.parent.mkdir(parents=True, exist_ok=True)
+    return js, md
 
 
 def load(path: str | Path, device: torch.device) -> DynamicsNet:

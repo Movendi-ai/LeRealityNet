@@ -1,0 +1,115 @@
+{
+ "harness": "lrn.multi",
+ "date": "2026-09-23T20:26",
+ "n_groups": 500,
+ "k": 4,
+ "frames": 180,
+ "hidden_frac": 0.3850405216217041,
+ "models": [
+  {
+   "name": "cv",
+   "tuned_key": "sigma_a",
+   "tuned": 10,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.5786032676696777,
+    "swapped": 0.06408354640007019,
+    "missed": 0.3573131561279297,
+    "correct_after_gap": 0.42204827070236206,
+    "swapped_after_gap": 0.10991519689559937,
+    "owned_at_end": 0.3955000042915344
+   }
+  },
+  {
+   "name": "bal_g",
+   "tuned_key": "sigma_a",
+   "tuned": 10,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.5439767241477966,
+    "swapped": 0.059205178171396255,
+    "missed": 0.396818071603775,
+    "correct_after_gap": 0.3959556519985199,
+    "swapped_after_gap": 0.10241356492042542,
+    "owned_at_end": 0.3375000059604645
+   }
+  },
+  {
+   "name": "ca",
+   "tuned_key": "sigma_a",
+   "tuned": 10,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.460418164730072,
+    "swapped": 0.00746039068326354,
+    "missed": 0.5321214199066162,
+    "correct_after_gap": 0.28277885913848877,
+    "swapped_after_gap": 0.024461839348077774,
+    "owned_at_end": 0.17100000381469727
+   }
+  },
+  {
+   "name": "learned_g_s0",
+   "tuned_key": "q_scale",
+   "tuned": 4,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9416683316230774,
+    "swapped": 0.004367460031062365,
+    "missed": 0.053964223712682724,
+    "correct_after_gap": 0.9481409192085266,
+    "swapped_after_gap": 0.014677103608846664,
+    "owned_at_end": 0.9269999861717224
+   }
+  },
+  {
+   "name": "learned_s0",
+   "tuned_key": "q_scale",
+   "tuned": 4,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9447886943817139,
+    "swapped": 0.003625815734267235,
+    "missed": 0.051585469394922256,
+    "correct_after_gap": 0.9523809552192688,
+    "swapped_after_gap": 0.011741682887077332,
+    "owned_at_end": 0.9304999709129333
+   }
+  },
+  {
+   "name": "learned_s1",
+   "tuned_key": "q_scale",
+   "tuned": 4,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9438163638114929,
+    "swapped": 0.004647636786103249,
+    "missed": 0.05153602734208107,
+    "correct_after_gap": 0.9530332684516907,
+    "swapped_after_gap": 0.014677103608846664,
+    "owned_at_end": 0.9309999942779541
+   }
+  },
+  {
+   "name": "learned_s2",
+   "tuned_key": "q_scale",
+   "tuned": 4,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9436405301094055,
+    "swapped": 0.004763003438711166,
+    "missed": 0.05159645900130272,
+    "correct_after_gap": 0.951402485370636,
+    "swapped_after_gap": 0.016960209235548973,
+    "owned_at_end": 0.9284999966621399
+   }
+  }
+ ]
+}

@@ -38,7 +38,7 @@ def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
 
 
 def train(seed: int = 0, g_given: bool = False, steps: int = 10000, batch: int = 1024,
-          horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "auto",
+          horizon: int = 30, lr: float = 2e-3, eval_every: int = 500, device: str = "cpu",
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float = 0.3) -> dict:
     dev = pick_device(device)
@@ -112,7 +112,7 @@ def main() -> None:
                     help="weight of the in-loop (Kalman filter) loss; 0 = open-loop rollout only")
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--eval-every", type=int, default=500)
-    ap.add_argument("--device", default="cpu")  # measured: cpu 11 ms/step vs mps 17 on this MLP
+    ap.add_argument("--device", default="cpu")  # small MLP: CPU beats MPS here (about 0.13 s/step)
     ap.add_argument("--n-train", type=int, default=16000)
     ap.add_argument("--tag")
     a = ap.parse_args()
