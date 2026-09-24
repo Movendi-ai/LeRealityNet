@@ -234,3 +234,37 @@ def test_physics_informed_variants_have_finite_gradients():
         mean, sig = rollout(net, b.hist, b.scene, 30)
         gaussian_nll(mean, sig, b.future).backward()
         assert all(torch.isfinite(p.grad).all() for p in net.parameters())
+
+
+def test_latent_model_runs_in_the_loop_and_round_trips(tmp_path):
+    """LatentNet keeps a 64-float state per body: it trains through the loop, predicts open-loop
+    through its own tracker, and loads back from a checkpoint with identical outputs."""
+    from lrn.latent import LATENT, LatentNet
+    from lrn.loop import Tracker, loop_nll
+    from lrn.model import load
+    es = EpisodeSet(sim.simulate(64, frames=120, seed=12), CPU, noise_seed=4)
+    traj, t = es.sample_index(16, torch.Generator().manual_seed(0))
+    net = LatentNet()
+    b = es.batch(traj, t, 30)
+    mean, sig = rollout(net, b.hist, b.scene, 30)
+    assert mean.shape == sig.shape == (16, 30, 3) and (sig > 0).all()
+    lt = t.clamp(max=es.frames - 1 - 10 - 60)
+    loss = gaussian_nll(mean, sig, b.future) + loop_nll(net, es, traj, lt, torch.Generator().manual_seed(1))
+    loss.backward()
+    assert all(torch.isfinite(p.grad).all() for p in net.parameters())
+    trk = Tracker(net, b.hist, b.scene)
+    assert trk.h.shape == (16, LATENT)
+    path = tmp_path / "latent.pt"
+    torch.save({"state": net.state_dict(), "g_given": False, "width": 128, "arch": "latent"}, path)
+    back = load(path, CPU)
+    with torch.no_grad():
+        torch.testing.assert_close(rollout(back, b.hist, b.scene, 5)[0], rollout(net, b.hist, b.scene, 5)[0])
+
+
+def test_ridge_probe_recovers_a_linear_signal():
+    from lrn.probe import ridge_r2
+    g = torch.Generator().manual_seed(0)
+    X = torch.randn(2000, 8, generator=g)
+    Y = torch.stack([X[:, 0] * 2 + 0.01 * torch.randn(2000, generator=g), torch.randn(2000, generator=g)], 1)
+    r2 = ridge_r2(X, Y, lam=1e-4)
+    assert r2[0] > 0.99 and abs(r2[1]) < 0.05
