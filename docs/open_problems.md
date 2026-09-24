@@ -86,7 +86,19 @@ identity 0.91, AUROC 0.994. Same pattern, smaller.
 The model learns that pushes happen, and it stops being sure of anything. A model that stays
 confident about physics and still recovers quickly from the impossible is the open target.
 
-## 5. Surprise that explains itself
+## 5. Actions without hedging
+
+**Status.** `checkpoints/v2-actions/` reads commanded pushes: 92.4-93.0 % of associations correct
+under announced pushes (v2: about 71 %). It is still surprised by unannounced ones (99.8 % flagged).
+But trained on half-pushed data, it is worse than v2 on ordinary landings (33 vs 27 mm at 0.5 s).
+
+**Measured by:** `python -m lrn.actions` and `python -m lrn.gate`.
+
+**Question.** Can a model account for commanded interventions and stay as sharp as v2 on ordinary
+physics? Starting points: fewer pushed training trajectories, a separate action pathway (the
+impulse added to the filter's velocity directly), or curriculum training.
+
+## 6. Surprise that explains itself
 
 **Status.** NIS separates unphysical pushes from landings with AUROC 0.999 (v2), with no landing
 flagged at the threshold that catches 95 % of pushes. It only says how surprising an observation is.
@@ -97,7 +109,7 @@ flagged at the threshold that catches 95 % of pushes. It only says how surprisin
 (push), a changed property (restitution, friction), or a sensor fault (teleport). Can it adapt
 online after a change in physics, instead of flagging every later frame?
 
-## 6. The next world (benchmark v1)
+## 7. The next world (benchmark v1)
 
 Each of these needs a simulator extension and a new benchmark version (see `docs/benchmark.md`,
 Versioning):

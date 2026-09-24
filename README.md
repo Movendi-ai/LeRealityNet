@@ -162,6 +162,23 @@ Supported in this testbed. The failure mode the draft warns about is also visibl
 pushes the learned model falls from about 97 % to about 71 % correct, while constant velocity barely
 moves (63 % to 62 %). A confident model is hurt more by the impossible, although it stays well ahead.
 
+### Actions: commanded vs unexpected interventions
+
+A reality model should account for the actions it knows about and stay surprised by the ones it
+does not. The optional variant in `checkpoints/v2-actions/` reads each frame's commanded velocity
+impulse. It was trained with half the training trajectories pushed once and every push announced.
+On the same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
+
+| model, push | associations correct | push surprise (median NIS) | pushes flagged |
+|---|---|---|---|
+| v2, any push (it cannot read actions) | 70.5-71.0 % | 231-232 | 99.8 % |
+| v2-actions, push not announced | 70.8-71.0 % | 229-233 | 99.8 % |
+| **v2-actions, push announced** | **92.4-93.0 %** | **6.9-7.1** | **28 %** |
+
+It uses the action when it is told, and stays surprised when it is not. The price: on ordinary
+forecasting it is worse than v2, especially at landings (33 vs 27 mm at 0.5 s, 3-seed means;
+`docs/design.md`). That is why v2, which cannot read actions, remains the default.
+
 The gravity-given network (`learned_g`, 1 seed) is about equal on the all-window medians. It is
 better in bounces (13.5 vs 37-39 mm at 0.5 s), where knowing g exactly still helps.
 [docs/design.md](docs/design.md) tells how each number was reached, including the mistakes the
@@ -175,7 +192,7 @@ Requires Python 3.12 or newer (macOS ships 3.9: use `python3.12`, or [uv](https:
 git clone https://github.com/Movendi-ai/LeRealityNet && cd LeRealityNet
 python3.12 -m venv .venv && source .venv/bin/activate     # or: uv venv -p 3.12 && source .venv/bin/activate
 pip install -e ".[test,viz]"          # numpy + torch; viz adds the Rerun viewer
-pytest -q                             # 19 tests, ~20 s
+pytest -q                             # 20 tests, ~20 s
 ```
 
 On Linux without a GPU, install the CPU build of torch first (a much smaller download):
@@ -211,6 +228,7 @@ python -m lrn.loop                    # persistence, identity, surprise, filteri
 python -m lrn.multi                   # several bodies (after lrn.loop: it uses those tuned scales)
 python -m lrn.hypotheses              # H1 and H2 of the position paper (after lrn.loop)
 python -m lrn.probe --model checkpoints/v2/learned_s0.pt --mlp checkpoints/v1.1/learned_s0.pt
+python -m lrn.actions --models checkpoints/v2/learned_s0.pt checkpoints/v2-actions/learned_actions_s0.pt
 pip install -e ".[plots]" && python scripts/make_figures.py   # the figures, into out/img/
 ```
 
@@ -292,6 +310,7 @@ flowchart LR
 | [`lrn/multi.py`](lrn/multi.py) | several bodies with unlabeled observations: gated association, identity metrics |
 | [`lrn/hypotheses.py`](lrn/hypotheses.py) | the position paper's H1 (persistence) and H2 (predictive attribution) |
 | [`lrn/probe.py`](lrn/probe.py) | linear probes of the model's state for the hidden physics |
+| [`lrn/actions.py`](lrn/actions.py) | commanded vs unexpected interventions, for models that read actions |
 | [`lrn/train.py`](lrn/train.py) | training: the in-loop NLL through random occlusions plus the open-loop NLL over 0.5 s |
 | [`lrn/gate.py`](lrn/gate.py), [`lrn/bench.py`](lrn/bench.py) | the forecasting benchmark and the public benchmarking API |
 | [`lrn/baselines.py`](lrn/baselines.py) | chooses each baseline's fit length on validation |

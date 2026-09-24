@@ -234,6 +234,38 @@ from 5 frames after reappearance, and an NLL of +130 to +189 per observation. Re
 - **Noise-scale ties** went to the grid edge: v2 seed 0 got x8 on a 2-in-4,000 margin. Ties now go
   to the smallest scale.
 
+## Actions: a variant, not the default (24 Sep 2026)
+
+**What.** `LatentNet(actions=True)` reads each frame's commanded velocity impulse, in the head and in
+the memory update. It is trained with 50 % of training trajectories pushed once, with every push
+announced (`--train-kicks 0.5 --actions`, 3 seeds, 10k steps).
+
+**Does it use the action?** Yes (`docs/results_actions.md`, pushed scenes, 3 seeds):
+- announced: 92.4-93.0 % of associations correct, median push NIS 6.9-7.1, 28 % of pushes flagged;
+- unannounced: 70.8-71.0 %, NIS 229-233, 99.8 % flagged, the same as v2.
+
+**Does it cost anything elsewhere?** Yes. Standard benchmarks with no pushes, 3-seed means, v2 ->
+v2-actions:
+
+| check | v2 | v2-actions |
+|---|---|---|
+| all, h = 8 / h = 30 | 0.94 / 2.17 mm | 0.96 / 2.24 mm |
+| free / landing / bounce, h = 30 | 10.9 / 26.8 / 38.0 mm | 12.1 / 33.1 / 40.4 mm |
+| multi-body correct | 97.2 % | 96.9 % |
+| identity 1 s, AUROC | 0.97, 0.999 | 0.97, 0.999 |
+
+**Decision.** Landings got 23 % worse, so v2 stays the default and v2-actions ships as a variant.
+It is the same pattern as training with unannounced pushes (open problem 4): half-pushed training
+data makes the model hedge.
+
+Two unannounced-pushes pilots, 4k steps each, both rejected:
+
+| pushed in training | under pushes | ordinary scenes | identity at 1 s | AUROC |
+|---|---|---|---|---|
+| none (the v2 pilot) | 71.9 % | 96.5 % | 0.96 | 0.998 |
+| 10 % | 74.0 % | 95.0 % | 0.91 | 0.994 |
+| 30 % | 77.4 % | 94.1 % | 0.88 | 0.989 |
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight
@@ -248,9 +280,11 @@ gate loses a pushed body, and nothing brings the track back.
 
 ## Next
 
-1. **Unexpected interventions**: v2 still falls from ~96 % to ~71 % correct under unmodelled
+1. **Unexpected interventions**: v2 still falls from ~97 % to ~71 % correct under unmodelled
    pushes. Telling a hidden body from a lost one is the open problem.
-2. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
-3. **Collisions between bodies** (they pass through each other in v0), and births and deaths of tracks.
-4. **Point-cloud observations**, with model points instead of a centroid per body.
-5. **Calibration**: a learned per-horizon correlation in place of the fully correlated sum.
+2. **Actions without hedging**: a model that reads announced actions (92-93 % correct under
+   commanded pushes) without losing accuracy on ordinary motion.
+3. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
+4. **Collisions between bodies** (they pass through each other in v0), and births and deaths of tracks.
+5. **Point-cloud observations**, with model points instead of a centroid per body.
+6. **Calibration**: a learned per-horizon correlation in place of the fully correlated sum.

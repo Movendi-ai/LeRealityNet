@@ -1,0 +1,115 @@
+{
+ "harness": "lrn.actions",
+ "date": "2026-09-24T00:51",
+ "q_scale": 2.0,
+ "rows": [
+  {
+   "name": "learned_s0",
+   "uses_actions": false,
+   "announced": false,
+   "multi_correct": 0.7054573893547058,
+   "multi_swapped": 0.0008679983438923955,
+   "push_nis_p50": 231.35317993164062,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_s0",
+   "uses_actions": false,
+   "announced": true,
+   "multi_correct": 0.7054573893547058,
+   "multi_swapped": 0.0008679983438923955,
+   "push_nis_p50": 231.35317993164062,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_s1",
+   "uses_actions": false,
+   "announced": false,
+   "multi_correct": 0.7104236483573914,
+   "multi_swapped": 0.0008020743844099343,
+   "push_nis_p50": 231.77737426757812,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_s1",
+   "uses_actions": false,
+   "announced": true,
+   "multi_correct": 0.7104236483573914,
+   "multi_swapped": 0.0008020743844099343,
+   "push_nis_p50": 231.77737426757812,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_s2",
+   "uses_actions": false,
+   "announced": false,
+   "multi_correct": 0.7052925825119019,
+   "multi_swapped": 0.0009119476308114827,
+   "push_nis_p50": 231.2904052734375,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_s2",
+   "uses_actions": false,
+   "announced": true,
+   "multi_correct": 0.7052925825119019,
+   "multi_swapped": 0.0009119476308114827,
+   "push_nis_p50": 231.2904052734375,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_actions_s0",
+   "uses_actions": true,
+   "announced": false,
+   "multi_correct": 0.7083360552787781,
+   "multi_swapped": 0.0019392621470615268,
+   "push_nis_p50": 231.20980834960938,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_actions_s0",
+   "uses_actions": true,
+   "announced": true,
+   "multi_correct": 0.9250060319900513,
+   "multi_swapped": 0.0036422968842089176,
+   "push_nis_p50": 6.992499351501465,
+   "push_flagged": 0.27951565384864807
+  },
+  {
+   "name": "learned_actions_s1",
+   "uses_actions": true,
+   "announced": false,
+   "multi_correct": 0.7102698683738708,
+   "multi_swapped": 0.0011866305721923709,
+   "push_nis_p50": 228.5135955810547,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_actions_s1",
+   "uses_actions": true,
+   "announced": true,
+   "multi_correct": 0.9302854537963867,
+   "multi_swapped": 0.002895158948376775,
+   "push_nis_p50": 7.061173915863037,
+   "push_flagged": 0.28456103801727295
+  },
+  {
+   "name": "learned_actions_s2",
+   "uses_actions": true,
+   "announced": false,
+   "multi_correct": 0.7083196043968201,
+   "multi_swapped": 0.0015547059010714293,
+   "push_nis_p50": 232.87875366210938,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "learned_actions_s2",
+   "uses_actions": true,
+   "announced": true,
+   "multi_correct": 0.9238523840904236,
+   "multi_swapped": 0.003191816620528698,
+   "push_nis_p50": 6.882030487060547,
+   "push_flagged": 0.282542884349823
+  }
+ ]
+}
