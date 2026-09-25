@@ -245,7 +245,7 @@ Requires Python 3.12 or newer (macOS ships 3.9: use `python3.12`, or [uv](https:
 git clone https://github.com/Movendi-ai/LeRealityNet && cd LeRealityNet
 python3.12 -m venv .venv && source .venv/bin/activate     # or: uv venv -p 3.12 && source .venv/bin/activate
 pip install -e ".[test,viz]"          # numpy + torch; viz adds the Rerun viewer
-pytest -q                             # 31 tests, under a minute
+pytest -q                             # 33 tests, under a minute
 ```
 
 On Linux without a GPU, install the CPU build of torch first (a much smaller download):

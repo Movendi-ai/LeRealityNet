@@ -499,3 +499,30 @@ def test_motion_state_labels():
     assert st.shape == (400, 120) and set(st.unique().tolist()) == {0, 1, 2, 3}
     air = ~torch.from_numpy(ep.contact)
     assert (st[air] == states.STATES.index("airborne")).all()
+
+
+def test_take_measures_its_channel_from_the_rails(tmp_path):
+    """A world-v1 scene with guide rails, exported as a take without its "belt" entry: the channel
+    (rails' inner faces, their height) is measured from the structure standing beside the belt."""
+    import json
+
+    from lrn import take
+    ep = sim.simulate_groups(40, 1, frames=40, seed=4, world="v1")
+    g = next(i for i in range(40) if ep.scene[i, S["rail_w"]] > 0)
+    path = take.export_sim(ep, g, tmp_path / "rec", k=1, frames=range(30, 34))
+    idx = json.loads((path / "index.json").read_text())
+    rw, rh = idx["belt"]["half_width"], idx["belt"]["rail_h"]
+    del idx["belt"]
+    (path / "index.json").write_text(json.dumps(idx))
+    tk = take.Take(path)
+    assert abs(tk.belt_y0) < 0.01 and abs(tk.belt_half - rw) < 0.01 and abs(tk.rail_h - rh) < 0.02
+
+
+def test_gate_table_splits_world_v1_by_shape():
+    from lrn.gate import results_md
+    m = {f"h{h}": {"all": {"p50_mm": 1.0, "p90_mm": 2.0, "n": 5}} for h in (8, 30)}
+    row = {"name": "x", "metrics": m, "by_shape": {"sphere": m, "box": m},
+           "resources": {"params": 1, "us_per_call_b1": 1.0, "us_per_body_b1024": 1.0}}
+    md = results_md({"date": "d", "git": "g", "device": "cpu", "n_traj": 1, "n_windows": 1,
+                     "world": "v1", "rows": [row]})
+    assert "results/gate_v1.json" in md and "By shape" in md and "| x | 1.0 / 2.0" in md
