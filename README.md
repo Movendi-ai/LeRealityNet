@@ -214,8 +214,8 @@ point clouds, in a world that rotates, and on real recordings.
   clouds from calibrated stereo cameras, in the format partners receive and contribute. With no
   ground truth, the loop scores itself against observations it has not seen yet.
 - **Self-supervised training** (`lrn/selfsup.py`, `docs/results_selfsup.md`). Fine-tuned on noisy
-  30 fps observations only, a model adapting to a new world recovers about 97 % of the gain that
-  ground truth gives. This is how real takes can improve the model without labels.
+  30 fps observations only, a model adapting to a new world matches the gain that ground truth
+  gives (two seeds: 7.4-7.5 mm against 7.1-7.6 mm at 0.5 s, from 15.5 mm). This is how real takes can improve the model without labels.
 - **Motion states** (`lrn/states.py`, `docs/results_states.md`): static, carried by the belt,
   moving on it (sliding or rolling) or airborne, read from the model's memory. Balanced accuracy is
   0.96, against 0.70 from the filter's state alone.

@@ -505,8 +505,10 @@ real take first suggested).
 | supervised (truth) | 7.1 mm | 60 mm | 3.95 mm |
 
 Self-supervision recovers about 97 % of the supervised gain on slippery scenes, from half as many
-observations and without the truth. This is the path for partners' takes: they can improve the
-model without labels. One seed so far.
+observations and without the truth. A second fine-tuning seed (`docs/results_selfsup_s1.md`) gives
+7.46 mm self-supervised against 7.61 mm supervised (p90 61 against 65 mm): across seeds, learning
+from observations matches learning from the truth here. This is the path for partners' takes: they
+can improve the model without labels.
 
 ## Motion states from the memory (25 Sep 2026)
 
