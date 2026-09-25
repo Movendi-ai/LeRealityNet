@@ -522,18 +522,26 @@ The ablation `v3_shape_blind` reads the rails but not the shape.
 **The shape input.** In simulation it helps a little on spheres: 7.1 mm against 7.4 mm for the
 shape-blind ablation. The memory infers rolling from the motion.
 
-**On the real take** (0.5 s forecast from the centroid; v3 is told a sphere between rails 21 cm apart):
+**On the real take** (0.5 s forecast from the centroid; v3 is told a sphere between the rails):
 
 | model | p50 | p90 | reappearance after a 0.5 s hide |
 |---|---|---|---|
 | constant velocity | **36 mm** | 79 mm | 22 mm, in the gate |
 | v2.1 | 82 mm | 167 mm | 90 mm, outside |
-| v3 (3 seeds) | 45 mm | **70-81 mm** | **15-40 mm, in the gate** |
-| v3 shape-blind | 43 mm | 81 mm | 18 mm, in the gate |
-| v3 told "box" | 60-75 mm | 91-106 mm | 62-82 mm, mostly outside |
+| v3 (3 seeds), channel measured from the rails | 41-45 mm | **64-73 mm** | 15-37 mm, in the gate |
+| v3 (3 seeds), channel from the belt's extent | 45 mm | 70-81 mm | 15-40 mm, in the gate |
+| v3 shape-blind (measured channel) | 39 mm | 78 mm | 19 mm, in the gate |
+| v3 told "box" (belt's extent) | 60-75 mm | 91-106 mm | 62-82 mm, mostly outside |
 
-- v3 almost halves v2.1's error on real data and ties constant velocity at p90. It still loses at
-  the median.
+- The channel. First it came from the belt-labelled points (half-width 0.104 m), but the belt is
+  visible a little under the rails. Measured from the static structure standing beside the belt,
+  the rails' inner faces give a half-width of 0.089 m and a height of 6.6 cm
+  (`Take._belt_from_labels`). The fruit turns back where a 3.7 cm sphere would touch those faces,
+  within the centroid's own bias. That is a measurement of the rig, not a fit to the track.
+- Split by axis, v3 is better than constant velocity along the belt once settled (about 10 mm
+  against 7-38 mm). Its remaining error is across the belt, near the rails.
+- v3 almost halves v2.1's error on real data and beats constant velocity at p90. It still loses at
+  the median, by 5-9 mm.
 - The shape-blind model is as good as v3 told the right kind. Telling v3 the wrong kind costs
   about 16 mm beyond the size change that comes with it. So the kind must be right, and the kind
   head reads it right on this take (P(sphere) 0.84-0.92). On this take, it is not the source of

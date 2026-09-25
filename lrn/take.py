@@ -26,9 +26,9 @@ step is persistence, which the loop already does).
 
 Frames: the simulator's belt carries bodies toward +x, ends at x_end and is centred on y = 0; a
 take's belt carries them toward its own -x. Take.to_model turns the take's frame by 180 degrees
-about z (MODEL_FROM_BELT, z unchanged) and centres its belt on y = 0. The belt's centre and
-half-width come from index.json's "belt" entry if present, else from the belt-labelled points; the
-guide rails are taken to stand at the belt's edges, RAIL_H high.
+about z (MODEL_FROM_BELT, z unchanged) and centres its belt's channel on y = 0. The channel (the
+guide rails' inner faces and height) comes from index.json's "belt" entry if present, else from
+the static structure standing beside the belt (Take._belt_from_labels).
 """
 from __future__ import annotations
 
@@ -93,13 +93,29 @@ class Take:
         self.rail_h = float(belt.get("rail_h", RAIL_H)) if belt.get("rails", True) else 0.0
 
     def _belt_from_labels(self) -> dict:
-        """The belt's centre and half-width across it, from the belt-labelled points (model frame)."""
+        """The belt's channel, model frame: the guide rails' inner faces from the static structure
+        standing 1-10 cm above the belt on either side of it (every label but the belt's and the
+        objects'), their height from the same points; without such structure, the belt-labelled
+        points' extent and no rails."""
         for i in range(min(len(self), 10)):
             fr = self.frame(i)
-            if fr.label is not None and (fr.label == BELT_LABEL).sum() > 500:
-                y = (fr.xyz[fr.label == BELT_LABEL] @ MODEL_FROM_BELT.T)[:, 1]
-                lo, hi = np.percentile(y, [1, 99])
-                return {"y0": (lo + hi) / 2, "half_width": (hi - lo) / 2}
+            if fr.label is None or (fr.label == BELT_LABEL).sum() < 500:
+                continue
+            P = fr.xyz @ MODEL_FROM_BELT.T
+            yb = P[fr.label == BELT_LABEL, 1]
+            lo, hi = np.percentile(yb, [1, 99])
+            c = (lo + hi) / 2
+            st = ~np.isin(fr.label, list(OBJECT_LABELS) + [BELT_LABEL])
+            near = st & (P[:, 2] > 0.01) & (P[:, 2] < 0.1) & (P[:, 1] > lo - 0.05) & (P[:, 1] < hi + 0.05)
+            if self.box is not None:
+                near &= self.in_box(fr.xyz) | (np.abs(P[:, 0]) < 0.6)
+            yl, yr = P[near & (P[:, 1] < c), 1], P[near & (P[:, 1] > c), 1]
+            if len(yl) > 200 and len(yr) > 200:
+                left, right = np.percentile(yl, 98), np.percentile(yr, 2)
+                zs = P[near & ((np.abs(P[:, 1] - left) < 0.02) | (np.abs(P[:, 1] - right) < 0.02)), 2]
+                return {"y0": (left + right) / 2, "half_width": (right - left) / 2,
+                        "rail_h": float(np.clip(np.percentile(zs, 90), 0.02, 0.1)) if len(zs) else RAIL_H}
+            return {"y0": c, "half_width": (hi - lo) / 2, "rails": False}
         return {"y0": 0.0, "half_width": 0.0, "rails": False}
 
     def to_model(self, xyz: np.ndarray) -> np.ndarray:
