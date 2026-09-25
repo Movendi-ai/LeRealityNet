@@ -548,6 +548,26 @@ shape-blind ablation. The memory infers rolling from the motion.
   about 16 mm beyond the size change that comes with it. So the kind must be right, and the kind
   head reads it right on this take (P(sphere) 0.84-0.92). On this take, it is not the source of
   the gain.
+- **The measurement matters, and it interacts with the model.** Each row below is scored against
+  its own measurement source's later observations. With no truth, the rows cannot be compared with
+  each other; the two columns can. 0.5 s p50, v3 told "sphere", ObjectNet trained on the take's
+  own rig:
+
+  | measurement | constant velocity | v3 (3 seeds) |
+  |---|---|---|
+  | raw centroid | **36 mm** | 41-45 mm |
+  | ObjectNet | 55 mm | **28-38 mm** |
+  | ObjectNet with segmentation-noise training (`objects --augment`) | 52 mm | **25-45 mm** |
+
+  - The raw centroid is smooth but biased (about 4 mm high, toward the visible cap), and it suits
+    constant velocity.
+  - ObjectNet's centre jitters more but sits where a sphere's centre should be. There, v3's contact
+    and rolling physics win clearly.
+  - ObjectNet's sigma is too small on real points (NIS p50 5-20, gate violations 30-60 %), so the
+    filter over-trusts it. Its R needs calibrating on real data.
+  - Segmentation-noise training cut its jitter (x 3.7 -> 2.7 mm, y 2.2 -> 1.2 mm), but its kind head
+    then called the fruit a box (P(sphere) 0.23, against 0.82 without; clean simulated accuracy
+    unchanged at 97.8 %). `--augment` is kept as an option, not shipped.
 - One take, one object: a diagnosis, not a result. Held-out takes are needed.
 
 ## Self-supervised training on observations (25 Sep 2026)
