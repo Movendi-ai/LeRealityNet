@@ -221,6 +221,12 @@ point clouds, in a world that rotates, and on real recordings.
 - **Real recordings** (`lrn/take.py`, format in [docs/data_format.md](docs/data_format.md)): fused
   clouds from calibrated stereo cameras, in the format partners receive and contribute. With no
   ground truth, the loop scores itself against observations it has not seen yet.
+
+  ![A real take in the Rerun viewer](docs/img/real_take.gif)
+
+  *A real take (four stereo cameras fused, 30 fps) in the Rerun viewer: a fruit rolls down the
+  belt between guide rails. White: its measured path. Blue: the model's belief (v3, told it is a
+  sphere). Orange: its forecast 0.5 s ahead. One frame in five, real time.*
 - **Self-supervised training** (`lrn/selfsup.py`, `docs/results_selfsup.md`). Fine-tuned on noisy
   30 fps observations only, a model adapting to a new world matches the gain that ground truth
   gives (two seeds: 7.4-7.5 mm against 7.1-7.6 mm at 0.5 s, from 15.5 mm). This is how real takes can improve the model without labels.
