@@ -117,22 +117,24 @@ def n_params(m: nn.Module) -> int:
     return sum(p.numel() for p in m.parameters())
 
 
-CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v2.1"   # the current release
+CHECKPOINTS = Path(__file__).resolve().parent.parent / "checkpoints" / "v3"     # the current release
+RELEASE_GLOB = "v3_s[0-9].pt"          # its three seeds (not the ablation beside them)
+V21 = CHECKPOINTS.parent / "v2.1" / "learned_s0.pt"   # the previous release (world v0 only)
 
 
 def default_checkpoint() -> Path:
-    """Your own trained model if there is one, else the shipped v2.1 checkpoint."""
+    """Your own trained model if there is one, else the shipped release (v3, seed 0)."""
     mine = OUT / "models" / "learned_s0.pt"
-    return mine if mine.exists() else CHECKPOINTS / "learned_s0.pt"
+    return mine if mine.exists() else CHECKPOINTS / "v3_s0.pt"
 
 
 def model_paths(given: list[str] | None) -> list[Path]:
     """The checkpoints a harness scores: the ones given, else your trained models in out/models,
-    else the shipped v2.1 checkpoints. Always printed, so a run never silently scores other models."""
+    else the shipped release's. Always printed, so a run never silently scores other models."""
     if given is not None:
         paths = [Path(p) for p in given]
     else:
-        paths = sorted((OUT / "models").glob("*.pt")) or sorted(CHECKPOINTS.glob("*.pt"))
+        paths = sorted((OUT / "models").glob("*.pt")) or sorted(CHECKPOINTS.glob(RELEASE_GLOB))
     print("models:", ", ".join(str(p) for p in paths) or "(none: baselines only)", flush=True)
     return paths
 

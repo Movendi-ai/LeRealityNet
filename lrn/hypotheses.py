@@ -189,7 +189,7 @@ def results_md(rep: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models, else checkpoints/v2.1)")
+    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models, else the shipped release)")
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--groups", type=int, default=500)
     ap.add_argument("--publish", action="store_true")

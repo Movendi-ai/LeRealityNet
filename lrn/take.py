@@ -288,7 +288,7 @@ def track(z: np.ndarray, R: np.ndarray, seen: np.ndarray, pred, kw: dict, scene:
 def evaluate(take: Take, meas: dict, x_end: float, shape: float = 0.0, extra: list[str] | None = None
              ) -> list[dict]:
     """extra: more process-model checkpoints (a shape-aware one is told `shape`)."""
-    from .model import default_checkpoint, load
+    from .model import V21, default_checkpoint, load
     sub = max(1, round(FPS / take.fps))
     seen = meas["seen"]
     ext = np.median(meas["extent"][seen], 0)
@@ -297,7 +297,8 @@ def evaluate(take: Take, meas: dict, x_end: float, shape: float = 0.0, extra: li
     mid = (first + last) // 2
     hide = (mid - round(0.25 * take.fps), mid + round(0.25 * take.fps))
     models = {"constant velocity": (ConstantVelocity(), {"q_scale": 1.0, "sigma_a": 10.0}),
-              "v2.1": (load(default_checkpoint(), torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})}
+              "v2.1": (load(V21, torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0}),
+              "v3": (load(default_checkpoint(), torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})}
     for path in extra or []:
         models[Path(path).stem] = (load(path, torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})
     sources = {"centroid": (meas["centroid"], np.full_like(meas["centroid"], CENTROID_SIGMA ** 2))}
@@ -425,7 +426,7 @@ def save_rerun(take: Take, meas: dict, rows: list[dict], path: str) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     rr.save(path)
     rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
-    best = next(r for r in rows if r["process_model"] == "v2.1" and r["measurement"] != "centroid")
+    best = next(r for r in rows if r["process_model"] == "v3" and r["measurement"] != "centroid")
     ext = np.median(meas["extent"][meas["seen"]], 0)
     for i in range(len(take)):
         fr = take.frame(i)

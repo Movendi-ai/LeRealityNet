@@ -53,7 +53,7 @@ from . import sim
 from .cloud import CloudFrame, cluster, default_rig, remove_support, render_frame, support_tolerance
 from .data import EpisodeSet
 from .loop import GATE_99, Tracker
-from .model import OUT, default_checkpoint, load, output_paths
+from .model import CHECKPOINTS, OUT, V21, load, output_paths
 from .multi import associate
 from .pointenc import P_SCALE, PointObsNet, object_features
 from .predict import T
@@ -450,7 +450,7 @@ def main() -> None:
     ap.add_argument("--test-scenes", type=int, default=50)
     ap.add_argument("--steps", type=int, default=4000)
     ap.add_argument("--world", default="v0", choices=sim.WORLDS)
-    ap.add_argument("--process", help="process-model checkpoint (default: v2.1)")
+    ap.add_argument("--process", help="process-model checkpoint (default: v2.1 in world v0, v3 in v1)")
     ap.add_argument("--measure", choices=("pointobs", "objectnet"), default=None,
                     help="measurement model (default: pointobs in world v0, objectnet in v1)")
     ap.add_argument("--publish", action="store_true")
@@ -474,7 +474,8 @@ def main() -> None:
         obs_net.eval()
     else:
         obs_net = load_obs_net()
-    pred = load(a.process or default_checkpoint(), torch.device("cpu"))
+    a.process = a.process or (V21 if a.world == "v0" else CHECKPOINTS / "v3_s0.pt")
+    pred = load(a.process, torch.device("cpu"))
     rows = []
     for cond, kick in (("clean", 0.0), ("pushed", 0.5)):
         ep = sim.simulate_groups(a.test_scenes, K, seed=2, kick_frac=kick, world=a.world)
@@ -490,7 +491,7 @@ def main() -> None:
                                                        f"{k_} {v}" for k_, v in r.items()), flush=True)
     rep = {"harness": "lrn.attend", "date": _dt.datetime.now().isoformat(timespec="minutes"),
            "train_scenes": a.train_scenes, "test_scenes": a.test_scenes, "steps": a.steps, "rows": rows}
-    rep.update(world=a.world, process=str(a.process or default_checkpoint()), measure=type(obs_net).__name__)
+    rep.update(world=a.world, process=str(a.process), measure=type(obs_net).__name__)
     js, md = output_paths(a.publish, f"attend{sfx}")
     js.write_text(json.dumps(rep, indent=1))
     L = [f"# Attention attribution vs clusters (point clouds, several bodies, world {a.world})", "",

@@ -30,7 +30,7 @@ the first experiments, with exact ground truth and honest baselines:
 
 - **The world.** Small boxes fall, bounce, ride a moving belt and drop off its end. Every trajectory
   has its own hidden gravity (1-25 m/s²), belt speed, restitution and friction.
-- **The model (v2.1).** Each body carries a **persistent latent state** of 64 numbers, updated
+- **The model (v2.1; v3 also reads the shape and the guide rails of world v1).** Each body carries a **persistent latent state** of 64 numbers, updated
   every frame by a recurrent cell (GRU) from what the loop just learned about the body. A small
   head reads the next acceleration and its uncertainty from that state and the local geometry. That
   output is exactly the control input and process noise of a Kalman filter. The model never re-reads
@@ -43,6 +43,13 @@ Everything runs on a CPU: about two hours to train one model, and under a minute
 The world is simulated, so the ground truth is exact and nothing needs downloading.
 
 ## Results (v2.1, 3 seeds, held-out test sets)
+
+The current release is **v3** (package 0.3.0, `checkpoints/v3/`). On the v0 world it matches v2.1
+(0.5 s forecast p50 2.09 mm against 2.05 mm; both are in [docs/results.md](docs/results.md)), so the
+v0 tables below are v2.1's. In world v1, where half the bodies roll and belts have guide rails, v3
+cuts v2.1's error from 8.0 to 4.4 mm (spheres: 23.5 to 7.1 mm), and identity after a 1 s occlusion
+goes from 0.87 to 0.95 ([docs/results_gate_v1.md](docs/results_gate_v1.md),
+[docs/results_loop_v1.md](docs/results_loop_v1.md)).
 
 **Where will it be?** Median position error over 100,000 test windows. Every baseline starts from
 a least-squares fit whose length was chosen on validation (`python -m lrn.baselines`).
@@ -243,7 +250,8 @@ pytest -q                             # 31 tests, under a minute
 On Linux without a GPU, install the CPU build of torch first (a much smaller download):
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
 
-**See it.** The shipped checkpoints in `checkpoints/v2.1/` are used when you have not trained your own.
+**See it.** The shipped checkpoints in `checkpoints/v3/` are used when you have not trained your own
+(`checkpoints/v2.1/` holds the previous release, trained on world v0 only).
 
 ```bash
 python examples/tour.py               # about 1 s: one box through an occlusion and a push, frame by frame
@@ -258,7 +266,8 @@ to scrub, or press play.
 **Train it.**
 
 ```bash
-python -m lrn.train --seed 0          # v2.1 (latent, 20k steps), about 2 h on a laptop CPU -> out/models/learned_s0.pt
+python -m lrn.train --seed 0 --world v1   # v3 (latent, world v1, 20k steps), 2-4 h on a laptop CPU -> out/models/learned_s0.pt
+python -m lrn.train --seed 0          # v2.1: the same on world v0
 python -m lrn.train --seed 0 --g-given   # the ceiling: gravity handed to the network
 python -m lrn.train --seed 0 --arch mlp --steps 10000  # v1.1: the window MLP with a residual on a parabola (~40 min)
 ```

@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## Model v3: package 0.3.0 (25 Sep 2026)
+
+- **Model v3** (`checkpoints/v3/`, the new default): v2.1's architecture, trained on world v1, and
+  reading its geometry (shape, guide rails). World v0: 0.5 s forecast 2.09 mm against v2.1's
+  2.05 mm (within the pre-registered 5 %). World v1: 4.4 mm against 8.0 mm (spheres 7.1 against
+  23.5 mm); identity after a 1 s occlusion 0.95 against 0.87; filtered error 0.61 against 0.88 mm.
+  On the first real take (a fruit rolling between rails) the 0.5 s error drops from 82 to 45 mm;
+  constant velocity is 36 mm. `v3_shape_blind_s0` is the ablation.
 
 - **`lrn/cloud.py`:** synthetic stereo point clouds (two depth cameras, visible faces only, noise
   growing with distance squared, exact occlusion), a classical frontend (support removal, voxel

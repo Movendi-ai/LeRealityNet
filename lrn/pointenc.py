@@ -179,7 +179,7 @@ def loop_eval(net: PointObsNet, class_sigma: np.ndarray, n: int = 60, seed: int 
     variance) vs learned measurement (R = its own sigma^2), with constant velocity and v2.1."""
     from .hypotheses import forecast_from, snapshot
     from .loop import Tracker
-    from .model import default_checkpoint, load
+    from .model import V21, load
     from .predict import ConstantVelocity, T
     ep = sim.simulate(n, seed=seed)
     rng = np.random.default_rng(seed + 50)
@@ -192,7 +192,7 @@ def loop_eval(net: PointObsNet, class_sigma: np.ndarray, n: int = 60, seed: int 
     scene = torch.from_numpy(ep.scene)
     seen = torch.from_numpy(np.stack([s["seen"] for s in seqs]))
     models = {"cv": (ConstantVelocity(), {"q_scale": 1.0, "sigma_a": 10.0}),
-              "v2.1": (load(default_checkpoint(), torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})}
+              "v2.1": (load(V21, torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})}
     out = {"n": n, "observed_frac": seen[:, T:].float().mean().item()}
     for src in ("centroid", "learned"):
         z = torch.from_numpy(np.stack([s[src] for s in seqs]))

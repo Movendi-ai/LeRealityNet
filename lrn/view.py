@@ -88,7 +88,7 @@ def main() -> None:
     ap.add_argument("--traj", type=int, nargs="*", help="test trajectory ids (default: showcase)")
     ap.add_argument("--models", nargs="*",
                     help="checkpoints (default: out/models/learned_s0.pt and learned_g_s0.pt if present, "
-                         "else checkpoints/v2.1)")
+                         "else the shipped release)")
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--sigma30", action="store_true",
                     help="also draw the 1-sigma ellipsoid at h = 30 (conservative: 1-sigma coverage 0.88)")
@@ -111,9 +111,12 @@ def main() -> None:
     trajs = a.traj or showcase(ep)
     if a.models is not None:
         paths = [Path(p) for p in a.models]
-    else:                           # your seed-0 models if trained, else the shipped v2.1 ones
-        root = OUT / "models" if (OUT / "models" / "learned_s0.pt").exists() else CHECKPOINTS
-        paths = [p for p in (root / "learned_s0.pt", root / "learned_g_s0.pt") if p.exists()]
+    else:                           # your seed-0 models if trained, else the shipped release's
+        if (OUT / "models" / "learned_s0.pt").exists():
+            paths = [p for p in (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt")
+                     if p.exists()]
+        else:                       # the release, and the v2.1 ceiling (gravity given)
+            paths = [CHECKPOINTS / "v3_s0.pt", CHECKPOINTS.parent / "v2.1" / "learned_g_s0.pt"]
     print("models:", ", ".join(str(p) for p in paths), flush=True)
     preds = [ConstantVelocity(), Ballistic(), QuadraticFit()]
     names = ["cv", "bal_g", "ca"]

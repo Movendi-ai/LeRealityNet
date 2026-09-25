@@ -32,7 +32,7 @@ ROOT = OUT.parent
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models, else checkpoints/v2.1)")
+    ap.add_argument("--models", nargs="*", help="checkpoints (default: out/models, else the shipped release)")
     ap.add_argument("--q-scale", type=float, default=2.0, help="loop noise scale, x2 for every model")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()

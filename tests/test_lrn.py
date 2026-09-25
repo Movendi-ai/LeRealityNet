@@ -364,7 +364,7 @@ def test_take_format_round_trip_and_tracking(tmp_path):
     err = np.linalg.norm(tk.from_model(meas["centroid"][seen]) - truth[seen], axis=1)
     assert np.median(err) < 0.03
     rows = take.evaluate(tk, meas, x_end=float(ep.scene[0, S["x_end"]]))
-    assert {r["process_model"] for r in rows} == {"constant velocity", "v2.1"}
+    assert {r["process_model"] for r in rows} == {"constant velocity", "v2.1", "v3"}
 
 
 def test_take_loop_at_30_fps_matches_60_fps():
@@ -377,7 +377,7 @@ def test_take_loop_at_30_fps_matches_60_fps():
         ep = sim.simulate(200, frames=180, seed=11)
         i = next(j for j in range(200) if ep.contact[j, 30:].all() and ep.pos[j, 30:, 0].max()
                  < ep.scene[j, S["x_end"]])
-        net = load(CHECKPOINTS / "learned_s0.pt", CPU)
+        net = load(CHECKPOINTS / "v3_s0.pt", CPU)
         sc = take.scene_vector(ep.scene[i, [S["hx"], S["hy"], S["hz"]]], float(ep.scene[i, S["x_end"]]),
                                float(ep.scene[i, S["z_floor"]]))
         errs = {}
@@ -464,7 +464,7 @@ def test_self_supervised_objective_uses_observations_only(tmp_path, monkeypatch)
     assert d.seen.float().mean() == 0.5 and d.every == 2
     assert (d.z[:, 1:-1:2] - (d.z[:, 0:-2:2] + d.z[:, 2::2]) / 2).abs().max() < 1e-5   # linear fill
     monkeypatch.setattr(selfsup, "OUT", tmp_path)
-    net, path = selfsup.fine_tune(str(model.CHECKPOINTS / "learned_s0.pt"), d, steps=3, batch=8)
+    net, path = selfsup.fine_tune(str(model.V21), d, steps=3, batch=8)
     assert path.exists()
     meas = {"seen": np.array([False, True, True, False, True]),
             "centroid": np.arange(15, dtype=np.float32).reshape(5, 3)}

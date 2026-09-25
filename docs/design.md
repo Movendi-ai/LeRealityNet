@@ -476,6 +476,70 @@ reader, the frame rate or the measurement. Closing it needs:
 - self-supervised training on real takes, where the loop scores its own predictions against the
   next observations: the same objective as in simulation, with observations in place of truth.
 
+## World v1 and model v3: rotation, guide rails (25 Sep 2026)
+
+**Why.** The first real take's object is not a box but a round fruit, about 7.5 cm across (seen in
+its coloured points). It rolls: a rolling ball does not snap to the belt's speed, it keeps a speed
+of its own relative to the belt. It also bounces between the guide rails of a belt channel about
+21 cm wide. At its two widest swings its centre stops 4 mm short of a rail and turns back.
+- Fitting the simulator to the track, a rolling sphere with ordinary friction (0.5) and rolling
+  resistance 0.02 fits as well as a sliding box needed with an implausible friction of 0.01.
+- Adding the rails cuts the sideways error from 37 to 26 mm.
+- The rest (rail contacts changing the fruit's spin, a fruit that is not a sphere) the simulator
+  does not model.
+
+**World v1** (benchmark v1, `docs/benchmark.md`; the v0 sets are bit-identical):
+- half the bodies are rolling spheres (contact friction spins them up; rolling resistance is
+  hidden);
+- boxes spin about the vertical axis;
+- half the belts run between guide rails;
+- the renderer draws turned boxes, spheres and rails;
+- ObjectNet (`lrn/objects.py`) measures kind (97.6 %) and heading (2 degrees).
+
+**Model v3** is v2.1's architecture, and it also reads v1's geometry: the shape (sphere or box, as
+given or as measured) and the rails (whether they are there, the distance to each, their height).
+It is trained on world v1 (20k steps, 3 seeds, about 4 h each on a laptop CPU, running together).
+The ablation `v3_shape_blind` reads the rails but not the shape.
+
+**Pre-registered checks, all passed:**
+
+| check | v2.1 (3 seeds) | v3 (3 seeds) |
+|---|---|---|
+| world v0 gate, 0.5 s p50 (no regression: at most 1.05 x) | 2.05 mm | 2.09 mm (1.02 x) |
+| world v1 gate, 0.5 s p50: all / spheres / boxes | 8.0 / 23.5 / 1.9 mm | **4.4 / 7.1 / 2.0 mm** |
+| world v1 loop: identity after a 1 s occlusion | 0.87 | **0.95** |
+| world v1 loop: filtered error p50 | 0.88 mm | **0.61 mm** |
+| world v1 loop: surprise AUROC (pushes vs landings) | 0.971 | **0.986** |
+
+`docs/results_gate_v1.md`, `docs/results_loop_v1.md`. On v0, v3 is better in free flight (7.6 vs
+8.7 mm) and slightly worse on bounces (38.1 vs 37.1 mm). Also measured with v3 in world v1:
+- **attention with ObjectNet measurements**, sizes and kinds measured (`docs/results_attend_v1.md`):
+  96.6 % correct on clean scenes and 94.6 % under pushes, against 94.5 % and 89.4 % for clusters
+  with the tuned gate;
+- **motion states** (`docs/results_states_v1.md`): balanced accuracy 0.94 with the memory, 0.81
+  from the filter's state.
+
+**The shape input.** In simulation it helps a little on spheres: 7.1 mm against 7.4 mm for the
+shape-blind ablation. The memory infers rolling from the motion.
+
+**On the real take** (0.5 s forecast from the centroid; v3 is told a sphere between rails 21 cm apart):
+
+| model | p50 | p90 | reappearance after a 0.5 s hide |
+|---|---|---|---|
+| constant velocity | **36 mm** | 79 mm | 22 mm, in the gate |
+| v2.1 | 82 mm | 167 mm | 90 mm, outside |
+| v3 (3 seeds) | 45 mm | **70-81 mm** | **15-40 mm, in the gate** |
+| v3 shape-blind | 43 mm | 81 mm | 18 mm, in the gate |
+| v3 told "box" | 60-75 mm | 91-106 mm | 62-82 mm, mostly outside |
+
+- v3 almost halves v2.1's error on real data and ties constant velocity at p90. It still loses at
+  the median.
+- The shape-blind model is as good as v3 told the right kind. Telling v3 the wrong kind costs
+  about 16 mm beyond the size change that comes with it. So the kind must be right, and the kind
+  head reads it right on this take (P(sphere) 0.84-0.92). On this take, it is not the source of
+  the gain.
+- One take, one object: a diagnosis, not a result. Held-out takes are needed.
+
 ## Self-supervised training on observations (25 Sep 2026)
 
 **Why.** Real takes have no ground truth. A reality model does not need it: every observation is

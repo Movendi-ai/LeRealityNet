@@ -160,7 +160,7 @@ def results_md(rep: dict) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="*",
-                    help="checkpoints (default: out/models/*.pt, else the shipped checkpoints/v2.1)")
+                    help="checkpoints (default: out/models/*.pt, else the shipped release, checkpoints/v3)")
     ap.add_argument("--groups", type=int, default=500)
     ap.add_argument("--publish", action="store_true",
                     help="write results/multi.json and docs/results_multi.md (the published tables)")

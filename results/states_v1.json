@@ -1,0 +1,40 @@
+{
+ "harness": "lrn.states",
+ "model": "checkpoints/v3/v3_s0.pt",
+ "world": "v1",
+ "n": 3000,
+ "rows": {
+  "filter state": {
+   "accuracy": 0.763785719871521,
+   "balanced_accuracy": 0.810167253077383,
+   "recall": {
+    "static": 0.9838515304892745,
+    "carried": 0.6508987161198289,
+    "moving": 0.8855907047748283,
+    "airborne": 0.7203280609256004
+   },
+   "share": {
+    "static": 0.09878571331501007,
+    "carried": 0.41726189851760864,
+    "moving": 0.28073808550834656,
+    "airborne": 0.20321428775787354
+   }
+  },
+  "filter state + memory h": {
+   "accuracy": 0.9491190314292908,
+   "balanced_accuracy": 0.9387280791227903,
+   "recall": {
+    "static": 0.8794890335020487,
+    "carried": 0.9565763195435093,
+    "moving": 0.9436858620982105,
+    "airborne": 0.9751611013473931
+   },
+   "share": {
+    "static": 0.09878571331501007,
+    "carried": 0.41726189851760864,
+    "moving": 0.28073808550834656,
+    "airborne": 0.20321428775787354
+   }
+  }
+ }
+}
