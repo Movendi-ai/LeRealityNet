@@ -117,17 +117,34 @@ flagged at the threshold that catches 95 % of pushes. It only says how surprisin
 (push), a changed property (restitution, friction), or a sensor fault (teleport). Can it adapt
 online after a change in physics, instead of flagging every later frame?
 
-## 7. The next world (benchmark v1)
+## 7. The next world
 
-Each of these needs a simulator extension and a new benchmark version (see `docs/benchmark.md`,
-Versioning). Point-cloud observations have started: `lrn/cloud.py` renders two stereo depth cameras
-and runs a classical frontend (82 % detected, 17 mm median centroid bias). A learned measurement
-model (`lrn/pointenc.py`) and attention attribution with track births (`lrn/attend.py`) follow
-(`docs/design.md`).
-- rotation (full 6-DoF);
+Benchmark v1 exists: rotation (rolling spheres, boxes spinning about the vertical axis) and guide
+rails (`docs/benchmark.md`). Point clouds exist too: a synthetic stereo rig, learned measurement,
+attention attribution and track births (`docs/design.md`). Still open, each needing a simulator
+extension and a new benchmark version:
 - collisions between bodies;
-- track death, and re-identification of a born track with a lost one (births exist);
-- point-cloud observations, with model points in place of one centroid per body;
-- sim-to-real on a real conveyor.
+- tumbling (boxes rotating about horizontal axes), and rail contact that changes a rolling sphere's
+  spin;
+- track death, and re-identification of a born track with a lost one (births exist).
+
+## 8. Sim to real
+
+The first real take (`docs/design.md`, "Real takes") is a round fruit rolling on a belt and
+bouncing between guide rails. With no ground truth, the loop scores itself against observations it
+has not yet seen (`lrn/take.py`).
+
+- **Dynamics.** Constant velocity forecasts 0.5 s with a 36 mm median error. v2.1 (boxes, no rails)
+  gets 82 mm; a shape- and rail-aware model trained on world v1 (v3), told it sees a sphere between
+  rails, gets less (see the v1 results). What is left: rail contacts that change a rolling fruit's
+  spin, a fruit that is not a sphere, and a cold start (the model has about 10 frames to infer the
+  belt speed and rolling resistance).
+- **Measurement.** ObjectNet reads the real fruit as a sphere (P = 0.84-0.92) with a plausible size,
+  but on real points its centre jitters about twice as much as the raw centroid and its sigma is
+  about 1.6 times too small. Rails, segmentation noise and non-spherical objects in the synthetic
+  training are the obvious next step.
+- **Learning from real takes.** Self-supervised fine-tuning on observations matches supervised
+  fine-tuning in simulation (`docs/results_selfsup.md`). The number to beat is constant velocity on
+  held-out real takes; the missing ingredient is more takes, varied in objects, speeds and paths.
 
 Proposals are welcome as issues before code.
