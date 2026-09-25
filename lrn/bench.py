@@ -6,7 +6,7 @@
 
 A predictor is any object with `name` and `accel(hist, v, scene) -> (a, sigma_a or None)`:
 hist (B, 32, 3) positions (observed, then its own predictions), v (B, 3) the current velocity,
-scene (B, 9) the trajectory's scene row (use only the geometry: x_end, z_floor, hx, hy, hz; the
+scene (B, 11) the trajectory's scene row (use only the geometry: x_end, z_floor, hx, hy, hz, shape; the
 columns g, vb, e, mu are the hidden physics and reading them is cheating, except for a declared
 ceiling). Optionally `init_state(hist, scene) -> (dp, sigma_p, dv, sigma_v)` to correct the start.
 See examples/custom_predictor.py.
@@ -26,21 +26,23 @@ PUSH_SEED, PUSH_NOISE = 4, 404
 WINDOW_SEED = 2024
 
 
-def forecast(pred, n_test: int = 2000, windows: int = 100000) -> dict:
+def forecast(pred, n_test: int = 2000, windows: int = 100000, world: str = "v0") -> dict:
     """Open-loop position error p50/p90 (mm) by regime at h = 8 and h = 30, and calibration."""
-    es = EpisodeSet(sim.simulate(n_test, seed=TEST_SEED), torch.device("cpu"), noise_seed=TEST_NOISE)
+    es = EpisodeSet(sim.simulate(n_test, seed=TEST_SEED, world=world), torch.device("cpu"),
+                    noise_seed=TEST_NOISE)
     traj, t = es.sample_index(windows, torch.Generator().manual_seed(WINDOW_SEED))
     return evaluate(pred, es, traj, t)
 
 
-def loop_suite(pred, key: str | None = None, grid=None, n_test: int = 2000, n_val: int = 1000) -> dict:
+def loop_suite(pred, key: str | None = None, grid=None, n_test: int = 2000, n_val: int = 1000,
+               world: str = "v0") -> dict:
     """Run the predictor as the process model of the Kalman loop. One noise scalar is tuned on the
     validation set (key "sigma_a" for predictors without a sigma, "q_scale" for those with one)."""
     with torch.no_grad():
         dev = torch.device("cpu")
-        es_val = EpisodeSet(sim.simulate(n_val, seed=VAL_SEED), dev, noise_seed=VAL_NOISE)
-        es = EpisodeSet(sim.simulate(n_test, seed=TEST_SEED), dev, noise_seed=TEST_NOISE)
-        ep_k = sim.simulate(n_test, seed=PUSH_SEED, kick_frac=0.5)
+        es_val = EpisodeSet(sim.simulate(n_val, seed=VAL_SEED, world=world), dev, noise_seed=VAL_NOISE)
+        es = EpisodeSet(sim.simulate(n_test, seed=TEST_SEED, world=world), dev, noise_seed=TEST_NOISE)
+        ep_k = sim.simulate(n_test, seed=PUSH_SEED, kick_frac=0.5, world=world)
         es_k = EpisodeSet(ep_k, dev, noise_seed=PUSH_NOISE)
         if key is None:
             if getattr(pred, "recurrent", False):

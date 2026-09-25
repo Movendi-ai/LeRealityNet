@@ -369,6 +369,7 @@ def main() -> None:
     ap.add_argument("--n-val", type=int, default=1000)
     ap.add_argument("--publish", action="store_true",
                     help="write results/loop.json and docs/results_loop.md (the published tables)")
+    ap.add_argument("--world", default="v0", choices=sim.WORLDS, help="v1: rotation (-> loop_v1)")
     a = ap.parse_args()
     from .bench import loop_suite
     torch.set_grad_enabled(False)
@@ -378,15 +379,15 @@ def main() -> None:
     entries += [(p.stem, load(p, dev)) for p in paths]
     models = []
     for name, pred in entries:
-        m = {"name": name, **loop_suite(pred, n_test=a.n_test, n_val=a.n_val)}
+        m = {"name": name, **loop_suite(pred, n_test=a.n_test, n_val=a.n_val, world=a.world)}
         models.append(m)
         ids = " ".join(f"{m['persistence'][str(K)]['all']['identity']:.2f}" for K in GAPS)
         print(f"{name:>14s} {m['tuned_key']}={m['tuned']:<5g} identity K={GAPS}: {ids}  surprise "
               f"AUROC(landings) {m['surprise']['auroc_vs_landings']:.3f}  filter p50 "
               f"{m['filtering']['post_p50_mm']:.2f} mm", flush=True)
     rep = {"harness": "lrn.loop", "date": _dt.datetime.now().isoformat(timespec="minutes"),
-           "n_test": a.n_test, "n_val": a.n_val, "gaps": GAPS, "models": models}
-    js, md = output_paths(a.publish, "loop")
+           "n_test": a.n_test, "n_val": a.n_val, "gaps": GAPS, "world": a.world, "models": models}
+    js, md = output_paths(a.publish, "loop" if a.world == "v0" else f"loop_{a.world}")
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))
     print(f"-> {js.relative_to(ROOT)}, {md.relative_to(ROOT)}")

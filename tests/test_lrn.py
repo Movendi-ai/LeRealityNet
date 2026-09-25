@@ -388,3 +388,68 @@ def test_take_loop_at_30_fps_matches_60_fps():
         assert errs[2] < 10 and errs[2] < 3 * errs[1] + 2
     finally:
         torch.set_grad_enabled(True)
+
+
+def _one_body(shape: float, vb: float = 0.5, crr: float = 0.0) -> np.ndarray:
+    sc = np.zeros((1, len(S)))
+    sc[:, S["x_end"]], sc[:, S["z_floor"]] = 10.0, -1.0
+    sc[:, [S["hx"], S["hy"], S["hz"]]] = 0.03
+    sc[:, S["g"]], sc[:, S["vb"]], sc[:, S["mu"]], sc[:, S["e"]] = 9.81, vb, 0.5, 0.3
+    sc[:, S["shape"]], sc[:, S["crr"]] = shape, crr
+    return sc
+
+
+def test_world_v1_rolling_sphere_and_spinning_box():
+    """A solid sphere set down at rest on a moving belt rolls away at 2/7 of the belt speed (the
+    textbook result), rolling resistance then brings it to the belt's speed, and a box's spin dies
+    under friction torque. World v0 has no rotation at all."""
+    sc = _one_body(1.0)
+    p, v, w, yaw = np.array([[0.0, 0.0, 0.03]]), np.zeros((1, 3)), np.zeros((1, 3)), np.zeros(1)
+    for _ in range(240):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS, w, yaw)
+    assert abs(v[0, 0] - 2 / 7 * 0.5) < 1e-3 and abs(w[0, 1] - (v[0, 0] - 0.5) / 0.03) < 1e-2
+    sc[:, S["crr"]] = 0.02
+    for _ in range(240 * 4):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS, w, yaw)
+    assert abs(v[0, 0] - 0.5) < 1e-3
+    sc = _one_body(0.0)
+    p, v, w = np.array([[0.0, 0.0, 0.03]]), np.array([[0.5, 0.0, 0.0]]), np.array([[0.0, 0.0, 5.0]])
+    for _ in range(40):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS, w, yaw)
+    assert w[0, 2] == 0.0 and yaw[0] != 0.0
+    e0, e1 = sim.simulate(50, seed=4), sim.simulate(50, seed=4, world="v1")
+    assert e0.yaw is None and (e0.scene[:, S["shape"]] == 0).all()
+    assert e1.yaw.shape == (50, 180) and 0 < (e1.scene[:, S["shape"]] == 1).mean() < 1
+    assert np.isfinite(e1.pos).all()
+
+
+def test_render_spheres_and_turned_boxes():
+    from lrn.cloud import default_rig, render_frame
+    c = np.array([[0.2, -0.1, 0.03], [0.5, 0.1, 0.03]])
+    half = np.array([[0.03, 0.03, 0.03], [0.04, 0.015, 0.03]])
+    pts, lab, _ = render_frame(default_rig(), c, half, 1.2, -0.5, np.random.default_rng(0),
+                               yaw=np.array([0.0, 0.7]), shape=np.array([1, 0]))
+    r = np.linalg.norm(pts[lab == 0] - c[0], axis=1)
+    assert (lab == 0).sum() > 30 and abs(np.median(r) - 0.03) < 0.004
+    q = pts[lab == 1] - c[1]
+    rot = np.array([[np.cos(0.7), np.sin(0.7)], [-np.sin(0.7), np.cos(0.7)]])
+    local = q[:, :2] @ rot.T                                     # into the box's own frame
+    assert np.percentile(np.abs(local[:, 1]), 95) < 0.015 + 0.01
+
+
+def test_object_net_and_shape_aware_model_run():
+    from lrn import objects
+    from lrn.cloud import default_rig
+    from lrn.latent import LatentNet
+    from lrn.loop import Tracker
+    ep = sim.simulate_groups(3, 4, frames=60, seed=5, world="v1")
+    d = objects.build(ep, 4, range(3), range(30, 60, 10), 0, [default_rig()])
+    assert len(d["feat"]) > 10 and set(d["sphere"].unique().tolist()) <= {0.0, 1.0}
+    net = objects.train(d, steps=30, batch=32)
+    assert objects.score(net, d)["n"] == len(d["feat"])
+    lat = LatentNet(shape_aware=True)
+    es = EpisodeSet(ep, CPU, noise_seed=0)
+    with torch.no_grad():
+        trk = Tracker(lat, es.obs[:, :32], es.scene)
+        trk.predict()
+    assert torch.isfinite(trk.p).all()

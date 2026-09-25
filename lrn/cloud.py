@@ -83,20 +83,54 @@ def _ray_box(o: np.ndarray, d: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np
     return np.where(hit, tmin, np.inf)
 
 
+def _ray_obox(o: np.ndarray, d: np.ndarray, c: np.ndarray, half: np.ndarray, yaw: np.ndarray) -> np.ndarray:
+    """Boxes turned by yaw about z. o (3,), d (R, 3), c/half (K, 3), yaw (K,) -> (K, R)."""
+    cy, sy = np.cos(yaw), np.sin(yaw)
+    rot = np.zeros((len(c), 3, 3))                       # world -> box frame: R_z(-yaw)
+    rot[:, 0, 0], rot[:, 0, 1], rot[:, 1, 0], rot[:, 1, 1], rot[:, 2, 2] = cy, sy, -sy, cy, 1.0
+    ol = np.einsum("kij,kj->ki", rot, o[None] - c)       # (K, 3)
+    dl = np.einsum("kij,rj->kri", rot, d)                # (K, R, 3)
+    inv = 1.0 / np.where(np.abs(dl) < 1e-12, 1e-12, dl)
+    t1 = (-half[:, None] - ol[:, None]) * inv
+    t2 = (half[:, None] - ol[:, None]) * inv
+    tmin = np.minimum(t1, t2).max(-1)
+    tmax = np.maximum(t1, t2).min(-1)
+    hit = (tmax >= np.maximum(tmin, 0.0)) & (tmin > 1e-6)
+    return np.where(hit, tmin, np.inf)
+
+
+def _ray_sphere(o: np.ndarray, d: np.ndarray, c: np.ndarray, r: np.ndarray) -> np.ndarray:
+    """Spheres. o (3,), d (R, 3) unit, c (K, 3), r (K,) -> nearest entry distance (K, R)."""
+    oc = o[None] - c                                     # (K, 3)
+    b = d @ oc.T                                         # (R, K)
+    cc = (oc * oc).sum(1) - r * r
+    disc = b * b - cc[None]
+    t = -b - np.sqrt(np.maximum(disc, 0.0))
+    return np.where((disc >= 0) & (t > 1e-6), t, np.inf).T
+
+
 def render_frame(cams: list[StereoCamera], centers: np.ndarray, half: np.ndarray, x_end: float,
-                 z_floor: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """One instant. centers, half (k, 3). -> points (M, 3), labels (M,), camera id (M,)."""
+                 z_floor: float, rng: np.random.Generator, yaw: np.ndarray | None = None,
+                 shape: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One instant. centers, half (k, 3); yaw (k,) box headings, shape (k,) 0 box / 1 sphere of
+    radius half[:, 2] (world v1; default: axis-aligned boxes). -> points (M, 3), labels (M,),
+    camera id (M,)."""
     pts, labs, cids = [], [], []
-    boxes_lo = np.concatenate([centers - half,
-                               [[BELT_START, -BELT_HALF_W, z_floor]],          # belt block (top at 0)
-                               [[x_end, -FLOOR_HALF_W, z_floor - 0.001]]])      # floor (a 1 mm slab)
-    boxes_hi = np.concatenate([centers + half,
-                               [[x_end, BELT_HALF_W, 0.0]],
-                               [[x_end + FLOOR_LEN, FLOOR_HALF_W, z_floor]]])
     k = len(centers)
+    yaw = np.zeros(k) if yaw is None else np.asarray(yaw, float)
+    sph = np.zeros(k, bool) if shape is None else np.asarray(shape) == 1
+    sup_lo = np.array([[BELT_START, -BELT_HALF_W, z_floor],          # belt block (top at 0)
+                       [x_end, -FLOOR_HALF_W, z_floor - 0.001]])      # floor (a 1 mm slab)
+    sup_hi = np.array([[x_end, BELT_HALF_W, 0.0],
+                       [x_end + FLOOR_LEN, FLOOR_HALF_W, z_floor]])
     for ci, cam in enumerate(cams):
         o, d = cam.rays()
-        t = _ray_box(o, d, boxes_lo, boxes_hi)                               # (k + 2, R)
+        tb = np.full((k, len(d)), np.inf)
+        if (~sph).any():
+            tb[~sph] = _ray_obox(o, d, centers[~sph], half[~sph], yaw[~sph])
+        if sph.any():
+            tb[sph] = _ray_sphere(o, d, centers[sph], half[sph, 2])
+        t = np.concatenate([tb, _ray_box(o, d, sup_lo, sup_hi)])            # (k + 2, R)
         which = t.argmin(0)
         dist = t.min(0)
         ok = np.isfinite(dist) & (dist < MAX_RANGE) & (rng.random(len(d)) > cam.dropout)
@@ -149,9 +183,11 @@ def render_scene(ep: Episodes, group: int, k: int, frames: range | None = None,
     frames = frames or range(ep.pos.shape[1])
     rng = np.random.default_rng(seed)
     out = []
+    shape = ep.scene[ids][:, S["shape"]]
     for f in frames:
+        yaw = ep.yaw[ids, f] if ep.yaw is not None else None
         p, lab, cid = render_frame(cams, ep.pos[ids, f], half, float(sc[S["x_end"]]),
-                                   float(sc[S["z_floor"]]), rng)
+                                   float(sc[S["z_floor"]]), rng, yaw, shape)
         out.append(CloudFrame(t=f * DT, points=p, labels=lab, camera=cid))
     return CloudSequence(out, float(sc[S["x_end"]]), float(sc[S["z_floor"]]),
                          ep.pos[ids][:, list(frames)], half, {"cameras": [c.__dict__ for c in cams]})

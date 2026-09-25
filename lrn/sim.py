@@ -1,6 +1,11 @@
 """The miniature world: boxes falling, bouncing and riding a belt that ends in a drop to the floor.
 
-Translation only (no rotation yet), one body per trajectory, bodies never touch each other. The
+Two worlds share this code. World v0 (the benchmark v0 world, unchanged): boxes, translation only.
+World v1 adds rotation: half the bodies are spheres that ROLL (friction at the contact point spins
+them up, a rolling sphere keeps the speed it has relative to the belt, and rolling resistance
+slowly brings it to the belt's), and boxes spin about the vertical axis (a yaw rate that friction
+torque damps in contact; the spin does not change the box's path). One body per trajectory,
+bodies never touch each other. The
 physical parameters are hidden: gravity g in 1..25 m/s^2 (deliberately not 9.81, so it must be
 inferred), the belt speed, restitution and friction are drawn per trajectory and never given to the
 network (except g in the "g given" ceiling row).
@@ -19,8 +24,10 @@ FPS = 60
 DT = 1.0 / FPS
 SUBSTEPS = 4
 
-# columns of the per-trajectory scene array
-SCENE_COLS = ("x_end", "z_floor", "hx", "hy", "hz", "g", "vb", "e", "mu")
+# columns of the per-trajectory scene array (shape: 0 box, 1 sphere of radius hz; crr: rolling
+# resistance of a sphere; both 0 in world v0)
+SCENE_COLS = ("x_end", "z_floor", "hx", "hy", "hz", "g", "vb", "e", "mu", "shape", "crr")
+WORLDS = ("v0", "v1")
 S = {name: i for i, name in enumerate(SCENE_COLS)}
 
 REST_VZ = 0.15  # m/s: a bounce slower than this is absorbed (the body settles)
@@ -33,6 +40,8 @@ class Episodes:
     scene: np.ndarray    # (N, len(SCENE_COLS)) float32
     kick_frame: np.ndarray | None = None  # (N,) int, frame of an unphysical push (-1: none)
     kick_dv: np.ndarray | None = None     # (N, 3) float32, the push (m/s)
+    yaw: np.ndarray | None = None         # (N, F) float32, box heading about z, rad (world v1)
+    omega: np.ndarray | None = None       # (N, F, 3) float32, angular velocity, rad/s (world v1)
 
     def __len__(self) -> int:
         return len(self.pos)
@@ -84,8 +93,10 @@ def sample_initial(scene: np.ndarray, rng: np.random.Generator) -> tuple[np.ndar
     return p, v
 
 
-def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float) -> np.ndarray:
-    """One substep in place; returns the contact flag."""
+def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float, w: np.ndarray | None = None,
+         yaw: np.ndarray | None = None) -> np.ndarray:
+    """One substep in place; returns the contact flag. w (N, 3) and yaw (N,): the angular state
+    (world v1); without them, bodies do not rotate (world v0)."""
     g, hz, e, mu = (scene[:, S[k]] for k in ("g", "hz", "e", "mu"))
     x_end, vb = scene[:, S["x_end"]], scene[:, S["vb"]]
 
@@ -108,19 +119,136 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float) -> np.ndar
         v[c & (v[:, 2] < REST_VZ), 2] = 0.0
         # Coulomb friction toward the surface velocity (belt: +vb along x, floor: 0)
         u = np.where(p[:, 0] < x_end, vb, 0.0)
+        if w is None:
+            rel = v[:, :2].copy()
+            rel[:, 0] -= u
+            speed = np.linalg.norm(rel, axis=1)
+            dv = np.minimum(speed, mu * g * dts)
+            scale = np.where(speed > 1e-9, dv / np.maximum(speed, 1e-9), 0.0)
+            v[c, :2] -= rel[c] * scale[c, None]
+        else:
+            _contact_rotation(v, w, scene, u, c, dts)
+    if w is not None:
+        yaw += w[:, 2] * dts
+    return contact
+
+
+def _contact_rotation(v: np.ndarray, w: np.ndarray, scene: np.ndarray, u: np.ndarray, c: np.ndarray,
+                      dts: float) -> None:
+    """Friction for rotating bodies in contact (c), in place.
+    Sphere (radius r = hz, solid, I = 2/5 m r^2): the contact point moves at v + w x (0, 0, -r) =
+    (vx - r wy, vy + r wx). Friction acts against its slip relative to the surface; an impulse
+    changes the centre velocity by dv and the slip by 3.5 dv (1 + m r^2 / I), and spins the sphere by
+    (5 / 2r) (dvy, -dvx). Once rolling (no slip), rolling resistance crr g slows the sphere's motion
+    relative to the surface, keeping it rolling.
+    Box: the centre's friction is v0's; the yaw rate decays under the friction torque of a uniformly
+    loaded footprint, mu g r_avg / k^2 (k^2 = (hx^2 + hy^2) / 3, r_avg = 0.5 sqrt(hx^2 + hy^2))."""
+    g, mu, r = scene[:, S["g"]], scene[:, S["mu"]], scene[:, S["hz"]]
+    sph = c & (scene[:, S["shape"]] == 1)
+    box = c & ~sph
+    if box.any():
         rel = v[:, :2].copy()
         rel[:, 0] -= u
         speed = np.linalg.norm(rel, axis=1)
         dv = np.minimum(speed, mu * g * dts)
         scale = np.where(speed > 1e-9, dv / np.maximum(speed, 1e-9), 0.0)
-        v[c, :2] -= rel[c] * scale[c, None]
-    return contact
+        v[box, :2] -= rel[box] * scale[box, None]
+        hx, hy = scene[:, S["hx"]], scene[:, S["hy"]]
+        d2 = hx * hx + hy * hy
+        dw = mu * g * 0.5 * np.sqrt(d2) / (d2 / 3) * dts
+        wz = w[:, 2]
+        w[box, 2] = (np.sign(wz) * np.maximum(np.abs(wz) - dw, 0.0))[box]
+        w[box, :2] = 0.0                                # a box on a surface does not tumble (v1)
+    if sph.any():
+        slip = np.stack([v[:, 0] - r * w[:, 1] - u, v[:, 1] + r * w[:, 0]], 1)
+        s_mag = np.linalg.norm(slip, axis=1)
+        dv = np.minimum(s_mag / 3.5, mu * g * dts)
+        k = np.where(s_mag > 1e-9, dv / np.maximum(s_mag, 1e-9), 0.0)
+        dvx, dvy = -slip[:, 0] * k, -slip[:, 1] * k
+        v[sph, 0] += dvx[sph]
+        v[sph, 1] += dvy[sph]
+        w[sph, 0] += (2.5 / r * dvy)[sph]
+        w[sph, 1] += (-2.5 / r * dvx)[sph]
+        # rolling (the slip is gone): rolling resistance on the motion relative to the surface
+        rolling = sph & (s_mag / 3.5 <= mu * g * dts)
+        rel = np.stack([v[:, 0] - u, v[:, 1]], 1)
+        rs = np.linalg.norm(rel, axis=1)
+        drr = np.minimum(rs, scene[:, S["crr"]] * g * dts)
+        kr = np.where(rs > 1e-9, drr / np.maximum(rs, 1e-9), 0.0)
+        v[rolling, 0] -= (rel[:, 0] * kr)[rolling]
+        v[rolling, 1] -= (rel[:, 1] * kr)[rolling]
+        w[rolling, 1] = ((v[:, 0] - u) / r)[rolling]            # still rolling without slip
+        w[rolling, 0] = (-v[:, 1] / r)[rolling]
+
+
+def add_rotation(scene: np.ndarray, p: np.ndarray, v: np.ndarray, seed: int
+                 ) -> tuple[np.ndarray, np.ndarray]:
+    """World v1: make half the bodies spheres (radius 1.5-4 cm, rolling resistance 0.002-0.05
+    log-uniform), and give every body a heading and a spin. Own generator: the v0 draws are unchanged.
+    A sphere resting on the belt is rolling with it; a resting box does not spin."""
+    n = len(scene)
+    rng = np.random.default_rng(seed + 9000)
+    on_belt = np.abs(p[:, 2] - scene[:, S["hz"]]) < 1e-9          # resting launches
+    lift = p[:, 2] - scene[:, S["hz"]]                               # drop height above the support
+    sph = rng.random(n) < 0.5
+    r = rng.uniform(0.015, 0.04, n)
+    for k in ("hx", "hy", "hz"):
+        scene[sph, S[k]] = r[sph]
+    scene[:, S["shape"]] = sph.astype(float)
+    scene[sph, S["crr"]] = np.exp(rng.uniform(np.log(0.002), np.log(0.05), sph.sum()))
+    p[:, 2] = scene[:, S["hz"]] + lift
+    yaw = rng.uniform(-np.pi, np.pi, n)
+    w = np.zeros((n, 3))
+    w[:, 2] = rng.normal(0.0, 3.0, n)
+    w[sph, :2] = rng.normal(0.0, 5.0, (sph.sum(), 2))
+    w[on_belt] = 0.0
+    return yaw, w
+
+
+def _kicks(n: int, kick_frac: float, seed: int, frames: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
+    kick_frame = np.full(n, -1)
+    kick_dv = np.zeros((n, 3))
+    if kick_frac > 0:
+        krng = np.random.default_rng(seed)
+        hit = krng.random(n) < kick_frac
+        kick_frame[hit] = krng.integers(frames[0], frames[1], hit.sum())
+        ang = krng.uniform(0, 2 * np.pi, n)
+        mag = krng.uniform(0.5, 2.0, n)
+        kick_dv[:, 0], kick_dv[:, 1] = mag * np.cos(ang), mag * np.sin(ang)
+        kick_dv[:, 2] = krng.uniform(0.0, 1.0, n)
+        kick_dv[~hit] = 0.0
+    return kick_frame, kick_dv
+
+
+def _integrate(p, v, scene, frames, kick_frame, kick_dv, w=None, yaw=None) -> Episodes:
+    n = len(p)
+    pos = np.empty((n, frames, 3), np.float32)
+    contact = np.empty((n, frames), bool)
+    yaws = np.empty((n, frames), np.float32) if w is not None else None
+    omegas = np.empty((n, frames, 3), np.float32) if w is not None else None
+    dts = DT / SUBSTEPS
+    for f in range(frames):
+        kicked = kick_frame == f
+        if kicked.any():
+            v[kicked] += kick_dv[kicked]
+        c = np.zeros(n, bool)
+        for _ in range(SUBSTEPS):
+            c |= step(p, v, scene, dts, w, yaw)
+        pos[:, f] = p
+        # touched a support at any substep of the frame (a mid-frame bounce is contact, not free)
+        contact[:, f] = c
+        if w is not None:
+            yaws[:, f], omegas[:, f] = yaw, w
+    return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32), kick_frame=kick_frame,
+                    kick_dv=kick_dv.astype(np.float32), yaw=yaws, omega=omegas)
 
 
 def simulate(n: int, frames: int = 180, seed: int = 0, kick_frac: float = 0.0,
              kick_frames: tuple[int, int] = (45, 140),
-             mu_range: tuple[float, float] = (0.2, 0.8)) -> Episodes:
-    """mu_range: friction range (the benchmark's is 0.2-0.8; with a lower bound below 0.2, half the
+             mu_range: tuple[float, float] = (0.2, 0.8), world: str = "v0") -> Episodes:
+    """world: "v0" (the benchmark v0 world: boxes, translation only) or "v1" (rotation: rolling
+    spheres and spinning boxes; see add_rotation).
+    mu_range: friction range (the benchmark's is 0.2-0.8; with a lower bound below 0.2, half the
     scenes are slippery, log-uniform down to it, as the first real take suggests). The benchmark's
     sets never change it.
     kick_frac > 0: that fraction of trajectories receives one unphysical push (an instantaneous
@@ -130,72 +258,28 @@ def simulate(n: int, frames: int = 180, seed: int = 0, kick_frac: float = 0.0,
     rng = np.random.default_rng(seed)
     scene = sample_scene(n, rng, mu_range)
     p, v = sample_initial(scene, rng)
-    kick_frame = np.full(n, -1)
-    kick_dv = np.zeros((n, 3))
-    if kick_frac > 0:
-        krng = np.random.default_rng(seed + 1000)
-        hit = krng.random(n) < kick_frac
-        kick_frame[hit] = krng.integers(kick_frames[0], kick_frames[1], hit.sum())
-        ang = krng.uniform(0, 2 * np.pi, n)
-        mag = krng.uniform(0.5, 2.0, n)
-        kick_dv[:, 0], kick_dv[:, 1] = mag * np.cos(ang), mag * np.sin(ang)
-        kick_dv[:, 2] = krng.uniform(0.0, 1.0, n)
-        kick_dv[~hit] = 0.0
-    pos = np.empty((n, frames, 3), np.float32)
-    contact = np.empty((n, frames), bool)
-    dts = DT / SUBSTEPS
-    for f in range(frames):
-        kicked = kick_frame == f
-        if kicked.any():
-            v[kicked] += kick_dv[kicked]
-        c = np.zeros(n, bool)
-        for _ in range(SUBSTEPS):
-            c |= step(p, v, scene, dts)
-        pos[:, f] = p
-        # touched a support at any substep of the frame (a mid-frame bounce is contact, not free)
-        contact[:, f] = c
-    return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32),
-                    kick_frame=kick_frame, kick_dv=kick_dv.astype(np.float32))
+    yaw, w = add_rotation(scene, p, v, seed) if world == "v1" else (None, None)
+    kick_frame, kick_dv = _kicks(n, kick_frac, seed + 1000, kick_frames)
+    return _integrate(p, v, scene, frames, kick_frame, kick_dv, w, yaw)
 
 
 def simulate_groups(n_groups: int, k: int = 4, frames: int = 180, seed: int = 0,
-                    kick_frac: float = 0.0) -> Episodes:
+                    kick_frac: float = 0.0, world: str = "v0") -> Episodes:
     """n_groups scenes with k bodies each (rows g*k .. g*k+k-1): the world (belt, floor, gravity,
-    belt speed, restitution, friction) is shared inside a group, sizes and launches are per body.
-    Bodies do not collide with each other (v0 limit); they start in separate lanes across the belt."""
+    belt speed, restitution, friction) is shared inside a group, sizes, shapes and launches are per
+    body. Bodies do not collide with each other; they start in separate lanes across the belt."""
     rng = np.random.default_rng(seed + 5000)
-    world = sample_scene(n_groups, rng)
-    scene = np.repeat(world, k, axis=0)
+    world_sc = sample_scene(n_groups, rng)
+    scene = np.repeat(world_sc, k, axis=0)
     for key in ("hx", "hy", "hz"):
         scene[:, S[key]] = rng.uniform(0.01, 0.04, n_groups * k)
     p, v = sample_initial(scene, rng)
     lanes = (np.arange(k) - (k - 1) / 2) / max(k - 1, 1) * 0.4        # -0.2 .. 0.2 m across the belt
     p[:, 1] = np.tile(lanes, n_groups) + rng.normal(0, 0.01, n_groups * k)
     n = n_groups * k
-    kick_frame = np.full(n, -1)
-    kick_dv = np.zeros((n, 3))
-    if kick_frac > 0:                      # unexpected interventions, as in simulate(kick_frac=...)
-        krng = np.random.default_rng(seed + 6000)
-        hit = krng.random(n) < kick_frac
-        kick_frame[hit] = krng.integers(45, 140, hit.sum())
-        ang, mag = krng.uniform(0, 2 * np.pi, n), krng.uniform(0.5, 2.0, n)
-        kick_dv[:, 0], kick_dv[:, 1] = mag * np.cos(ang), mag * np.sin(ang)
-        kick_dv[:, 2] = krng.uniform(0.0, 1.0, n)
-        kick_dv[~hit] = 0.0
-    pos = np.empty((n, frames, 3), np.float32)
-    contact = np.empty((n, frames), bool)
-    dts = DT / SUBSTEPS
-    for f in range(frames):
-        kicked = kick_frame == f
-        if kicked.any():
-            v[kicked] += kick_dv[kicked]
-        c = np.zeros(n, bool)
-        for _ in range(SUBSTEPS):
-            c |= step(p, v, scene, dts)
-        pos[:, f] = p
-        contact[:, f] = c
-    return Episodes(pos=pos, contact=contact, scene=scene.astype(np.float32),
-                    kick_frame=kick_frame, kick_dv=kick_dv.astype(np.float32))
+    yaw, w = add_rotation(scene, p, v, seed + 5000) if world == "v1" else (None, None)
+    kick_frame, kick_dv = _kicks(n, kick_frac, seed + 6000, (45, 140))
+    return _integrate(p, v, scene, frames, kick_frame, kick_dv, w, yaw)
 
 
 def splits(n_train: int = 16000, n_val: int = 2000, n_test: int = 2000, frames: int = 180

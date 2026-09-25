@@ -44,7 +44,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           n_train: int = 16000, n_val: int = 2000, tag: str | None = None, width: int = 128,
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
           residual: bool = True, arch: str = "latent", train_kicks: float = 0.0,
-          actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2) -> dict:
+          actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2,
+          world: str = "v0", shape_blind: bool = False) -> dict:
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -52,8 +53,10 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     t0 = time.time()
     # train_kicks > 0: that fraction of training trajectories receives one unphysical push, so the
     # model learns that the unexpected happens (the validation and test sets are unchanged)
-    tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8)), dev)
-    vs = EpisodeSet(sim.simulate(n_val, seed=1), dev, noise_seed=101)
+    tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8),
+                                 world=world), dev)
+    vs = EpisodeSet(sim.simulate(n_val, seed=1, world=world), dev, noise_seed=101)
+    shape_aware = world != "v0" and not shape_blind   # world v1 has two shapes: the model is told which
     t_sim = time.time() - t0
 
     gen = torch.Generator().manual_seed(seed)
@@ -62,7 +65,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
 
     if arch == "latent":
         from .latent import LatentNet
-        net = LatentNet(width=width, g_given=g_given, actions=actions, latent=latent).to(dev)
+        net = LatentNet(width=width, g_given=g_given, actions=actions, latent=latent,
+                        shape_aware=shape_aware).to(dev)
     else:
         net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
                           residual=residual).to(dev)
@@ -106,14 +110,14 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             if score < best:
                 best, best_step = score, step
                 torch.save({"state": net.state_dict(), "g_given": g_given, "width": width, "arch": arch,
-                            "actions": actions, "latent": latent,
+                            "actions": actions, "latent": latent, "shape_aware": shape_aware,
                             "hist_len": hist_len, "fit_inputs": getattr(net, "fit_inputs", False),
                             "residual": residual}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
               "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
               "train_kicks": train_kicks, "actions": actions, "init": init,
-              "mu_min": mu_min,
+              "mu_min": mu_min, "world": world,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -151,6 +155,10 @@ def main() -> None:
     ap.add_argument("--mu-min", type=float, default=0.2,
                     help="lowest training friction (the benchmark's is 0.2; "
                          "the first real take fits 0.01-0.02)")
+    ap.add_argument("--world", default="v0", choices=sim.WORLDS,
+                    help="v1: rolling spheres and spinning boxes (the model is told each body's shape)")
+    ap.add_argument("--shape-blind", action="store_true",
+                    help="world v1 without telling the model each body's shape (the ablation)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -159,7 +167,7 @@ def main() -> None:
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
               fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks,
               actions=a.actions, latent=a.latent, init=a.init,
-              mu_min=a.mu_min)
+              mu_min=a.mu_min, world=a.world, shape_blind=a.shape_blind)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 
