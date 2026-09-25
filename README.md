@@ -258,6 +258,7 @@ On Linux without a GPU, install the CPU build of torch first (a much smaller dow
 python examples/tour.py               # about 1 s: one box through an occlusion and a push, frame by frame
 python -m lrn.view                    # 4 trajectories: truth vs every model's 0.5 s rollout
 python -m lrn.view --multi            # several bodies: identity kept (or swapped) through occlusion
+python -m lrn.view --world v1         # world v1: rolling spheres, turned boxes, guide rails
 python -m lrn.view --save out/showcase.rrd   # or write a recording, open later with: rerun out/showcase.rrd
 ```
 

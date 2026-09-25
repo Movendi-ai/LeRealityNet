@@ -63,8 +63,20 @@ def showcase(ep: sim.Episodes) -> list[int]:
     return picked
 
 
+def log_body(rr, path: str, center, half, shape: float, yaw: float, color, label: str = "",
+             fill: str = "solid") -> None:
+    """A body as the world has it: a sphere, or a box turned by its heading about z."""
+    if shape == 1:
+        rr.log(path, rr.Ellipsoids3D(centers=[center], half_sizes=[(half[2],) * 3], fill_mode=fill,
+                                     colors=[color], labels=[label]))
+    else:
+        turn = rr.RotationAxisAngle(axis=(0, 0, 1), angle=float(yaw))
+        rr.log(path, rr.Boxes3D(centers=[center], half_sizes=[half], fill_mode=fill, colors=[color],
+                                labels=[label], rotation_axis_angles=[turn]))
+
+
 def log_scene(rr, path: str, sc: np.ndarray, y0: float, xs: np.ndarray) -> None:
-    """Belt top, the drop at its end and the floor, as thin solid slabs."""
+    """Belt top, the drop at its end and the floor, as thin solid slabs; guide rails (world v1)."""
     x_end, z_floor = float(sc[S["x_end"]]), float(sc[S["z_floor"]])
     x_lo = min(-1.5, float(xs.min()) - 0.3)
     x_hi = max(x_end + 1.0, float(xs.max()) + 0.3)
@@ -77,6 +89,12 @@ def log_scene(rr, path: str, sc: np.ndarray, y0: float, xs: np.ndarray) -> None:
     rr.log(f"{path}/floor", rr.Boxes3D(centers=[((x_end + x_hi) / 2, y0, z_floor - 0.005)],
                                       half_sizes=[((x_hi - x_end) / 2, HALF_W, 0.005)],
                                       colors=[FLOOR], fill_mode="solid"), static=True)
+    if sc[S["rail_w"]] > 0:
+        rw, rh = float(sc[S["rail_w"]]), float(sc[S["rail_h"]])
+        rr.log(f"{path}/rails", rr.Boxes3D(centers=[((x_lo + x_end) / 2, y0 + s * (rw + 0.005), rh / 2)
+                                                    for s in (1, -1)],
+                                           half_sizes=[((x_end - x_lo) / 2, 0.005, rh / 2)] * 2,
+                                           colors=[EDGE], fill_mode="solid"), static=True)
     if sc[S["vb"]] > 0:
         rr.log(f"{path}/belt_dir", rr.Arrows3D(origins=[(x_end - 0.6, y0 - HALF_W + 0.05, 0.002)],
                                                vectors=[(0.5 * float(sc[S["vb"]]), 0, 0)],
@@ -97,6 +115,8 @@ def main() -> None:
                     help="several bodies per scene, unlabeled observations: identity through occlusion")
     ap.add_argument("--groups", type=int, default=300, help="--multi: scenes to search")
     ap.add_argument("--scenes", type=int, default=3, help="--multi: scenes to show")
+    ap.add_argument("--world", default="v0", choices=sim.WORLDS,
+                    help="v1: rolling spheres, spinning boxes, guide rails")
     a = ap.parse_args()
     if a.multi:
         main_multi(a)
@@ -106,7 +126,7 @@ def main() -> None:
     import rerun.blueprint as rrb
 
     dev = torch.device("cpu")
-    ep = sim.simulate(a.n_test, seed=2)          # the gate's test set and observation noise
+    ep = sim.simulate(a.n_test, seed=2, world=a.world)   # the gate's test set and observation noise
     es = EpisodeSet(ep, dev, noise_seed=202)
     trajs = a.traj or showcase(ep)
     if a.models is not None:
@@ -178,8 +198,8 @@ def main() -> None:
             rr.set_time("frame", sequence=f)
             k = f - lo
             label = REGIMES[regime[k]] if 0 <= k < len(regime) else ""
-            rr.log(f"{root}/truth", rr.Boxes3D(centers=[truth[f]], half_sizes=[half], fill_mode="solid",
-                                               colors=[COLORS["body"]], labels=[label]))
+            yaw = float(ep.yaw[tid, f]) if ep.yaw is not None else 0.0
+            log_body(rr, f"{root}/truth", truth[f], half, float(sc[S["shape"]]), yaw, COLORS["body"], label)
             rr.log(f"{root}/trail", rr.LineStrips3D([truth[max(0, f - TRAIL):f + 1]],
                                                     colors=[COLORS["truth"]], radii=0.003))
             rr.log(f"{root}/obs", rr.Points3D(obs[max(0, f - OBS_SHOWN + 1):f + 1],
@@ -228,7 +248,7 @@ def main_multi(a) -> None:
     from .multi import K_BODIES, track, visibility
 
     dev = torch.device("cpu")
-    ep = sim.simulate_groups(a.groups, K_BODIES, seed=2)
+    ep = sim.simulate_groups(a.groups, K_BODIES, seed=2, world=a.world)
     es = EpisodeSet(ep, dev, noise_seed=202)
     vis = visibility(es.n, es.frames, seed=7)
     model = Path(a.models[0]) if a.models else default_checkpoint()
@@ -284,9 +304,9 @@ def main_multi(a) -> None:
                 for j, i in enumerate(ids):
                     half = ep.scene[i][[S["hx"], S["hy"], S["hz"]]]
                     seen = bool(vis[i, f])
-                    rr.log(f"{root}/body_{j}", rr.Boxes3D(
-                        centers=[ep.pos[i, f] + off], half_sizes=[half], colors=[BODY_COLORS[j]],
-                        fill_mode="solid" if seen else "majorwireframe"))
+                    yaw = float(ep.yaw[i, f]) if ep.yaw is not None else 0.0
+                    log_body(rr, f"{root}/body_{j}", ep.pos[i, f] + off, half, float(ep.scene[i, S["shape"]]),
+                             yaw, BODY_COLORS[j], fill="solid" if seen else "majorwireframe")
                     if f < T:
                         continue
                     t = int(r["took"][i, f])

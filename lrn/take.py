@@ -433,10 +433,10 @@ def main() -> None:
                              indent=1))
     print(f"-> {js}")
     if a.save:
-        save_rerun(take, meas, rows, a.save)
+        save_rerun(take, meas, rows, a.save, a.shape)
 
 
-def save_rerun(take: Take, meas: dict, rows: list[dict], path: str) -> None:
+def save_rerun(take: Take, meas: dict, rows: list[dict], path: str, shape: str = "box") -> None:
     import rerun as rr
     rr.init("lerealitynet_take")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -451,12 +451,14 @@ def save_rerun(take: Take, meas: dict, rows: list[dict], path: str) -> None:
         keep = obj | (take.in_box(fr.xyz) & (np.arange(len(fr.xyz)) % 4 == 0))   # a lighter recording
         rr.log("world/points", rr.Points3D(fr.xyz[keep], colors=fr.rgb[keep] if fr.rgb is not None else None,
                                            radii=0.0015))
+        shown = rr.Ellipsoids3D if shape == "sphere" else rr.Boxes3D
+        size = [(float(np.mean(ext)),) * 3] if shape == "sphere" else [ext]
         if meas["seen"][i]:
-            rr.log("world/measured", rr.Boxes3D(centers=[take.from_model(meas["learned"][i])],
-                                                half_sizes=[ext], colors=[(255, 255, 255)]))
+            rr.log("world/measured", shown(centers=[take.from_model(meas["learned"][i])],
+                                           half_sizes=size, colors=[(255, 255, 255)]))
         if np.isfinite(best["estimate"][i]).all():
-            rr.log("world/belief", rr.Boxes3D(centers=[take.from_model(best["estimate"][i])],
-                                              half_sizes=[ext], colors=[(42, 120, 214)]))
+            rr.log("world/belief", shown(centers=[take.from_model(best["estimate"][i])],
+                                         half_sizes=size, colors=[(42, 120, 214)]))
     print(f"-> {path}  (open with: rerun {path})")
 
 
