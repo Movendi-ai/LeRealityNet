@@ -508,6 +508,29 @@ Self-supervision recovers about 97 % of the supervised gain on slippery scenes, 
 observations and without the truth. This is the path for partners' takes: they can improve the
 model without labels. One seed so far.
 
+## Motion states from the memory (25 Sep 2026)
+
+**What.** `lrn/states.py`: per frame, the simulator's truth gives four states:
+- **static:** on a support, under 2 cm/s;
+- **carried:** moving with the surface, within 2 cm/s of it;
+- **moving:** on a support but moving relative to it (sliding, or a sphere rolling);
+- **airborne.**
+
+A logistic regression reads either the filter's state (velocity, speed, height above the support,
+shape) or that plus the model's 64-float memory. It is fit on half the trajectories and scored on
+the other half. Telling "carried" from "moving" needs the belt's speed, which is hidden.
+
+**Result (v2.1, world v0, 3,000 trajectories, `docs/results_states.md`):**
+
+| features | balanced accuracy | recall "moving" | recall "airborne" |
+|---|---|---|---|
+| filter state | 0.70 | 0.03 | 0.80 |
+| + memory | **0.96** | **0.91** | **0.98** |
+
+The memory knows when an object slips on the belt, which the filter's state cannot tell at all.
+These are the basic states (static, in motion, and how) that the point-cloud plan asked for. They
+are read from the reality model's own memory, not computed from a threshold.
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight

@@ -488,3 +488,14 @@ def test_guide_rails_bounce_bodies_back():
     for _ in range(120):
         sim.step(p, v, sc, DT / sim.SUBSTEPS, w, yaw)
     assert p[0, 1] > 0.1
+
+
+def test_motion_state_labels():
+    """Truth states: a body resting on a stopped belt is static, one riding a moving belt is carried,
+    a sphere rolling relative to it is moving, and a dropped body is airborne until it lands."""
+    from lrn import states
+    ep = sim.simulate(400, frames=120, seed=8, world="v1")
+    st = states.truth_states(ep)
+    assert st.shape == (400, 120) and set(st.unique().tolist()) == {0, 1, 2, 3}
+    air = ~torch.from_numpy(ep.contact)
+    assert (st[air] == states.STATES.index("airborne")).all()
