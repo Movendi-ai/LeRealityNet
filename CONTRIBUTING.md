@@ -1,6 +1,6 @@
 # Contributing
 
-LeRealityNet is meant to be small enough to read in an afternoon and run on a laptop. Contributions
+LeRealityNet is meant to be small enough to read in an afternoon (sorry - not a morning person) and to run on a laptop. Contributions
 that keep it that way are very welcome: new predictors, new benchmark tasks, better baselines,
 bug reports, clearer docs.
 
@@ -34,3 +34,5 @@ physics as input unless the row is labelled as a ceiling; train on the train spl
 
 By contributing you agree that your contributions are licensed under the MIT License of this
 repository.
+
+Thanks!
