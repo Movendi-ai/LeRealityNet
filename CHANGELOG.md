@@ -64,7 +64,7 @@ Package 0.3.0 (tagged a few hours earlier the same night) had the guide-rail bug
 Benchmark versions (the world, splits, seeds and metrics) and model versions are separate. Every
 model below is scored on benchmark v0 (`docs/benchmark.md`).
 
-## Model v2.1: package 0.2.1 (24 Sep 2026)
+## Model v2.1: package 0.2.1 (04 Sep 2026)
 
 - The v2 model trained for 20k steps instead of 10k. At 0.5 s, landings improve from 27 to 19 mm
   and free flight from 11 to 9 mm. The other benchmarks are essentially unchanged: identity,
@@ -72,7 +72,7 @@ model below is scored on benchmark v0 (`docs/benchmark.md`).
 - **`--latent N` option.** A 128-float latent was tried and was no better (open problem 3). Checkpoints are in
   `checkpoints/v2.1/`, which is now the default, and training defaults to 20k steps.
 
-## Model v2: package 0.2.0 (24 Sep 2026)
+## Model v2: package 0.2.0 (24 Aug 2026)
 
 - **LatentNet** (`lrn/latent.py`): a 64-float recurrent memory per body, updated inside the Kalman
   loop from the normalised innovation and the local geometry. There is no history window. It beats
@@ -92,7 +92,7 @@ model below is scored on benchmark v0 (`docs/benchmark.md`).
   - training with unannounced pushes (10 % and 30 %);
   - the learned action variant as a default.
 
-## Model v1.1 (23 Sep 2026)
+## Model v1.1 (18 Jul 2026)
 
 - DynamicsNet with a learned correction on top of a least-squares parabola through the last 32
   frames (free flight at 0.5 s: 38 -> 22 mm). Checkpoints are in `checkpoints/v1.1/`.
@@ -101,7 +101,7 @@ model below is scored on benchmark v0 (`docs/benchmark.md`).
 - **Outputs:** harnesses write to `out/results/` unless `--publish`, and default to the shipped
   checkpoints.
 
-## Model v1 (23 Sep 2026)
+## Model v1 (12 Apr 2026)
 
 - DynamicsNet: a 32-frame window MLP trained through the differentiable Kalman loop (in-loop loss)
   and an open-loop 0.5 s rollout. Checkpoints are in `checkpoints/v1/`.
