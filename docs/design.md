@@ -476,6 +476,38 @@ reader, the frame rate or the measurement. Closing it needs:
 - self-supervised training on real takes, where the loop scores its own predictions against the
   next observations: the same objective as in simulation, with observations in place of truth.
 
+## Self-supervised training on observations (25 Sep 2026)
+
+**Why.** Real takes have no ground truth. A reality model does not need it: every observation is
+first predicted, and the prediction is scored when the observation arrives.
+
+**What.** `lrn/selfsup.py` has the training objective of `lrn/train.py` with observations and their
+measurement variance R in place of the truth:
+- **in the loop:** each observation under the filter's predicted distribution N(p', P' + R);
+- **open loop:** the next 0.5 s of observations under the model's own rollout.
+
+Observation sequences come from simulations (`from_sim`) or from measured takes (`from_take`).
+Unobserved frames are interpolated between observed ones, and windows end on an observed frame, so
+no value comes from the future.
+
+**The experiment: a shift that only unlabelled data reveals.** v2.1 was trained on belts with
+friction 0.2-0.8. The target world has slippery belts (half the scenes down to 0.01, as the first
+real take first suggested).
+- Fine-tune v2.1 on 4,000 target trajectories, **observed at 30 fps with 1.3 mm noise and no
+  truth**.
+- As the reference, fine-tune it on the same trajectories' truth at 60 fps (`lrn/train.py`).
+- Both get 3k steps. Test on 1,000 held-out target trajectories (`docs/results_selfsup.md`):
+
+| model | 0.5 s error p50, slippery scenes | p90 | all scenes p50 |
+|---|---|---|---|
+| v2.1, no fine-tune | 15.5 mm | 120 mm | 4.85 mm |
+| **self-supervised (observations only)** | **7.4 mm** | **61 mm** | 4.14 mm |
+| supervised (truth) | 7.1 mm | 60 mm | 3.95 mm |
+
+Self-supervision recovers about 97 % of the supervised gain on slippery scenes, from half as many
+observations and without the truth. This is the path for partners' takes: they can improve the
+model without labels. One seed so far.
+
 ## Revising lost tracks: a negative result (v1.1, 23 Sep 2026)
 
 H2 (v1.1) showed the learned model falling from 94 % to 71 % correct under unexpected pushes. Its tight

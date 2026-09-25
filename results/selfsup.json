@@ -1,0 +1,32 @@
+{
+ "harness": "lrn.selfsup",
+ "init": "checkpoints/v2.1/learned_s0.pt",
+ "n_train": 4000,
+ "n_test": 1000,
+ "steps": 3000,
+ "mu_min": 0.01,
+ "every": 2,
+ "rows": [
+  {
+   "model": "v2.1 (no fine-tune)",
+   "h8_p50_mm": 1.2509844964370131,
+   "h30_p50_mm": 4.851034376770258,
+   "h30_p50_mm_slippery": 15.529626049101353,
+   "h30_p90_mm_slippery": 119.70103532075882
+  },
+  {
+   "model": "self-supervised (observations only)",
+   "h8_p50_mm": 1.1678531300276518,
+   "h30_p50_mm": 4.1408538818359375,
+   "h30_p50_mm_slippery": 7.355917245149612,
+   "h30_p90_mm_slippery": 61.05142459273338
+  },
+  {
+   "model": "supervised (truth)",
+   "h8_p50_mm": 1.140496227890253,
+   "h30_p50_mm": 3.9472002536058426,
+   "h30_p50_mm_slippery": 7.127412129193544,
+   "h30_p90_mm_slippery": 60.425322502851486
+  }
+ ]
+}

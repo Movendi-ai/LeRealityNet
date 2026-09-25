@@ -1,0 +1,36 @@
+{
+ "harness": "lrn.objects",
+ "train_scenes": 150,
+ "test_scenes": 40,
+ "steps": 4000,
+ "rigs": 1,
+ "result": {
+  "all": {
+   "n": 4776,
+   "spheres": 0.48806533217430115,
+   "centroid_err_p50_mm": 16.99417643249035,
+   "learned_err_p50_mm": 1.5626710373908281,
+   "learned_err_p90_mm": 5.889230407774448,
+   "learned_err_sphere_p50_mm": 1.248638960532844,
+   "learned_err_box_p50_mm": 1.9947988912463188,
+   "extent_err_mm": 1.7359332414343953,
+   "kind_accuracy": 0.9755024909973145,
+   "heading_err_p50_deg": 1.972625732421875,
+   "heading_err_p50_deg_not_square": 1.864593505859375
+  },
+  "rig0": {
+   "n": 4776,
+   "spheres": 0.48806533217430115,
+   "centroid_err_p50_mm": 16.99417643249035,
+   "learned_err_p50_mm": 1.5626710373908281,
+   "learned_err_p90_mm": 5.889230407774448,
+   "learned_err_sphere_p50_mm": 1.248638960532844,
+   "learned_err_box_p50_mm": 1.9947988912463188,
+   "extent_err_mm": 1.7359332414343953,
+   "kind_accuracy": 0.9755024909973145,
+   "heading_err_p50_deg": 1.972625732421875,
+   "heading_err_p50_deg_not_square": 1.864593505859375
+  }
+ },
+ "real_take": null
+}

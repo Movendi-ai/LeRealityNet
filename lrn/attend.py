@@ -97,10 +97,14 @@ def _render(ep: sim.Episodes, groups: range, frames: range, seed: int) -> dict:
         ids = list(range(g * K, g * K + K))
         sc = ep.scene[ids[0]]
         half = ep.scene[ids][:, SIZE]
+        shape = ep.scene[ids][:, S["shape"]]
+        rails = (float(sc[S["rail_w"]]), float(sc[S["rail_h"]]))
         x_end, z_floor = float(sc[S["x_end"]]), float(sc[S["z_floor"]])
         for f in frames:
-            p, lab, cid = render_frame(rig, ep.pos[ids, f], half, x_end, z_floor, rng)
-            keep = remove_support(p, x_end, z_floor, support_tolerance(CloudFrame(0.0, p, lab, cid), rig))
+            yaw = ep.yaw[ids, f] if ep.yaw is not None else None
+            p, lab, cid = render_frame(rig, ep.pos[ids, f], half, x_end, z_floor, rng, yaw, shape, rails)
+            tol = support_tolerance(CloudFrame(0.0, p, lab, cid), rig)
+            keep = remove_support(p, x_end, z_floor, tol, rails)
             out[g, f] = (p[keep], cid[keep], lab[keep])
     return out
 
@@ -204,11 +208,12 @@ def train(fg: dict, ep: sim.Episodes, steps: int = 4000, batch: int = 64, seed: 
 
 # --- tracking ------------------------------------------------------------------------------------
 
-def measure(obs_net: PointObsNet, sets: list, rig, rng) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """sets: list of (points, cameras). -> position (n, 3), variance (n, 3), extent (n, 3)."""
+def measure(obs_net, sets: list, rig, rng) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """sets: list of (points, cameras). -> position (n, 3), variance (n, 3), extent (n, 3),
+    P(sphere) (n,) (ObjectNet; NaN for PointObsNet)."""
     if not sets:
         z = np.zeros((0, 3), np.float32)
-        return z, z, z
+        return z, z, z, np.zeros(0, np.float32)
     feats, cents = [], []
     for P, C in sets:
         feat, _, c, _ = object_features(P, C, rig, rng)
@@ -216,8 +221,13 @@ def measure(obs_net: PointObsNet, sets: list, rig, rng) -> tuple[np.ndarray, np.
         cents.append(c)
     x = torch.from_numpy(np.stack(feats))
     with torch.no_grad():
-        dp, sig, ext = obs_net(x, torch.ones(x.shape[:2], dtype=torch.bool))
-    return np.stack(cents) + dp.numpy(), sig.numpy() ** 2, ext.numpy()
+        o = obs_net(x, torch.ones(x.shape[:2], dtype=torch.bool))
+    if isinstance(o, dict):
+        dp, sig, ext = o["dp"], o["sigma"], o["extent"]
+        ps = torch.sigmoid(o["sphere_logit"]).numpy()
+    else:
+        (dp, sig, ext), ps = o, np.full(len(sets), np.nan, np.float32)
+    return np.stack(cents) + dp.numpy(), sig.numpy() ** 2, ext.numpy(), ps
 
 
 def majority(L: np.ndarray) -> tuple[int, bool]:
@@ -242,6 +252,8 @@ def track_scenes(mode: str, ep: sim.Episodes, fg: dict, groups: int, pred, obs_n
     hist[np.arange(n) % SL >= K] = torch.tensor([50.0, 0.0, 0.0])            # unborn slots: far away
     scene = es.scene[body_row].clone()
     scene[:, SIZE] = DEFAULT_EXT                                              # sizes: measured, not given
+    scene[:, S["shape"]] = 0.0                                                # kinds: measured too
+    psph = np.full(n, 0.5, np.float32)                                        # P(sphere) per track
     trk = Tracker(pred, hist, scene, q_scale=q_scale)
     alive = np.arange(n) % SL < K
     confirmed = alive.copy()
@@ -298,7 +310,7 @@ def track_scenes(mode: str, ep: sim.Episodes, fg: dict, groups: int, pred, obs_n
                         jobs.append((P[gi], C[gi]))
                         job_slot.append(-1)
                         job_lab.append(majority(L[gi]))
-            zj, Rj, ej = measure(obs_net, jobs, rig, rng)
+            zj, Rj, ej, pj = measure(obs_net, jobs, rig, rng)
             if mode == "clusters":
                 for g, (cl, j0) in cand.items():
                     live = np.flatnonzero(alive[g * SL:(g + 1) * SL]) + g * SL
@@ -324,9 +336,12 @@ def track_scenes(mode: str, ep: sim.Episodes, fg: dict, groups: int, pred, obs_n
                     continue
                 z[s], R[s], seen[s] = zj[j], Rj[j], True
                 ext[s] = 0.8 * ext[s] + 0.2 * ej[j] if hits[s] or s % SL < K else ej[j]
+                if not np.isnan(pj[j]):
+                    psph[s] = 0.8 * psph[s] + 0.2 * pj[j]
                 took[s, f], contam[s, f] = job_lab[j]
             trk.correct(torch.from_numpy(z), torch.from_numpy(seen), torch.from_numpy(R))
             trk.scene[:, SIZE] = torch.from_numpy(ext)
+            trk.scene[:, S["shape"]] = torch.from_numpy((psph > 0.5).astype(np.float32))
             # track management: tentative tracks confirm or die
             hits += seen & alive
             misses = np.where(seen, 0, misses + alive)
@@ -350,8 +365,8 @@ def track_scenes(mode: str, ep: sim.Episodes, fg: dict, groups: int, pred, obs_n
                 cl = [c for c in cluster(Pu) if len(c) >= BIRTH_MIN]
                 if not cl:
                     continue
-                zb, Rb, eb = measure(obs_net, [(Pu[c], Cu[c]) for c in cl], rig, rng)
-                for c, zc, rc, ec in zip(cl, zb, Rb, eb, strict=True):
+                zb, Rb, eb, pb = measure(obs_net, [(Pu[c], Cu[c]) for c in cl], rig, rng)
+                for c, zc, rc, ec, pc in zip(cl, zb, Rb, eb, pb, strict=True):
                     slots = np.arange(g * SL, (g + 1) * SL)
                     if len(slots[alive[slots]]) and np.linalg.norm(p_now[slots[alive[slots]]] - zc,
                                                                    axis=1).min() < DUP:
@@ -362,6 +377,7 @@ def track_scenes(mode: str, ep: sim.Episodes, fg: dict, groups: int, pred, obs_n
                     s = free[0]
                     alive[s], confirmed[s], hits[s], age[s], misses[s] = True, False, 1, 1, 0
                     ext[s] = ec
+                    psph[s] = 0.5 if np.isnan(pc) else pc
                     took[s, f], contam[s, f] = majority(Lu[c])
                     reset_rows.append(s)
                     reset_p.append(zc)
@@ -433,23 +449,35 @@ def main() -> None:
     ap.add_argument("--train-scenes", type=int, default=150)
     ap.add_argument("--test-scenes", type=int, default=50)
     ap.add_argument("--steps", type=int, default=4000)
+    ap.add_argument("--world", default="v0", choices=sim.WORLDS)
+    ap.add_argument("--process", help="process-model checkpoint (default: v2.1)")
+    ap.add_argument("--measure", choices=("pointobs", "objectnet"), default=None,
+                    help="measurement model (default: pointobs in world v0, objectnet in v1)")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()
     torch.set_grad_enabled(True)
     t0 = time.time()
-    ep_tr = sim.simulate_groups(a.train_scenes, K, seed=0, kick_frac=0.5)
+    ep_tr = sim.simulate_groups(a.train_scenes, K, seed=0, kick_frac=0.5, world=a.world)
     fg_tr = render_foreground(ep_tr, range(a.train_scenes), range(32, 180, 4), seed=0)
     print(f"train frames rendered ({time.time() - t0:.0f} s)", flush=True)
     att = train(fg_tr, ep_tr, steps=a.steps)
-    ck = OUT / "models" / "attend.pt"
+    sfx = "" if a.world == "v0" else f"_{a.world}"
+    ck = OUT / "models" / f"attend{sfx}.pt"
     ck.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state": att.state_dict()}, ck)
     torch.set_grad_enabled(False)
-    obs_net = load_obs_net()
-    pred = load(default_checkpoint(), torch.device("cpu"))
+    if (a.measure or ("pointobs" if a.world == "v0" else "objectnet")) == "objectnet":
+        from .objects import ObjectNet
+        obs_net = ObjectNet()
+        state = torch.load(CKPT / "objectnet.pt", map_location="cpu", weights_only=True)["state"]
+        obs_net.load_state_dict(state)
+        obs_net.eval()
+    else:
+        obs_net = load_obs_net()
+    pred = load(a.process or default_checkpoint(), torch.device("cpu"))
     rows = []
     for cond, kick in (("clean", 0.0), ("pushed", 0.5)):
-        ep = sim.simulate_groups(a.test_scenes, K, seed=2, kick_frac=kick)
+        ep = sim.simulate_groups(a.test_scenes, K, seed=2, kick_frac=kick, world=a.world)
         fg = render_foreground(ep, range(a.test_scenes), range(T, ep.pos.shape[1]), seed=2)
         print(f"{cond}: test frames rendered ({time.time() - t0:.0f} s)", flush=True)
         for mode, gate in (("clusters", GATE_99), ("clusters", CLUSTER_GATE), ("attention", None),
@@ -462,13 +490,16 @@ def main() -> None:
                                                        f"{k_} {v}" for k_, v in r.items()), flush=True)
     rep = {"harness": "lrn.attend", "date": _dt.datetime.now().isoformat(timespec="minutes"),
            "train_scenes": a.train_scenes, "test_scenes": a.test_scenes, "steps": a.steps, "rows": rows}
-    js, md = output_paths(a.publish, "attend")
+    rep.update(world=a.world, process=str(a.process or default_checkpoint()), measure=type(obs_net).__name__)
+    js, md = output_paths(a.publish, f"attend{sfx}")
     js.write_text(json.dumps(rep, indent=1))
-    L = ["# Attention attribution vs clusters (point clouds, several bodies)", "",
-         f"Generated by `python -m lrn.attend` ({rep['date']}); every number is from `results/attend.json`. "
-         f"{a.test_scenes} scenes x {K} bodies (sim groups seed 2), rendered by the two-camera stereo rig, "
-         "frames 32-179. Process model v2.1, measurement model PointObsNet, the same births for every "
-         "pipeline. Pushed: half the bodies pushed once, unannounced.", "",
+    L = [f"# Attention attribution vs clusters (point clouds, several bodies, world {a.world})", "",
+         f"Generated by `python -m lrn.attend` ({rep['date']}); every number is from "
+         f"`{js.relative_to(OUT.parent)}`. {a.test_scenes} scenes x {K} bodies (sim groups seed 2, world "
+         f"{a.world}), rendered by the two-camera stereo rig, frames 32-179. Process model "
+         f"`{Path(rep['process']).name}`, measurement model {rep['measure']} (sizes and kinds measured, "
+         "not given), the same births for every pipeline. Pushed: half the bodies pushed once, "
+         "unannounced.", "",
          "| scenes | pipeline | correct | swapped | missed | contaminated | position error p50 / p90 (mm) "
          "| covered | correct after push | covered after push | births / scene | false tracks / scene |",
          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
