@@ -39,7 +39,8 @@ the first experiments, with exact ground truth and honest baselines:
 - **The benchmark.** Five questions a reality model must answer, with fixed seeds, runnable baselines
   and a one-line API for your own model: [docs/benchmark.md](docs/benchmark.md).
 
-Everything runs on a CPU: about two hours to train one model, and under a minute for each benchmark.
+Everything runs on a CPU: two to four hours to train one model (v2.1 1.9 h, v3 3.6 h), and minutes
+for each benchmark.
 The world is simulated, so the ground truth is exact and nothing needs downloading.
 
 ## Results (v2.1, 3 seeds, held-out test sets)
@@ -47,8 +48,8 @@ The world is simulated, so the ground truth is exact and nothing needs downloadi
 The current release is **v3** (package 0.3.0, `checkpoints/v3/`). On the v0 world it matches v2.1
 (0.5 s forecast p50 2.09 mm against 2.05 mm; both are in [docs/results.md](docs/results.md)), so the
 v0 tables below are v2.1's. In world v1, where half the bodies roll and belts have guide rails, v3
-cuts v2.1's error from 8.0 to 4.4 mm (spheres: 23.5 to 7.1 mm), and identity after a 1 s occlusion
-goes from 0.87 to 0.95 ([docs/results_gate_v1.md](docs/results_gate_v1.md),
+cuts v2.1's error from 8.0 to 4.4 mm (spheres: 23.5 to 7.1 mm, per-shape table in the same file),
+and identity after a 1 s occlusion goes from 0.87 to 0.95 (v2.1 seed 0) ([docs/results_gate_v1.md](docs/results_gate_v1.md),
 [docs/results_loop_v1.md](docs/results_loop_v1.md)).
 
 **Where will it be?** Median position error over 100,000 test windows. Every baseline starts from
@@ -303,9 +304,9 @@ class MyModel:
     def accel(self, hist, v, scene):
         # hist:  (B, 32, 3) positions in m, oldest first: observed, then its own predictions
         # v:     (B, 3) the current velocity in m/s
-        # scene: (B, 9) columns 0-4 are visible geometry: x_end (where the belt ends), z_floor,
-        #        hx, hy, hz (box half-extents). Columns 5-8 are the hidden physics g, vb, e, mu:
-        #        reading them is cheating (see docs/benchmark.md).
+        # scene: (B, 13) sim.SCENE_COLS. Visible geometry: x_end (where the belt ends), z_floor,
+        #        hx, hy, hz (half-extents), and in world v1 shape, rail_w, rail_h. The hidden
+        #        physics g, vb, e, mu, crr: reading them is cheating (see docs/benchmark.md).
         a = torch.zeros_like(v)           # total acceleration in m/s^2, gravity included
         return a, None                    # (B, 3), and its per-axis std, or None
 
@@ -393,7 +394,7 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   measurement model and the association (hard, greedy on NIS) are given. The support space is 3-D
   space. The dynamics and a compact per-body memory are learned.
 - **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
-  97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
+  97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1 and v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
 - **Bounces** remain the hardest regime (restitution is hidden): 36-38 mm at 0.5 s, against 12 mm
   when gravity is given.
 - **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1

@@ -28,8 +28,8 @@
   without them (static-voxel background), at the take's frame rate, and scores the loop without
   ground truth: innovation, forecasts against later observations, and a 0.5 s hide.
   `export_sim` writes simulated scenes in the same format. On the first take, v2.1 loses to
-  constant velocity (0.5 s: 89 vs 36 mm): the real box slides on the belt and drifts sideways,
-  which the simulator never does.
+  constant velocity (0.5 s: 89 vs 36 mm): the real object (later identified as a round fruit)
+  moves in ways the v0 simulator never produces (see world v1 below).
 - **World v1 (benchmark v1): rotation and guide rails** (`sim.simulate(world="v1")`, `--world v1`
   in `lrn.train`, `lrn.gate`, `lrn.loop` and `lrn.attend`). Half the bodies are spheres that roll
   (contact friction spins them up; rolling resistance is hidden), boxes spin about the vertical
@@ -41,8 +41,9 @@
   head (2 degrees), optionally trained on a recorded take's own camera rig.
 - **LatentNet `world_v1`:** the model reads v1's geometry (shape, rails); `--shape-blind` is the
   ablation.
-- **`lrn/selfsup.py`:** self-supervised training on observations only; it recovers about 97 % of
-  the supervised gain (`docs/results_selfsup.md`).
+- **`lrn/selfsup.py`:** self-supervised training on observations only. On slippery scenes it matches
+  supervised fine-tuning: 7.4-7.5 mm against 7.1-7.6 mm at 0.5 s, from 15.5 mm, over two seeds
+  (`docs/results_selfsup.md`, `docs/results_selfsup_s1.md`).
 - **`lrn/states.py`:** motion states (static, carried, moving on the support, airborne) decoded
   from the model's memory, with balanced accuracy 0.96 against 0.70 from the filter's state
   (`docs/results_states.md`).

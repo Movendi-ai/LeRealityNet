@@ -87,8 +87,30 @@ def rig_from_calibration(path: str | Path, width: int = 320) -> list[StereoCamer
     return out
 
 
-def build(ep: sim.Episodes, k: int, scenes: range, frames: range, seed: int, rigs: list) -> dict:
-    """Render scenes (scene g with rig g % len(rigs)), cut single-body clusters -> training arrays."""
+def corrupt(P: np.ndarray, C: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Segmentation noise of a real frontend, on one object's points: half the time a patch (up to
+    2 cm) is lost, up to 5 % stray points appear inside its bounding box, and 30 % of the time a
+    sliver of belt points under it is included."""
+    if rng.random() < 0.5 and len(P) > 40:
+        keep = np.linalg.norm(P - P[rng.integers(len(P))], axis=1) > rng.uniform(0.0, 0.02)
+        if keep.sum() > 20:
+            P, C = P[keep], C[keep]
+    lo, hi = P.min(0) - 0.005, P.max(0) + 0.005
+    n_s = rng.integers(0, max(1, int(0.05 * len(P))) + 1)
+    extra = [rng.uniform(lo, hi, (n_s, 3))]
+    if rng.random() < 0.3:
+        n_b = rng.integers(1, max(2, int(0.1 * len(P))))
+        b = rng.uniform(lo, hi, (n_b, 3))
+        b[:, 2] = rng.uniform(0.0, 0.005, n_b)
+        extra.append(b)
+    E = np.concatenate(extra).astype(P.dtype)
+    return np.concatenate([P, E]), np.concatenate([C, C[rng.integers(len(C), size=len(E))]])
+
+
+def build(ep: sim.Episodes, k: int, scenes: range, frames: range, seed: int, rigs: list,
+          augment: bool = False) -> dict:
+    """Render scenes (scene g with rig g % len(rigs)), cut single-body clusters -> training arrays.
+    augment: segmentation noise on each cluster (corrupt), for training."""
     rng = np.random.default_rng(seed)
     rows = {n: [] for n in ("feat", "centroid", "truth", "half", "sphere", "yaw", "rig")}
     for g in scenes:
@@ -111,7 +133,8 @@ def build(ep: sim.Episodes, k: int, scenes: range, frames: range, seed: int, rig
                 if len(bodies) != 1:
                     continue
                 b = int(bodies[0])
-                feat, _, c, _ = object_features(P[gi], Cm[gi], rig, rng)
+                Pg, Cg = corrupt(P[gi], Cm[gi], rng) if augment else (P[gi], Cm[gi])
+                feat, _, c, _ = object_features(Pg, Cg, rig, rng)
                 rows["feat"].append(feat)
                 rows["centroid"].append(c)
                 rows["truth"].append(ep.pos[ids[b], f])
@@ -221,6 +244,7 @@ def main() -> None:
     ap.add_argument("--test-scenes", type=int, default=40)
     ap.add_argument("--steps", type=int, default=4000)
     ap.add_argument("--rig-from", help="a recorded take: also render with its camera rig, then measure it")
+    ap.add_argument("--augment", action="store_true", help="segmentation noise on the training objects")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
@@ -228,7 +252,7 @@ def main() -> None:
     ep_tr = sim.simulate_groups(a.train_scenes, 4, seed=0, world="v1")
     ep_te = sim.simulate_groups(a.test_scenes, 4, seed=2, world="v1")
     frames = range(32, 180, 4)
-    tr = build(ep_tr, 4, range(a.train_scenes), frames, 0, rigs)
+    tr = build(ep_tr, 4, range(a.train_scenes), frames, 0, rigs, augment=a.augment)
     te = build(ep_te, 4, range(a.test_scenes), frames, 2, rigs)
     print(f"objects: train {len(tr['feat'])}, test {len(te['feat'])} ({time.time() - t0:.0f} s)", flush=True)
     net = train(tr, steps=a.steps)
@@ -242,7 +266,8 @@ def main() -> None:
         real = measure_take(net, a.rig_from)
         print(f"real take: {real['frames']} frames, P(sphere) p50 {real['p_sphere_p50']:.3f}, "
               f"extent p50 {np.round(real['extent_p50_mm'], 1)} mm", flush=True)
-    ck = OUT / "models" / ("objectnet_realrig.pt" if a.rig_from else "objectnet.pt")
+    stem = ("objectnet_realrig" if a.rig_from else "objectnet") + ("_aug" if a.augment else "")
+    ck = OUT / "models" / f"{stem}.pt"
     ck.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state": net.state_dict(), "rigs": len(rigs)}, ck)
     js, md = output_paths(a.publish, "objects")

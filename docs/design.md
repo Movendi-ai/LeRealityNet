@@ -213,8 +213,8 @@ about 58 min each with four in parallel on a laptop CPU.
 | multi-body correct / swaps | 94.1 % / 0.5-0.8 % | 96.9-97.4 % / 0.02 % (after the tie-break fix) |
 
 **What the latent keeps** (`lrn/probe.py`, `docs/results_probe.md`):
-- A linear probe decodes the hidden gravity from h with R² 0.61 / 0.45 / 0.36 after 45 / 90 /
-  150 frames.
+- A linear probe decodes the hidden gravity from v2's h with R² 0.61 / 0.45 / 0.36 after 45 / 90 /
+  150 frames (v2 at the time; the published table is v2.1's: 0.58 / 0.42 / 0.34).
 - The v1.1 MLP's hidden features give 0.42 / 0.31 / 0.22, and the raw window 0.10 / 0.02 / 0.00.
 - After landing, the window no longer shows gravity, and the latent keeps more of it than the MLP
   (R² 0.36 vs 0.22 at 150 frames), though it also decays. This is linear decodability from one
@@ -416,7 +416,8 @@ No pipeline confirmed a track on support clutter.
 **What.** `lrn/take.py` reads recordings in the format our partners receive and contribute
 (`movendi-cloudtake-1`, `docs/data_format.md`). Each take holds fused clouds from four calibrated
 stereo cameras at 30 fps, in the belt frame, with per-point labels. The first take is 8.6 s long,
-with one green box of about 7 cm crossing the belt in 2.5 s. Only label 2 moves, so it is used as
+with one green object of about 7 cm crossing the belt in 2.5 s (first taken for a box; it is a
+round fruit, see "World v1 and model v3"). Only label 2 moves, so it is used as
 "object" (the class names are inferred). A label-free mode (background = voxels occupied in at
 least half the frames) agrees with the labels on 73 of 76 frames, with 6 small spurious blobs and a
 13 mm centroid offset, so the delivered labels are the default.
@@ -426,7 +427,8 @@ innovation NIS, open-loop forecasts at 0.25 / 0.5 s compared with the next obser
 0.5 s hide mid-track.
 
 **Zero-shot result: v2.1 lost to constant velocity.** On the take's centroid, the 0.5 s forecast
-error is 89 mm for v2.1 and 36 mm for constant velocity, and v2.1's innovations fall outside the
+error is 89 mm for v2.1 (given the object's measured box extents; 82 mm with a sphere's, as in the
+v3 section) and 36 mm for constant velocity, and v2.1's innovations fall outside the
 99 % gate 12 % of the time. The error is along the belt (73 mm) and across it (43 mm), not in
 height.
 
@@ -481,7 +483,7 @@ reader, the frame rate or the measurement. Closing it needs:
 **Why.** The first real take's object is not a box but a round fruit, about 7.5 cm across (seen in
 its coloured points). It rolls: a rolling ball does not snap to the belt's speed, it keeps a speed
 of its own relative to the belt. It also bounces between the guide rails of a belt channel about
-21 cm wide. At its two widest swings its centre stops 4 mm short of a rail and turns back.
+18 cm wide between the rails' inner faces (21 cm of visible belt). At its two widest swings its centre stops 4 mm short of a rail and turns back.
 - Fitting the simulator to the track, a rolling sphere with ordinary friction (0.5) and rolling
   resistance 0.02 fits as well as a sliding box needed with an implausible friction of 0.01.
 - Adding the rails cuts the sideways error from 37 to 26 mm.
@@ -503,7 +505,7 @@ The ablation `v3_shape_blind` reads the rails but not the shape.
 
 **Pre-registered checks, all passed:**
 
-| check | v2.1 (3 seeds) | v3 (3 seeds) |
+| check | v2.1 (3 seeds; loop rows: seed 0) | v3 (3 seeds) |
 |---|---|---|
 | world v0 gate, 0.5 s p50 (no regression: at most 1.05 x) | 2.05 mm | 2.09 mm (1.02 x) |
 | world v1 gate, 0.5 s p50: all / spheres / boxes | 8.0 / 23.5 / 1.9 mm | **4.4 / 7.1 / 2.0 mm** |
@@ -536,7 +538,7 @@ shape-blind ablation. The memory infers rolling from the motion.
 - The channel. First it came from the belt-labelled points (half-width 0.104 m), but the belt is
   visible a little under the rails. Measured from the static structure standing beside the belt,
   the rails' inner faces give a half-width of 0.089 m and a height of 6.6 cm
-  (`Take._belt_from_labels`). The fruit turns back where a 3.7 cm sphere would touch those faces,
+  (`Take._belt_from_labels`). The fruit turns back where a sphere of 3.7 cm radius would touch those faces,
   within the centroid's own bias. That is a measurement of the rig, not a fit to the track.
 - Split by axis, v3 is better than constant velocity along the belt once settled (about 10 mm
   against 7-38 mm). Its remaining error is across the belt, near the rails.
@@ -623,9 +625,12 @@ gate loses a pushed body, and nothing brings the track back.
    pushes. Telling a hidden body from a lost one is the open problem.
 2. **Actions without hedging**: a model that reads announced actions (92-93 % correct under
    commanded pushes) without losing accuracy on ordinary motion.
-3. **Rotation**, a coarse occupancy window of the scene, and tracker-style velocity errors.
-4. **Collisions between bodies** (they pass through each other in v0), and deaths of tracks and
-   re-identification of born ones (births from unclaimed points exist since point-cloud step 3).
-5. **Point-cloud observations**: steps 1-3 are done (`lrn/cloud.py`, `lrn/pointenc.py`,
-   `lrn/attend.py`); motion states and kind heads (step 4) and real captures (step 5) are next.
+3. **Tumbling** (boxes rotating about horizontal axes; rotation about the vertical axis and rolling
+   spheres exist in world v1), a coarse occupancy window of the scene, and tracker-style velocity
+   errors.
+4. **Collisions between bodies** (they pass through each other in v0 and v1), and deaths of tracks
+   and re-identification of born ones (births from unclaimed points exist since point-cloud step 3).
+5. **Sim to real**: point clouds, kind and heading heads (`lrn/objects.py`), motion states
+   (`lrn/states.py`) and real takes (`lrn/take.py`) exist. Next: more takes, held out as a test
+   set; self-supervised fine-tuning on them; the measurement model's jitter on real points.
 6. **Calibration**: a learned per-horizon correlation in place of the fully correlated sum.
