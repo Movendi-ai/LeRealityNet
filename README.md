@@ -45,11 +45,11 @@ The world is simulated, so the ground truth is exact and nothing needs downloadi
 
 ## Results (v2.1, 3 seeds, held-out test sets)
 
-The current release is **v3** (package 0.3.0, `checkpoints/v3/`). On the v0 world it matches v2.1
-(0.5 s forecast p50 2.09 mm against 2.05 mm; both are in [docs/results.md](docs/results.md)), so the
-v0 tables below are v2.1's. In world v1, where half the bodies roll and belts have guide rails, v3
-cuts v2.1's error from 8.0 to 4.4 mm (spheres: 23.5 to 7.1 mm, per-shape table in the same file),
-and identity after a 1 s occlusion goes from 0.87 to 0.95 (v2.1 seed 0) ([docs/results_gate_v1.md](docs/results_gate_v1.md),
+The current release is **v3** (package 0.3.1, `checkpoints/v3/`). On the v0 world it matches v2.1
+(0.5 s forecast p50 2.04-2.06 mm for both; [docs/results.md](docs/results.md)), so the v0 tables
+below are v2.1's. In world v1, where half the bodies roll and belts have guide rails, v3 cuts
+v2.1's error from 7.7-8.0 to 4.4-4.5 mm (spheres: 22.7-24.6 to 7.0-7.3 mm, per-shape table in the
+same file), and identity after a 1 s occlusion goes from 0.88 to 0.95 (v2.1 seed 0) ([docs/results_gate_v1.md](docs/results_gate_v1.md),
 [docs/results_loop_v1.md](docs/results_loop_v1.md)).
 
 **Where will it be?** Median position error over 100,000 test windows. Every baseline starts from

@@ -1,14 +1,22 @@
 # Changelog
 
-## Model v3: package 0.3.0 (25 Sep 2026)
+## Model v3: package 0.3.1 (25 Sep 2026)
+
+Package 0.3.0 (tagged a few hours earlier the same night) had the guide-rail bug described below;
+0.3.1 has the corrected world v1, the retrained v3 checkpoints and the regenerated tables.
 
 - **Model v3** (`checkpoints/v3/`, the new default): v2.1's architecture, trained on world v1, and
-  reading its geometry (shape, guide rails). World v0: 0.5 s forecast 2.09 mm against v2.1's
-  2.05 mm (within the pre-registered 5 %). World v1: 4.4 mm against 8.0 mm (spheres 7.1 against
-  23.5 mm); identity after a 1 s occlusion 0.95 against 0.87; filtered error 0.61 against 0.88 mm.
-  On the first real take (a fruit rolling between rails) the 0.5 s error drops from 82 to 41-45 mm
-  (p90 64-73 against 79 mm for constant velocity, whose median is 36 mm). Takes measure their
-  belt's channel from the rails' inner faces. `v3_shape_blind_s0` is the ablation.
+  reading its geometry (shape, guide rails). World v0: 0.5 s forecast 2.04-2.06 mm, the same as
+  v2.1 (the pre-registered check allowed 5 % worse). World v1: 4.4-4.5 mm against 7.7-8.0 mm
+  (spheres 7.0-7.3 against 22.7-24.6 mm); identity after a 1 s occlusion 0.95 against 0.88;
+  filtered error 0.60-0.61 against 0.88 mm. On the first real take (a fruit rolling between rails)
+  the 0.5 s error drops from 82 to 44-45 mm (constant velocity: 36 mm; p90 77-84 against 79 mm).
+  Takes measure their belt's channel from the rails' inner faces. `v3_shape_blind_s0` is the
+  ablation.
+- **Fix, found by review:** the first guide rails put bodies that had gone over them back inside
+  the channel (7 % of railed trajectories). v3 was retrained on the corrected world and every v1
+  table regenerated. Takes without rails no longer give the model phantom rails, and
+  self-supervised windows always end on an observed frame.
 
 - **`lrn/cloud.py`:** synthetic stereo point clouds (two depth cameras, visible faces only, noise
   growing with distance squared, exact occlusion), a classical frontend (support removal, voxel

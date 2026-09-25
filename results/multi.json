@@ -1,6 +1,6 @@
 {
  "harness": "lrn.multi",
- "date": "2026-09-25T02:21",
+ "date": "2026-09-25T06:10",
  "n_groups": 500,
  "k": 4,
  "frames": 180,
@@ -118,12 +118,12 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9762563705444336,
-    "swapped": 0.00019227810844313353,
-    "missed": 0.023551322519779205,
-    "correct_after_gap": 0.9814090132713318,
-    "swapped_after_gap": 0.00032615786767564714,
-    "owned_at_end": 0.9725000262260437
+    "correct": 0.9766629338264465,
+    "swapped": 0.00025820202426984906,
+    "missed": 0.02307886630296707,
+    "correct_after_gap": 0.980104386806488,
+    "swapped_after_gap": 0.0,
+    "owned_at_end": 0.9789999723434448
    }
   },
   {
@@ -133,12 +133,12 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9735315442085266,
-    "swapped": 0.00033511329093016684,
-    "missed": 0.0261333417147398,
-    "correct_after_gap": 0.9823874831199646,
-    "swapped_after_gap": 0.0006523157353512943,
-    "owned_at_end": 0.9704999923706055
+    "correct": 0.9737458229064941,
+    "swapped": 7.141758396755904e-05,
+    "missed": 0.026182785630226135,
+    "correct_after_gap": 0.9814090132713318,
+    "swapped_after_gap": 0.0,
+    "owned_at_end": 0.9735000133514404
    }
   },
   {
@@ -148,12 +148,12 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9723778963088989,
-    "swapped": 0.00020326543017290533,
-    "missed": 0.02741885930299759,
-    "correct_after_gap": 0.976516604423523,
-    "swapped_after_gap": 0.0006523157353512943,
-    "owned_at_end": 0.972000002861023
+    "correct": 0.9744819402694702,
+    "swapped": 0.00015382248966488987,
+    "missed": 0.025364229455590248,
+    "correct_after_gap": 0.9830397963523865,
+    "swapped_after_gap": 0.00032615786767564714,
+    "owned_at_end": 0.9679999947547913
    }
   }
  ]

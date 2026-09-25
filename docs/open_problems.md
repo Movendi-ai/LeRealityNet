@@ -136,7 +136,8 @@ has not yet seen (`lrn/take.py`).
 
 - **Dynamics.** Constant velocity forecasts 0.5 s with a 36 mm median error. v2.1 (boxes, no rails)
   gets 82 mm; a shape- and rail-aware model trained on world v1 (v3), told it sees a sphere between
-  rails, gets less (see the v1 results). What is left: rail contacts that change a rolling fruit's
+  rails, gets 44-45 mm, and 27-35 mm against constant velocity's 55 mm when both read ObjectNet's
+  centres (`docs/design.md`). What is left: rail contacts that change a rolling fruit's
   spin, a fruit that is not a sphere, and a cold start (the model has about 10 frames to infer the
   belt speed and rolling resistance).
 - **Measurement.** ObjectNet reads the real fruit as a sphere (P = 0.84-0.92) with a plausible size,

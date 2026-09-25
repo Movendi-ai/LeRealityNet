@@ -506,54 +506,57 @@ and every v1 table regenerated; the numbers in this section are the corrected on
 
 **Model v3** is v2.1's architecture, and it also reads v1's geometry: the shape (sphere or box, as
 given or as measured) and the rails (whether they are there, the distance to each, their height).
-It is trained on world v1 (20k steps, 3 seeds, about 4 h each on a laptop CPU, running together).
-The ablation `v3_shape_blind` reads the rails but not the shape.
+It is trained on world v1: 20k steps, 3 seeds, about 3.4 h each on a laptop CPU, with four runs
+at once. The ablation `v3_shape_blind` reads the rails but not the shape.
 
 **Pre-registered checks, all passed:**
 
 | check | v2.1 (3 seeds; loop rows: seed 0) | v3 (3 seeds) |
 |---|---|---|
-| world v0 gate, 0.5 s p50 (no regression: at most 1.05 x) | 2.05 mm | 2.09 mm (1.02 x) |
-| world v1 gate, 0.5 s p50: all / spheres / boxes | 8.0 / 23.5 / 1.9 mm | **4.4 / 7.1 / 2.0 mm** |
-| world v1 loop: identity after a 1 s occlusion | 0.87 | **0.95** |
-| world v1 loop: filtered error p50 | 0.88 mm | **0.61 mm** |
-| world v1 loop: surprise AUROC (pushes vs landings) | 0.971 | **0.986** |
+| world v0 gate, 0.5 s p50 (no regression: at most 1.05 x) | 2.04-2.06 mm | 2.04-2.06 mm (1.00 x) |
+| world v1 gate, 0.5 s p50: all / spheres / boxes | 7.7-8.0 / 22.7-24.6 / 1.9 mm | **4.4-4.5 / 7.0-7.3 / 1.9-2.0 mm** |
+| world v1 loop: identity after a 1 s occlusion | 0.88 | **0.95** |
+| world v1 loop: filtered error p50 | 0.88 mm | **0.60-0.61 mm** |
+| world v1 loop: surprise AUROC (pushes vs landings) | 0.998 | 0.999 |
 
-`docs/results_gate_v1.md`, `docs/results_loop_v1.md`. On v0, v3 is better in free flight (7.6 vs
-8.7 mm) and slightly worse on bounces (38.1 vs 37.1 mm). Also measured with v3 in world v1:
-- **attention with ObjectNet measurements**, sizes and kinds measured (`docs/results_attend_v1.md`):
-  96.6 % correct on clean scenes and 94.6 % under pushes, against 94.5 % and 89.4 % for clusters
-  with the tuned gate;
-- **motion states** (`docs/results_states_v1.md`): balanced accuracy 0.94 with the memory, 0.81
-  from the filter's state.
+(Before the rail fix, v2.1's v1 surprise AUROC was 0.971: the teleports read as surprises.)
+The tables are in `docs/results_gate_v1.md` and `docs/results_loop_v1.md`.
+- **On v0,** v3 is better in free flight (7.7 vs 8.7 mm) and slightly worse on bounces (38.0 vs
+  37.1 mm). Multi-body identity on v0 is 97.4-97.7 % against 96.9-97.5 %.
+- **Attention with ObjectNet measurements** in world v1, sizes and kinds measured
+  (`docs/results_attend_v1.md`): 97.1 % correct on clean scenes and 95.8 % under pushes (88.4 %
+  after the push), against 95.7 % and 91.3 % for clusters with the tuned gate.
+- **Motion states** in world v1 (`docs/results_states_v1.md`): balanced accuracy 0.94 with the
+  memory, against 0.81 from the filter's state.
 
-**The shape input.** In simulation it helps a little on spheres: 7.1 mm against 7.4 mm for the
-shape-blind ablation. The memory infers rolling from the motion.
+**The shape input.** In simulation it helps a little on spheres: 7.0-7.3 mm against 7.3 mm for the
+shape-blind ablation (4.4 against 4.6 mm overall). The memory infers rolling from the motion.
 
-**On the real take** (0.5 s forecast from the centroid; v3 is told a sphere between the rails):
+**On the real take** (0.5 s forecast from the centroid; v3 is told a sphere between the rails, the
+channel measured from the rails):
 
 | model | p50 | p90 | reappearance after a 0.5 s hide |
 |---|---|---|---|
 | constant velocity | **36 mm** | 79 mm | 22 mm, in the gate |
 | v2.1 | 82 mm | 167 mm | 90 mm, outside |
-| v3 (3 seeds), channel measured from the rails | 41-45 mm | **64-73 mm** | 15-37 mm, in the gate |
-| v3 (3 seeds), channel from the belt's extent | 45 mm | 70-81 mm | 15-40 mm, in the gate |
-| v3 shape-blind (measured channel) | 39 mm | 78 mm | 19 mm, in the gate |
-| v3 told "box" (belt's extent) | 60-75 mm | 91-106 mm | 62-82 mm, mostly outside |
+| v3 (3 seeds) | 44-45 mm | 77-84 mm | **18-29 mm, in the gate** |
+| v3 shape-blind | 50 mm | 80 mm | 24 mm, in the gate |
+| v3 told "box" | 67-92 mm | 88-192 mm | 70-81 mm, mostly outside |
 
-- The channel. First it came from the belt-labelled points (half-width 0.104 m), but the belt is
-  visible a little under the rails. Measured from the static structure standing beside the belt,
-  the rails' inner faces give a half-width of 0.089 m and a height of 6.6 cm
-  (`Take._belt_from_labels`). The fruit turns back where a sphere of 3.7 cm radius would touch those faces,
-  within the centroid's own bias. That is a measurement of the rig, not a fit to the track.
-- Split by axis, v3 is better than constant velocity along the belt once settled (about 10 mm
+- **The channel.** It first came from the belt-labelled points, giving a half-width of 0.104 m, but
+  the belt is visible a little way under the rails.
+  - Measured from the static structure beside the belt (`Take._belt_from_labels`), the rails' inner
+    faces give a half-width of 0.089 m and a height of 6.6 cm.
+  - The fruit turns back where a sphere of 3.7 cm radius would touch those faces, within the
+    centroid's own bias.
+  - That is a measurement of the rig, not a fit to the track. (The v3 trained before the rail fix
+    scored 41-45 mm here, p90 64-73 mm.)
+- **Split by axis,** v3 is better than constant velocity along the belt once settled (about 10 mm
   against 7-38 mm). Its remaining error is across the belt, near the rails.
-- v3 almost halves v2.1's error on real data and beats constant velocity at p90. It still loses at
-  the median, by 5-9 mm.
-- The shape-blind model is as good as v3 told the right kind. Telling v3 the wrong kind costs
-  about 16 mm beyond the size change that comes with it. So the kind must be right, and the kind
-  head reads it right on this take (P(sphere) 0.84-0.92). On this take, it is not the source of
-  the gain.
+- **Overall,** v3 almost halves v2.1's error on real data and ties constant velocity at p90. It
+  still loses at the median, by about 8 mm.
+- **The kind matters** in the wrong direction: telling v3 "box" doubles its error. The kind head
+  reads it right on this take (P(sphere) 0.84-0.92).
 - **The measurement matters, and it interacts with the model.** Each row below is scored against
   its own measurement source's later observations. With no truth, the rows cannot be compared with
   each other; the two columns can. 0.5 s p50, v3 told "sphere", ObjectNet trained on the take's
@@ -561,19 +564,18 @@ shape-blind ablation. The memory infers rolling from the motion.
 
   | measurement | constant velocity | v3 (3 seeds) |
   |---|---|---|
-  | raw centroid | **36 mm** | 41-45 mm |
-  | ObjectNet | 55 mm | **28-38 mm** |
-  | ObjectNet with segmentation-noise training (`objects --augment`) | 52 mm | **25-45 mm** |
+  | raw centroid | **36 mm** | 44-45 mm |
+  | ObjectNet | 55 mm | **27-35 mm** |
 
   - The raw centroid is smooth but biased (about 4 mm high, toward the visible cap), and it suits
     constant velocity.
   - ObjectNet's centre jitters more but sits where a sphere's centre should be. There, v3's contact
     and rolling physics win clearly.
-  - ObjectNet's sigma is too small on real points (NIS p50 5-20, gate violations 30-60 %), so the
-    filter over-trusts it. Its R needs calibrating on real data.
-  - Segmentation-noise training cut its jitter (x 3.7 -> 2.7 mm, y 2.2 -> 1.2 mm), but its kind head
-    then called the fruit a box (P(sphere) 0.23, against 0.82 without; clean simulated accuracy
-    unchanged at 97.8 %). `--augment` is kept as an option, not shipped.
+  - ObjectNet's sigma is too small on real points (NIS p50 10-13, gate violations about 50 %), so
+    the filter over-trusts it. Its R needs calibrating on real data.
+  - Segmentation-noise training (`objects --augment`) cut its jitter (x 3.7 -> 2.7 mm, y 2.2 ->
+    1.2 mm), but its kind head then called the fruit a box (P(sphere) 0.23, against 0.82 without;
+    clean simulated accuracy unchanged at 97.8 %). It is kept as an option, not shipped.
 - One take, one object: a diagnosis, not a result. Held-out takes are needed.
 
 ## Self-supervised training on observations (25 Sep 2026)
