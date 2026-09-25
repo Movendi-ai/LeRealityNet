@@ -192,6 +192,43 @@ better in bounces (11.9 vs 36-38 mm at 0.5 s), where knowing g exactly still hel
 [docs/design.md](docs/design.md) tells how each number was reached, including the mistakes the
 harnesses caught and the ideas that failed.
 
+## Beyond box centres: point clouds, rotation, real recordings
+
+The benchmark above observes box centres in a world without rotation. The same loop now runs on
+point clouds, in a world that rotates, and on real recordings.
+
+- **Point clouds** (`lrn/cloud.py`). A synthetic rig of two stereo depth cameras renders only what
+  the cameras see, with depth noise that grows with distance and exact occlusion.
+  - A learned measurement model reads each object's points and returns its centre, its own
+    uncertainty (the Kalman filter's R) and its extent. The centre error is 1.5 mm, against
+    17.6 mm for the raw centroid (`lrn/pointenc.py`, `docs/results_pointenc.md`).
+  - Tracks claim their points by attention over their predictions, and unclaimed points start new
+    tracks (`lrn/attend.py`, `docs/results_attend.md`). Under unannounced pushes, identity is kept
+    97.4 % of the time, against 92.0 % for clusters with a tuned gate.
+- **World v1: rotation** (`docs/benchmark.md`, v1). Half the bodies are spheres that roll: a
+  sphere set down on a moving belt rolls away at 2/7 of the belt's speed relative to it, and
+  rolling resistance brings it up to speed. Boxes spin about the vertical axis, and half the belts
+  run between guide rails. `lrn/objects.py` adds a kind head (sphere or box, 97.6 % correct) and a
+  heading head (2 degrees) to the measurement model (`docs/results_objects.md`).
+- **Real recordings** (`lrn/take.py`, format in [docs/data_format.md](docs/data_format.md)): fused
+  clouds from calibrated stereo cameras, in the format partners receive and contribute. With no
+  ground truth, the loop scores itself against observations it has not seen yet.
+- **Self-supervised training** (`lrn/selfsup.py`, `docs/results_selfsup.md`). Fine-tuned on noisy
+  30 fps observations only, a model adapting to a new world recovers about 97 % of the gain that
+  ground truth gives. This is how real takes can improve the model without labels.
+- **Motion states** (`lrn/states.py`, `docs/results_states.md`): static, carried by the belt,
+  moving on it (sliding or rolling) or airborne, read from the model's memory. Balanced accuracy is
+  0.96, against 0.70 from the filter's state alone.
+
+```bash
+python -m lrn.cloud --save out/cloud.rrd          # a rendered scene: points by source, truth, detections
+python -m lrn.attend                              # attention vs clusters, several bodies (about 25 min)
+python -m lrn.objects                             # world v1: kind and heading from points
+python -m lrn.take PATH/TO/TAKE --save out/take.rrd   # a real recording, scored without truth
+python -m lrn.selfsup                             # self-supervised vs supervised fine-tuning (about 45 min)
+python -m lrn.states --model checkpoints/v2.1/learned_s0.pt
+```
+
 ## Quickstart
 
 Requires Python 3.12 or newer (macOS ships 3.9: use `python3.12`, or [uv](https://docs.astral.sh/uv/)).
@@ -200,7 +237,7 @@ Requires Python 3.12 or newer (macOS ships 3.9: use `python3.12`, or [uv](https:
 git clone https://github.com/Movendi-ai/LeRealityNet && cd LeRealityNet
 python3.12 -m venv .venv && source .venv/bin/activate     # or: uv venv -p 3.12 && source .venv/bin/activate
 pip install -e ".[test,viz]"          # numpy + torch; viz adds the Rerun viewer
-pytest -q                             # 20 tests, ~20 s
+pytest -q                             # 31 tests, under a minute
 ```
 
 On Linux without a GPU, install the CPU build of torch first (a much smaller download):
@@ -350,9 +387,14 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
 - **Bounces** remain the hardest regime (restitution is hidden): 36-38 mm at 0.5 s, against 12 mm
   when gravity is given.
-- **Scope.** Translation only: no rotation. Bodies do not collide with each other. Observations are
-  box centres, not point clouds. Frames arrive at a fixed 60 Hz (missing frames are handled,
-  irregular timestamps are not).
+- **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1
+  adds rotation (rolling spheres, spinning boxes) and guide rails, and the point-cloud pipeline
+  covers both. Bodies do not collide with each other, and boxes do not tumble. The model runs at
+  60 Hz: slower sensors are handled (a 30 fps take is every other step observed), irregular
+  timestamps are not.
+- **Sim-to-real.** On the first real take the learned dynamics lose to constant velocity (a fruit
+  rolling and bouncing between guide rails, before world v1 existed), and the learned measurement
+  model jitters more on real points than on rendered ones. See `docs/design.md`.
 - **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88 at
   0.5 s, against 0.683). In the loop, one noise scale is tuned per model.
 - **Simulated world.** The point is a clean, exact testbed for ideas that then have to survive real
@@ -360,8 +402,8 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
 
 Well-posed research questions, each with the number to beat and the harness that measures it, are
 in [docs/open_problems.md](docs/open_problems.md). Planned next: robustness to unexpected
-interventions, rotation, collisions, track birth and death, point-cloud observations with model
-points, and calibrated long-horizon uncertainty. Contributions are welcome:
+interventions, collisions, tumbling, track death, more real takes as a test set, and calibrated
+long-horizon uncertainty. Contributions are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Citing

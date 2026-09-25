@@ -22,6 +22,24 @@
   `export_sim` writes simulated scenes in the same format. On the first take, v2.1 loses to
   constant velocity (0.5 s: 89 vs 36 mm): the real box slides on the belt and drifts sideways,
   which the simulator never does.
+- **World v1 (benchmark v1): rotation and guide rails** (`sim.simulate(world="v1")`, `--world v1`
+  in `lrn.train`, `lrn.gate`, `lrn.loop` and `lrn.attend`). Half the bodies are spheres that roll
+  (contact friction spins them up; rolling resistance is hidden), boxes spin about the vertical
+  axis, and half the belts run between guide rails. The first real take motivated all three: a
+  round fruit rolling and bouncing between the rails. Four scene columns (`shape`, `crr`, `rail_w`,
+  `rail_h`) are 0 in world v0, whose sets are bit-identical.
+- **Rendering** of turned boxes, spheres and rails (`lrn/cloud.py`); **ObjectNet**
+  (`lrn/objects.py`): the measurement model with a kind head (sphere or box, 97.6 %) and a heading
+  head (2 degrees), optionally trained on a recorded take's own camera rig.
+- **LatentNet `world_v1`:** the model reads v1's geometry (shape, rails); `--shape-blind` is the
+  ablation.
+- **`lrn/selfsup.py`:** self-supervised training on observations only; it recovers about 97 % of
+  the supervised gain (`docs/results_selfsup.md`).
+- **`lrn/states.py`:** motion states (static, carried, moving on the support, airborne) decoded
+  from the model's memory, with balanced accuracy 0.96 against 0.70 from the filter's state
+  (`docs/results_states.md`).
+- **Takes:** centred on their belt, with rails at its edges; ObjectNet as a measurement model;
+  `--shape auto` from its kind head.
 - **Training-only options** (the benchmark sets are unchanged): `train --mu-min` (slippery belts;
   it takes the real take's along-belt forecast error from 73 to 28 mm) and `--init` (fine-tune from
   a checkpoint). A skewed-belt option was tried and removed: it helped nothing.
