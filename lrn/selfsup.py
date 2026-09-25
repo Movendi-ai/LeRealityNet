@@ -1,0 +1,221 @@
+"""Self-supervised training: the loop learns from its own prediction errors, on observations only.
+
+    python -m lrn.selfsup            # the controlled experiment below
+
+Real takes have no ground truth. A reality model does not need it: every observation is first
+predicted, and the prediction is scored when the observation arrives. The training objective of
+lrn/train.py, with observations (and their measurement variance R) in place of the truth:
+  in the loop    at every frame, the observation z under the filter's predicted distribution
+                 N(p', P'_pp + R), then the filter corrects (unobserved frames: persist, no score);
+  open loop      from a window of observations, the model's own rollout; the next 0.5 s of
+                 observations under N(mean, sigma^2 + R).
+An observation sequence is (z, R, seen, scene geometry) on the model's 60 Hz grid: from a
+simulation (from_sim) or from a recorded take (from_take; a 30 fps take is every other frame seen).
+
+The experiment: a domain shift that only unlabelled data reveals. v2.1 was trained on belts with
+friction 0.2-0.8; the target world has slippery belts (half the scenes down to 0.01, as the first
+real take suggested). Fine-tune v2.1 on the target world's observations only (self-supervised) and,
+as the reference, on its truth (supervised, lrn/train.py), with the same data and steps; score
+both on held-out target trajectories against the truth.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import time
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+from . import sim
+from .data import EpisodeSet
+from .loop import SEG, WARMUP, Tracker
+from .model import OUT, load, output_paths
+from .predict import SIGMA_OBS, T, rollout
+
+H = 30                      # open-loop horizon, frames (0.5 s)
+
+
+@dataclass
+class Sequences:
+    z: torch.Tensor          # (N, F, 3) observations (interpolated between observed frames)
+    R: torch.Tensor          # (N, F, 3) their measurement variances
+    seen: torch.Tensor       # (N, F) bool
+    scene: torch.Tensor      # (N, n_scene) geometry (the hidden physics columns are not used)
+    every: int = 1           # observed every n-th frame (windows start on an observed frame)
+
+    def __len__(self) -> int:
+        return len(self.z)
+
+
+def from_sim(ep: sim.Episodes, noise: float = SIGMA_OBS, every: int = 1, seed: int = 0) -> Sequences:
+    """Noisy observations of simulated trajectories; `every` > 1: a slower sensor (2 = 30 fps)."""
+    rng = np.random.default_rng(seed)
+    z = ep.pos + rng.normal(0, noise, ep.pos.shape).astype(np.float32)
+    seen = np.zeros(ep.pos.shape[:2], bool)
+    seen[:, ::every] = True
+    z = _fill(z, seen[0])
+    return Sequences(torch.from_numpy(z), torch.full(z.shape, noise ** 2), torch.from_numpy(seen),
+                     torch.from_numpy(ep.scene), every)
+
+
+def _fill(z: np.ndarray, seen: np.ndarray) -> np.ndarray:
+    """Unobserved frames: linear between the observed frames around them (held after the last).
+    The model's history window only ever ends on an observed frame, so no value comes from its future."""
+    obs = np.flatnonzero(seen)
+    f = np.arange(z.shape[-2])
+    out = z.copy()
+    for c in range(3):
+        out[..., c] = np.stack([np.interp(f, obs, zz[obs, c]) for zz in z.reshape(-1, *z.shape[-2:])]
+                               ).reshape(out[..., c].shape)
+    return out
+
+
+def from_take(meas: dict, scene: torch.Tensor, fps: float, source: str = "centroid",
+              sigma: float = 0.01) -> Sequences:
+    """A measured take (lrn.take.measure) on the model's 60 Hz grid, from its first to its last
+    observation. R: the learned variance for learned measurements, sigma^2 for the centroid."""
+    sub = max(1, round(sim.FPS / fps))
+    idx = np.flatnonzero(meas["seen"])
+    frames = np.arange(idx[0], idx[-1] + 1)
+    n = len(frames) * sub - (sub - 1)
+    z = np.zeros((n, 3), np.float32)
+    R = np.full((n, 3), sigma ** 2, np.float32)
+    seen = np.zeros(n, bool)
+    for j, f in enumerate(frames):
+        k = j * sub
+        if meas["seen"][f]:
+            z[k] = meas[source][f]
+            seen[k] = True
+            if source != "centroid":
+                R[k] = np.maximum(meas["var"][f], SIGMA_OBS ** 2)
+    z = _fill(z, seen)
+    return Sequences(torch.from_numpy(z)[None], torch.from_numpy(R)[None], torch.from_numpy(seen)[None],
+                     scene.reshape(1, -1), sub)
+
+
+def _gather(x: torch.Tensor, i: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
+    return x[i[:, None], f] if f.dim() == 2 else x[i, f]
+
+
+def loop_obs_nll(net, d: Sequences, i: torch.Tensor, t0: torch.Tensor) -> torch.Tensor:
+    """In the loop: the observations of SEG frames under the filter's predicted distribution."""
+    back = torch.arange(-T + 1, 1)
+    trk = Tracker(net, _gather(d.z, i, t0[:, None] + back), d.scene[i])
+    for k in range(1, WARMUP + 1):
+        trk.predict()
+        trk.correct(d.z[i, t0 + k], d.seen[i, t0 + k], d.R[i, t0 + k])
+    loss, count = 0.0, 0.0
+    for k in range(WARMUP + 1, WARMUP + 1 + SEG):
+        trk.predict()
+        z, R, s = d.z[i, t0 + k], d.R[i, t0 + k], d.seen[i, t0 + k]
+        S = trk.P00 + R
+        nll = ((z - trk.p) ** 2 / (2 * S) + 0.5 * torch.log(S)).mean(1)
+        loss = loss + (nll * s).sum()
+        count = count + s.sum()
+        trk.correct(z, s, R)
+    return loss / count.clamp(min=1)
+
+
+def rollout_obs_nll(net, d: Sequences, i: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+    """Open loop: from T observations up to t, the next H observations under the rollout."""
+    back, ahead = torch.arange(-T + 1, 1), torch.arange(1, H + 1)
+    mean, sig = rollout(net, _gather(d.z, i, t[:, None] + back), d.scene[i], H)
+    z, R, s = (_gather(x, i, t[:, None] + ahead) for x in (d.z, d.R, d.seen))
+    S = sig ** 2 + R
+    nll = ((z - mean) ** 2 / (2 * S) + 0.5 * torch.log(S)).mean(-1)
+    return (nll * s).sum() / s.sum().clamp(min=1)
+
+
+def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
+              seed: int = 0, tag: str = "selfsup") -> tuple:
+    """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path)."""
+    torch.manual_seed(seed)
+    net = load(init, torch.device("cpu")).train()
+    ck = torch.load(init, map_location="cpu")
+    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: 0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
+    gen = torch.Generator().manual_seed(seed)
+    F = d.z.shape[1]
+    t_lo, t_hi = T - 1 + d.every, F - 1 - H
+    l_hi = F - 1 - WARMUP - SEG
+    t1 = time.time()
+    for step in range(1, steps + 1):
+        i = torch.randint(0, len(d), (batch,), generator=gen)
+        t = torch.randint(t_lo, t_hi + 1, (batch,), generator=gen)
+        li = torch.randint(0, len(d), (batch // 4,), generator=gen)
+        lt = torch.randint(t_lo, l_hi + 1, (batch // 4,), generator=gen)
+        t, lt = t - t % d.every, lt - lt % d.every            # windows end on an observed frame
+        loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        opt.step()
+        sched.step()
+        if step % 500 == 0 or step == steps:
+            print(f"[{tag}] step {step:5d} loss {loss.item():8.3f} ({time.time() - t1:.0f} s)", flush=True)
+    path = OUT / "models" / f"{tag}.pt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({**{k: v for k, v in ck.items() if k != "state"}, "state": net.state_dict()}, path)
+    return net.eval(), path
+
+
+def main() -> None:
+    from .gate import evaluate
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--init", default="checkpoints/v2.1/learned_s0.pt")
+    ap.add_argument("--n-train", type=int, default=4000)
+    ap.add_argument("--n-test", type=int, default=1000)
+    ap.add_argument("--steps", type=int, default=3000)
+    ap.add_argument("--mu-min", type=float, default=0.01)
+    ap.add_argument("--every", type=int, default=2, help="observe every n-th frame (2: a 30 fps sensor)")
+    ap.add_argument("--publish", action="store_true")
+    a = ap.parse_args()
+    from .train import train as supervised
+    t0 = time.time()
+    ep_tr = sim.simulate(a.n_train, seed=0, mu_range=(a.mu_min, 0.8))
+    d = from_sim(ep_tr, every=a.every, seed=0)
+    ss, ss_path = fine_tune(a.init, d, steps=a.steps, tag="selfsup_slip")
+    # the reference: the same trajectories with their truth (lrn/train.py's objective, same steps)
+    rep_sup = supervised(steps=a.steps, lr=5e-4, init=a.init, mu_min=a.mu_min, n_train=a.n_train,
+                         tag="supervised_slip")
+    test = sim.simulate(a.n_test, seed=2, mu_range=(a.mu_min, 0.8))
+    es = EpisodeSet(test, torch.device("cpu"), noise_seed=202)
+    traj, t = es.sample_index(50000, torch.Generator().manual_seed(2024))
+    slip = torch.from_numpy(test.scene[:, sim.S["mu"]] < 0.2)[traj]
+    rows = []
+    for name, path in (("v2.1 (no fine-tune)", a.init), ("self-supervised (observations only)", ss_path),
+                       ("supervised (truth)", OUT.parent / rep_sup["checkpoint"])):
+        net = load(path, torch.device("cpu"))
+        with torch.no_grad():
+            m_all = evaluate(net, es, traj, t)
+            m_slip = evaluate(net, es, traj[slip], t[slip])
+        rows.append({"model": name, "h8_p50_mm": m_all["h8"]["all"]["p50_mm"],
+                     "h30_p50_mm": m_all["h30"]["all"]["p50_mm"],
+                     "h30_p50_mm_slippery": m_slip["h30"]["all"]["p50_mm"],
+                     "h30_p90_mm_slippery": m_slip["h30"]["all"]["p90_mm"]})
+        print(rows[-1], flush=True)
+    js, md = output_paths(a.publish, "selfsup")
+    js.write_text(json.dumps({"harness": "lrn.selfsup", "init": a.init, "n_train": a.n_train,
+                              "n_test": a.n_test, "steps": a.steps, "mu_min": a.mu_min, "every": a.every,
+                              "rows": rows}, indent=1))
+    L = ["# Self-supervised fine-tuning: observations only vs truth", "",
+         f"Generated by `python -m lrn.selfsup`. Target world: belts with friction down to {a.mu_min} "
+         f"(half the scenes slippery); {a.n_train} training trajectories (sim seed 0) observed "
+         f"{'every frame' if a.every == 1 else f'every {a.every} frames'} with 1.3 mm noise; "
+         f"{a.steps} steps from `{a.init}`; test {a.n_test} target trajectories (seed 2), 50,000 windows.",
+         "", "| model | h = 8 p50 (mm) | h = 30 p50 (mm) | h = 30 p50, slippery scenes "
+         "| h = 30 p90, slippery |",
+         "|---|---|---|---|---|"]
+    for r in rows:
+        L.append(f"| {r['model']} | {r['h8_p50_mm']:.2f} | {r['h30_p50_mm']:.2f} | "
+                 f"{r['h30_p50_mm_slippery']:.2f} | {r['h30_p90_mm_slippery']:.1f} |")
+    md.write_text("\n".join(L) + "\n")
+    print(f"-> {js.relative_to(OUT.parent)}, {md.relative_to(OUT.parent)} ({time.time() - t0:.0f} s)")
+
+
+if __name__ == "__main__":
+    main()

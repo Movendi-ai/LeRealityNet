@@ -56,7 +56,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8),
                                  world=world), dev)
     vs = EpisodeSet(sim.simulate(n_val, seed=1, world=world), dev, noise_seed=101)
-    shape_aware = world != "v0" and not shape_blind   # world v1 has two shapes: the model is told which
+    world_v1 = world != "v0"                   # the model reads v1's geometry: shape and rails
     t_sim = time.time() - t0
 
     gen = torch.Generator().manual_seed(seed)
@@ -66,7 +66,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     if arch == "latent":
         from .latent import LatentNet
         net = LatentNet(width=width, g_given=g_given, actions=actions, latent=latent,
-                        shape_aware=shape_aware).to(dev)
+                        world_v1=world_v1, shape_blind=shape_blind).to(dev)
     else:
         net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
                           residual=residual).to(dev)
@@ -110,7 +110,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             if score < best:
                 best, best_step = score, step
                 torch.save({"state": net.state_dict(), "g_given": g_given, "width": width, "arch": arch,
-                            "actions": actions, "latent": latent, "shape_aware": shape_aware,
+                            "actions": actions, "latent": latent, "world_v1": world_v1,
+                            "shape_blind": shape_blind,
                             "hist_len": hist_len, "fit_inputs": getattr(net, "fit_inputs", False),
                             "residual": residual}, ckpt)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
@@ -158,7 +159,8 @@ def main() -> None:
     ap.add_argument("--world", default="v0", choices=sim.WORLDS,
                     help="v1: rolling spheres and spinning boxes (the model is told each body's shape)")
     ap.add_argument("--shape-blind", action="store_true",
-                    help="world v1 without telling the model each body's shape (the ablation)")
+                    help="world v1 without telling the model each body's shape "
+                         "(the ablation; rails still given)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:

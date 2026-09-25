@@ -1,4 +1,4 @@
-# The LeRealityNet benchmark (v0)
+# The LeRealityNet benchmark (v0, v1)
 
 Five questions a reality model has to answer, asked on one small, exactly known world. Each has
 fixed seeds, a fixed metric and a one-line entry point, so results from different labs line up.
@@ -93,5 +93,26 @@ loop = loop_suite(MyModel())
 ## Versioning
 
 The world, splits, seeds and metrics above are **v0**. Anything that changes a number gets a new
-version (v1, ...), and old tables stay valid for their version. Planned: rotation, collisions between
-bodies, track birth and death, point-cloud observations.
+version (v1, ...), and old tables stay valid for their version.
+
+### v1: rotation
+
+`world="v1"` (`sim.simulate(..., world="v1")`, `--world v1` in `lrn.train`, `lrn.gate` and
+`lrn.loop`). The same splits, seeds and metrics as v0, and the same scene draws, with rotation
+added from a separate generator:
+- **half the bodies are solid spheres** (radius 1.5-4 cm) that roll. Friction acts at the contact
+  point: a sphere set down on a moving belt spins up and rolls away at 2/7 of the belt's speed
+  relative to it. Once rolling it keeps its speed relative to the belt, and rolling resistance
+  (0.002-0.05, log-uniform, hidden) slowly brings it to the belt's speed;
+- **boxes spin about the vertical axis**, at any heading. Friction torque stops the spin in contact,
+  and the spin does not change the box's path;
+- two new scene columns: `shape` (0 box, 1 sphere; geometry, given to the model like the extents)
+  and `crr` (hidden physics, like g, vb, e and mu); the episodes also carry `yaw` and `omega`;
+- the v0 sets are bit-identical: v0 is `world="v0"`, the default, and its tables stand.
+
+Results on v1 are published as `results/gate_v1.json` and `results/loop_v1.json`, and the tables in
+`docs/results_gate_v1.md` and `docs/results_loop_v1.md`. The rendered point clouds follow the
+rotation (turned boxes, spheres): `lrn/cloud.py`, and `lrn/objects.py` for the measurement model.
+
+Planned: collisions between bodies, tumbling (rotation about horizontal axes for boxes), track
+death, and real takes as a test set.

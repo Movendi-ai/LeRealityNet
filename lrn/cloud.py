@@ -22,7 +22,8 @@ import numpy as np
 
 from .sim import Episodes, S
 
-BELT, END_FACE, FLOOR, BELT_SIDE = -1, -2, -3, -4
+BELT, END_FACE, FLOOR, BELT_SIDE, RAIL = -1, -2, -3, -4, -5
+RAIL_T = 0.01                # m, guide rail thickness (world v1)
 BELT_HALF_W = 0.4            # m, visible half width of the belt
 FLOOR_HALF_W = 1.5           # m
 FLOOR_LEN = 3.0              # m past the belt end
@@ -111,10 +112,11 @@ def _ray_sphere(o: np.ndarray, d: np.ndarray, c: np.ndarray, r: np.ndarray) -> n
 
 def render_frame(cams: list[StereoCamera], centers: np.ndarray, half: np.ndarray, x_end: float,
                  z_floor: float, rng: np.random.Generator, yaw: np.ndarray | None = None,
-                 shape: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+                 shape: np.ndarray | None = None, rails: tuple[float, float] | None = None
+                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """One instant. centers, half (k, 3); yaw (k,) box headings, shape (k,) 0 box / 1 sphere of
-    radius half[:, 2] (world v1; default: axis-aligned boxes). -> points (M, 3), labels (M,),
-    camera id (M,)."""
+    radius half[:, 2] (world v1; default: axis-aligned boxes); rails (half-width, height): guide
+    rails along the belt (world v1). -> points (M, 3), labels (M,), camera id (M,)."""
     pts, labs, cids = [], [], []
     k = len(centers)
     yaw = np.zeros(k) if yaw is None else np.asarray(yaw, float)
@@ -123,6 +125,10 @@ def render_frame(cams: list[StereoCamera], centers: np.ndarray, half: np.ndarray
                        [x_end, -FLOOR_HALF_W, z_floor - 0.001]])      # floor (a 1 mm slab)
     sup_hi = np.array([[x_end, BELT_HALF_W, 0.0],
                        [x_end + FLOOR_LEN, FLOOR_HALF_W, z_floor]])
+    if rails is not None and rails[0] > 0:
+        rw, rh = rails
+        sup_lo = np.concatenate([sup_lo, [[BELT_START, rw, 0.0], [BELT_START, -rw - RAIL_T, 0.0]]])
+        sup_hi = np.concatenate([sup_hi, [[x_end, rw + RAIL_T, rh], [x_end, -rw, rh]]])
     for ci, cam in enumerate(cams):
         o, d = cam.rays()
         tb = np.full((k, len(d)), np.inf)
@@ -143,6 +149,7 @@ def render_frame(cams: list[StereoCamera], centers: np.ndarray, half: np.ndarray
         face = np.abs(p[:, 0] - x_end) < 1e-6
         lab = np.where(on_block, np.where(face, END_FACE, np.where(side, BELT_SIDE, BELT)), lab)
         lab = np.where(which == k + 1, FLOOR, lab)
+        lab = np.where(which >= k + 2, RAIL, lab)
         depth = dist * (d @ ((np.asarray(cam.look_at) - o) / np.linalg.norm(np.asarray(cam.look_at) - o)))
         noisy = dist + rng.normal(0.0, 1.0, len(dist)) * cam.sigma_z(depth)   # noise along the ray
         pts.append(o + d * noisy[:, None])
@@ -184,13 +191,15 @@ def render_scene(ep: Episodes, group: int, k: int, frames: range | None = None,
     rng = np.random.default_rng(seed)
     out = []
     shape = ep.scene[ids][:, S["shape"]]
+    rails = (float(sc[S["rail_w"]]), float(sc[S["rail_h"]]))
     for f in frames:
         yaw = ep.yaw[ids, f] if ep.yaw is not None else None
         p, lab, cid = render_frame(cams, ep.pos[ids, f], half, float(sc[S["x_end"]]),
-                                   float(sc[S["z_floor"]]), rng, yaw, shape)
+                                   float(sc[S["z_floor"]]), rng, yaw, shape, rails)
         out.append(CloudFrame(t=f * DT, points=p, labels=lab, camera=cid))
     return CloudSequence(out, float(sc[S["x_end"]]), float(sc[S["z_floor"]]),
-                         ep.pos[ids][:, list(frames)], half, {"cameras": [c.__dict__ for c in cams]})
+                         ep.pos[ids][:, list(frames)], half, {"cameras": [c.__dict__ for c in cams],
+                                                              "rails": rails})
 
 
 # --- a classical frontend: the baseline a learned point encoder has to beat --------------------
@@ -209,9 +218,10 @@ def support_tolerance(frame: CloudFrame, cams: list[StereoCamera] | None, k_sigm
     return tol
 
 
-def remove_support(points: np.ndarray, x_end: float, z_floor: float, tol=0.015) -> np.ndarray:
-    """Mask of points NOT on the known support surfaces (belt top, end face, floor), within tol
-    (a float, or one tolerance per point)."""
+def remove_support(points: np.ndarray, x_end: float, z_floor: float, tol=0.015,
+                   rails: tuple[float, float] | None = None) -> np.ndarray:
+    """Mask of points NOT on the known support surfaces (belt top, end face, floor, guide rails),
+    within tol (a float, or one tolerance per point)."""
     on_belt = (points[:, 0] < x_end + tol) & (np.abs(points[:, 2]) < tol)
     on_face = (np.abs(points[:, 0] - x_end) < tol) & (points[:, 2] < tol)
     on_floor = (points[:, 0] > x_end - tol) & (np.abs(points[:, 2] - z_floor) < tol)
@@ -219,7 +229,13 @@ def remove_support(points: np.ndarray, x_end: float, z_floor: float, tol=0.015) 
         & (points[:, 2] < tol)
     on_start = (np.abs(points[:, 0] - BELT_START) < tol) & (points[:, 2] < tol)
     below = points[:, 2] < z_floor - tol
-    return ~(on_belt | on_face | on_floor | on_side | on_start | below)
+    on_rail = np.zeros(len(points), bool)
+    if rails is not None and rails[0] > 0:
+        rw, rh = rails
+        ay = np.abs(points[:, 1])
+        on_rail = (points[:, 0] < x_end + tol) & (ay > rw - tol) & (ay < rw + RAIL_T + tol) \
+            & (points[:, 2] < rh + tol)
+    return ~(on_belt | on_face | on_floor | on_side | on_start | below | on_rail)
 
 
 def cluster(points: np.ndarray, radius: float = 0.03, min_points: int = 8) -> list[np.ndarray]:
@@ -337,7 +353,7 @@ def main() -> None:
     Path(a.save).parent.mkdir(parents=True, exist_ok=True)
     rr.save(a.save)
     rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
-    colors = {BELT: (95, 100, 120), END_FACE: (120, 125, 140), FLOOR: (70, 72, 80),
+    colors = {BELT: (95, 100, 120), END_FACE: (120, 125, 140), FLOOR: (70, 72, 80), RAIL: (150, 150, 160),
               BELT_SIDE: (110, 115, 130)}
     body = [(42, 120, 214), (235, 104, 52), (27, 175, 122), (237, 161, 0)]
     for j, fr in enumerate(seq.frames):

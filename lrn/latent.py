@@ -23,15 +23,28 @@ LATENT = 64
 N_X = 3 + 1 + 3 + 8 + 1 + 3          # innovation, seen, velocity, support profile, height, extent
 
 
-def context(p: torch.Tensor, scene: torch.Tensor, shape: bool = False) -> torch.Tensor:
+N_V1 = 5                              # world v1: shape, rails here, distance to each rail, rail top
+
+
+def context(p: torch.Tensor, scene: torch.Tensor, v1: bool = False,
+            shape_blind: bool = False) -> torch.Tensor:
     """(B, 12) the geometry the store would show around the body: support profile, height, extent;
-    (B, 13) with shape=True: and the body's shape (0 box, 1 sphere; world v1)."""
+    (B, 17) with v1: and the body's shape (0 box, 1 sphere; zero when shape_blind), whether guide
+    rails run beside it, its distance to each rail and the rails' top above its bottom."""
     low = p[:, 2] - scene[:, S["hz"]]
     xs = p[:, 0:1] + PROFILE_OFFS.to(p.device)
     prof = ((support_z(xs, scene) - low[:, None]) / 0.1).clamp(-10, 10)
     h = (height_above_support(p, scene) / 0.1).clamp(-1, 10)[:, None]
     ext = scene[:, S["hx"]:S["hz"] + 1] / 0.1
-    parts = [prof, h, ext] + ([scene[:, S["shape"]:S["shape"] + 1]] if shape else [])
+    parts = [prof, h, ext]
+    if v1:
+        rw = scene[:, S["rail_w"]]
+        here = ((rw > 0) & (p[:, 0] < scene[:, S["x_end"]])).float()
+        shape = scene[:, S["shape"]] * (0.0 if shape_blind else 1.0)
+        parts += [shape[:, None], here[:, None],
+                  (here * ((rw - p[:, 1]) / 0.1).clamp(0, 5))[:, None],
+                  (here * ((rw + p[:, 1]) / 0.1).clamp(0, 5))[:, None],
+                  (here * ((scene[:, S["rail_h"]] - low) / 0.1).clamp(-2, 2))[:, None]]
     return torch.cat(parts, dim=1)
 
 
@@ -39,7 +52,7 @@ class LatentNet(nn.Module):
     recurrent = True
 
     def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False,
-                 latent: int = LATENT, shape_aware: bool = False):
+                 latent: int = LATENT, world_v1: bool = False, shape_blind: bool = False):
         """actions=True: the model also reads the commanded velocity impulse of each frame (an
         announced push), in the head (to predict its effect) and in the memory update."""
         super().__init__()
@@ -47,9 +60,10 @@ class LatentNet(nn.Module):
         self.width = width
         self.uses_actions = actions
         self.latent = latent
-        self.shape_aware = shape_aware
+        self.world_v1 = world_v1
+        self.shape_blind = shape_blind
         na = 3 if actions else 0
-        ns = 1 if shape_aware else 0
+        ns = N_V1 if world_v1 else 0
         self.cell = nn.GRUCell(N_X + ns + (1 if g_given else 0) + na, latent)
         self.head = nn.Sequential(nn.Linear(latent + 12 + ns + 3 + na, width), nn.GELU(),
                                   nn.Linear(width, width), nn.GELU(), nn.Linear(width, 6))
@@ -66,7 +80,7 @@ class LatentNet(nn.Module):
     def update_latent(self, h, innov, seen, p, v, scene, action=None):
         """innov: (B, 3) normalised innovation y / sqrt(S) (ignored where not seen)."""
         x = [torch.where(seen[:, None], innov.clamp(-5, 5), torch.zeros_like(innov)),
-             seen[:, None].float(), v, context(p, scene, self.shape_aware)]
+             seen[:, None].float(), v, context(p, scene, self.world_v1, self.shape_blind)]
         if self.g_given:
             x.append(scene[:, S["g"]:S["g"] + 1] / 10.0)
         if self.uses_actions:
@@ -75,7 +89,7 @@ class LatentNet(nn.Module):
 
     def accel_latent(self, h, p, v, scene, action=None):
         from .model import A_SCALE, LOG_SIG_RANGE, soft_range
-        x = [h, context(p, scene, self.shape_aware), v]
+        x = [h, context(p, scene, self.world_v1, self.shape_blind), v]
         if self.uses_actions:
             x.append(action if action is not None else torch.zeros_like(v))
         out = self.head(torch.cat(x, dim=1))

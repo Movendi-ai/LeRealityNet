@@ -69,19 +69,16 @@ def heading_deg(h: torch.Tensor) -> torch.Tensor:
 
 
 def rig_from_calibration(path: str | Path, width: int = 320) -> list[StereoCamera]:
-    """The cameras of a recorded take (index.json or calibration.json of a movendi-cloudtake-1
-    take), in the model frame (the take's belt frame turned 180 degrees about z), rays subsampled
-    to `width` per row. Camera roll is not modelled (the rays' "up" is the world's)."""
-    from .take import MODEL_FROM_BELT
-    path = Path(path)
-    idx = path / "index.json" if path.is_dir() else path
-    cams = json.loads(idx.read_text()).get("cameras")
-    if cams is None:
-        cams = json.loads((path / "calibration.json").read_text())["cameras"]
+    """The cameras of a recorded take (a movendi-cloudtake-1 directory), in the model frame (the
+    take's belt frame turned 180 degrees about z, its belt centred on y = 0), rays subsampled to
+    `width` per row. Camera roll is not modelled (the rays' "up" is the world's)."""
+    from .take import MODEL_FROM_BELT, Take
+    tk = Take(path)
+    cams = tk.index.get("cameras") or json.loads((Path(path) / "calibration.json").read_text())["cameras"]
     out = []
     for c in cams.values():
         m = np.asarray(c["T_world_cam"], float)
-        pos, fwd = MODEL_FROM_BELT @ m[:3, 3], MODEL_FROM_BELT @ m[:3, 2]
+        pos, fwd = tk.to_model(m[:3, 3][None])[0], MODEL_FROM_BELT @ m[:3, 2]
         k = c["intrinsics"]
         out.append(StereoCamera(position=tuple(pos), look_at=tuple(pos + fwd),
                                 hfov_deg=float(np.degrees(2 * np.arctan(k["width"] / 2 / k["fx"]))),
@@ -101,10 +98,12 @@ def build(ep: sim.Episodes, k: int, scenes: range, frames: range, seed: int, rig
         half = ep.scene[ids][:, SIZE]
         shape = ep.scene[ids][:, S["shape"]]
         x_end, z_floor = float(sc[S["x_end"]]), float(sc[S["z_floor"]])
+        rails = (float(sc[S["rail_w"]]), float(sc[S["rail_h"]]))
         for f in frames:
             yaw = ep.yaw[ids, f] if ep.yaw is not None else np.zeros(k)
-            pts, lab, cid = render_frame(rig, ep.pos[ids, f], half, x_end, z_floor, rng, yaw, shape)
-            keep = remove_support(pts, x_end, z_floor, support_tolerance(CloudFrame(0.0, pts, lab, cid), rig))
+            pts, lab, cid = render_frame(rig, ep.pos[ids, f], half, x_end, z_floor, rng, yaw, shape, rails)
+            tol = support_tolerance(CloudFrame(0.0, pts, lab, cid), rig)
+            keep = remove_support(pts, x_end, z_floor, tol, rails)
             P, L, Cm = pts[keep], lab[keep], cid[keep]
             for gi in cluster(P):
                 vals, cnt = np.unique(L[gi], return_counts=True)
@@ -189,7 +188,7 @@ def score(net: ObjectNet, d: dict, sel: torch.Tensor | None = None) -> dict:
 
 def measure_take(net: ObjectNet, take_path: str) -> dict:
     """The recorded take's labelled object, frame by frame: kind, extent, heading."""
-    from .take import MODEL_FROM_BELT, OBJECT_LABELS, Take
+    from .take import OBJECT_LABELS, Take
     tk = Take(take_path)
     rig = rig_from_calibration(take_path)
     rng = np.random.default_rng(0)
@@ -199,7 +198,7 @@ def measure_take(net: ObjectNet, take_path: str) -> dict:
         m = np.isin(fr.label, OBJECT_LABELS)
         if m.sum() < 200:
             continue
-        P = fr.xyz[m] @ MODEL_FROM_BELT.T
+        P = tk.to_model(fr.xyz[m])
         C = fr.cam[m]
         groups = cluster(P, radius=0.02, min_points=30)
         if not groups:

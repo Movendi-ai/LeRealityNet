@@ -24,8 +24,11 @@ observation is first predicted, and the prediction is compared with it when it a
 The model runs at its own 60 Hz: a 30 fps take is two predictions per observation (the unobserved
 step is persistence, which the loop already does).
 
-Frames: the simulator's belt carries bodies toward +x and ends at x_end; a take's belt carries
-them toward its own -x. MODEL_FROM_BELT turns the take's frame by 180 degrees about z (z unchanged).
+Frames: the simulator's belt carries bodies toward +x, ends at x_end and is centred on y = 0; a
+take's belt carries them toward its own -x. Take.to_model turns the take's frame by 180 degrees
+about z (MODEL_FROM_BELT, z unchanged) and centres its belt on y = 0. The belt's centre and
+half-width come from index.json's "belt" entry if present, else from the belt-labelled points; the
+guide rails are taken to stand at the belt's edges, RAIL_H high.
 """
 from __future__ import annotations
 
@@ -52,6 +55,8 @@ STATIC_FRAC = 0.5          # a voxel occupied in at least this fraction of frame
 CENTROID_SIGMA = 0.01      # m, the assumed measurement std of a raw centroid (no truth to fit it on)
 MOVING = 0.05              # m/s: a track whose filtered speed is above this is "in motion", else "static"
 TAKE_LABELS = {"object": 2, "belt": 1, "unknown": 0}   # what write_take() writes
+BELT_LABEL = 1             # the belt surface, in the takes seen so far
+RAIL_H = 0.05              # m, the guide rails' height when a take does not say (the first take: 4-8 cm)
 
 
 @dataclass
@@ -82,6 +87,27 @@ class Take:
         box = self.index.get("box")
         self.box = None if box is None else (np.asarray(box["box_to_belt"], np.float64),
                                              np.asarray(box["min"]), np.asarray(box["max"]))
+        belt = self.index.get("belt") or self._belt_from_labels()
+        self.belt_y0 = float(belt["y0"])                   # the belt's centre, model frame (m)
+        self.belt_half = float(belt["half_width"])
+        self.rail_h = float(belt.get("rail_h", RAIL_H)) if belt.get("rails", True) else 0.0
+
+    def _belt_from_labels(self) -> dict:
+        """The belt's centre and half-width across it, from the belt-labelled points (model frame)."""
+        for i in range(min(len(self), 10)):
+            fr = self.frame(i)
+            if fr.label is not None and (fr.label == BELT_LABEL).sum() > 500:
+                y = (fr.xyz[fr.label == BELT_LABEL] @ MODEL_FROM_BELT.T)[:, 1]
+                lo, hi = np.percentile(y, [1, 99])
+                return {"y0": (lo + hi) / 2, "half_width": (hi - lo) / 2}
+        return {"y0": 0.0, "half_width": 0.0, "rails": False}
+
+    def to_model(self, xyz: np.ndarray) -> np.ndarray:
+        """Belt frame -> the model's frame (turned 180 degrees about z, belt centred on y = 0)."""
+        return (np.asarray(xyz) @ MODEL_FROM_BELT.T - np.array([0.0, self.belt_y0, 0.0])).astype(np.float32)
+
+    def from_model(self, x: np.ndarray) -> np.ndarray:
+        return ((np.asarray(x) + np.array([0.0, self.belt_y0, 0.0])) @ MODEL_FROM_BELT).astype(np.float32)
 
     def __len__(self) -> int:
         return len(self.entries)
@@ -137,9 +163,11 @@ def foreground(take: Take, fr: TakeFrame, mode: str, static: np.ndarray | None) 
     return keep & ~np.isin(voxel_codes(fr.xyz, STATIC_VOXEL), static)
 
 
-def measure(take: Take, mode: str, obs_net=None, min_points: int = 30, seed: int = 0) -> dict:
+def measure(take: Take, mode: str, obs_net=None, min_points: int = 30, seed: int = 0,
+            samples: int = 16) -> dict:
     """Per frame: the largest foreground cluster's centroid (model frame), its extent, the learned
-    measurement (PointObsNet, if given) with its variance."""
+    measurement (PointObsNet or ObjectNet, if given) with its variance, averaged over `samples`
+    random point subsets (the encoder reads 128 points; on real clouds one subset jitters)."""
     from .pointenc import object_features
     rng = np.random.default_rng(seed)
     static = dilate(static_map(take)) if mode == "motion" else None
@@ -148,14 +176,16 @@ def measure(take: Take, mode: str, obs_net=None, min_points: int = 30, seed: int
     out["seen"] = np.zeros(n, bool)
     out["n_points"] = np.zeros(n, int)
     out["static_frac"] = np.zeros(n, np.float32)
-    cams = [type("Cam", (), {"position": tuple(MODEL_FROM_BELT @ p)}) for p in take.cam_pos]
+    out["p_sphere"] = np.full(n, np.nan, np.float32)
+    out["learned_extent"] = np.zeros((n, 3), np.float32)
+    cams = [type("Cam", (), {"position": tuple(p)}) for p in take.to_model(take.cam_pos)]
     for i in range(n):
         fr = take.frame(i)
         fg = foreground(take, fr, mode, static)
         if static is not None:
             box = take.in_box(fr.xyz) & (fr.xyz[:, 2] > Z_MIN)
             out["static_frac"][i] = 1 - fg.sum() / max(box.sum(), 1)
-        P = fr.xyz[fg] @ MODEL_FROM_BELT.T
+        P = take.to_model(fr.xyz[fg])
         C = fr.cam[fg]
         groups = [g for g in cluster(P, radius=0.02, min_points=min_points)] if len(P) else []
         if not groups:
@@ -167,20 +197,35 @@ def measure(take: Take, mode: str, obs_net=None, min_points: int = 30, seed: int
         out["centroid"][i] = p.mean(0)
         out["extent"][i] = (np.percentile(p, 98, 0) - np.percentile(p, 2, 0)) / 2
         if obs_net is not None:
-            feat, mask, c, _ = object_features(p, C[g], cams, rng)
+            fs = [object_features(p, C[g], cams, rng) for _ in range(samples)]
+            c = fs[0][2]                                     # the centroid (the same for every subset)
             with torch.no_grad():
-                dp, sig, ex = obs_net(torch.from_numpy(feat[None]), torch.from_numpy(mask[None]))
+                o = obs_net(torch.from_numpy(np.stack([f[0] for f in fs])),
+                            torch.from_numpy(np.stack([f[1] for f in fs])))
+            o = {k: v.mean(0, keepdim=True) for k, v in o.items()} if isinstance(o, dict) else \
+                tuple(v.mean(0, keepdim=True) for v in o)
+            if isinstance(o, dict):                          # ObjectNet (world v1): also the kind
+                dp, sig = o["dp"], o["sigma"]
+                out["p_sphere"][i] = torch.sigmoid(o["sphere_logit"])[0].item()
+                out["learned_extent"][i] = o["extent"][0].numpy()
+            else:                                            # PointObsNet
+                dp, sig, _ = o
             out["learned"][i] = c + dp[0].numpy()
             out["var"][i] = sig[0].numpy() ** 2
     return out
 
 
-def scene_vector(extent: np.ndarray, x_end: float, z_floor: float = -0.5) -> torch.Tensor:
+def scene_vector(extent: np.ndarray, x_end: float, z_floor: float = -0.5, shape: float = 0.0,
+                 rail_w: float = 0.0, rail_h: float = 0.0) -> torch.Tensor:
     """The geometry the process model reads (the simulator's scene columns; physics left at zero:
-    the model infers it)."""
+    the model infers it). shape 1: a sphere, its radius the mean half-extent. rail_w, rail_h: guide
+    rails at y = +-rail_w (model frame), 0 for none."""
     sc = np.zeros((1, len(S)), np.float32)
     sc[0, S["x_end"]], sc[0, S["z_floor"]] = x_end, z_floor
-    sc[0, [S["hx"], S["hy"], S["hz"]]] = np.clip(extent, 0.01, 0.04)
+    ext = np.full(3, np.mean(extent)) if shape == 1 else np.asarray(extent)
+    sc[0, [S["hx"], S["hy"], S["hz"]]] = np.clip(ext, 0.01, 0.04)
+    sc[0, S["shape"]] = shape
+    sc[0, S["rail_w"]], sc[0, S["rail_h"]] = rail_w, rail_h
     return torch.from_numpy(sc)
 
 
@@ -240,20 +285,25 @@ def track(z: np.ndarray, R: np.ndarray, seen: np.ndarray, pred, kw: dict, scene:
     return out
 
 
-def evaluate(take: Take, meas: dict, x_end: float) -> list[dict]:
+def evaluate(take: Take, meas: dict, x_end: float, shape: float = 0.0, extra: list[str] | None = None
+             ) -> list[dict]:
+    """extra: more process-model checkpoints (a shape-aware one is told `shape`)."""
     from .model import default_checkpoint, load
     sub = max(1, round(FPS / take.fps))
     seen = meas["seen"]
     ext = np.median(meas["extent"][seen], 0)
-    scene = scene_vector(ext, x_end)
+    scene = scene_vector(ext, x_end, shape=shape, rail_w=take.belt_half, rail_h=take.rail_h)
     first, last = np.flatnonzero(seen)[[0, -1]]
     mid = (first + last) // 2
     hide = (mid - round(0.25 * take.fps), mid + round(0.25 * take.fps))
     models = {"constant velocity": (ConstantVelocity(), {"q_scale": 1.0, "sigma_a": 10.0}),
               "v2.1": (load(default_checkpoint(), torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})}
+    for path in extra or []:
+        models[Path(path).stem] = (load(path, torch.device("cpu")), {"q_scale": 2.0, "sigma_a": 1.0})
     sources = {"centroid": (meas["centroid"], np.full_like(meas["centroid"], CENTROID_SIGMA ** 2))}
     if meas["var"].any():
-        sources["PointObsNet"] = (meas["learned"], np.maximum(meas["var"], SIGMA_OBS ** 2))
+        label = "ObjectNet" if not np.isnan(meas["p_sphere"]).all() else "PointObsNet"
+        sources[label] = (meas["learned"], np.maximum(meas["var"], SIGMA_OBS ** 2))
     rows = []
     for src, (z, R) in sources.items():
         for name, (pred, kw) in models.items():
@@ -265,7 +315,7 @@ def evaluate(take: Take, meas: dict, x_end: float) -> list[dict]:
 
 
 def write_take(path: str | Path, frames: list[TakeFrame], cam_positions: np.ndarray,
-               fps: float = 60.0) -> Path:
+               fps: float = 60.0, belt: dict | None = None) -> Path:
     """Write frames as a movendi-cloudtake-1 take (used by the tests, and to export simulated scenes
     in the partners' format). Positions are in the belt frame; cameras are given by their position
     only (identity rotation)."""
@@ -289,6 +339,8 @@ def write_take(path: str | Path, frames: list[TakeFrame], cam_positions: np.ndar
     idx = {"format": FORMAT, "units": "metres, belt frame: z = 0 on the belt surface, +z up",
            "frames": entries, "cameras": cams, "clouds": {"cameras": list(cams), "frames": len(frames)},
            "fps": fps}
+    if belt is not None:
+        idx["belt"] = belt
     (path / "index.json").write_text(json.dumps(idx, indent=1))
     return path
 
@@ -297,8 +349,8 @@ def export_sim(ep, group: int, path: str | Path, k: int = 4, frames: range | Non
                seed: int = 0) -> Path:
     """Render a simulated scene with the stereo rig of lrn/cloud.py and write it as a take (the
     take's frame: the simulator's turned by 180 degrees about z; bodies labelled "object", the belt
-    top "belt", everything else "unknown")."""
-    from .cloud import BELT, default_rig, render_scene
+    top "belt", everything else "unknown"; the belt and its rails in index.json's "belt" entry)."""
+    from .cloud import BELT, BELT_HALF_W, default_rig, render_scene
     from .sim import DT
     rig = default_rig()
     seq = render_scene(ep, group, k, frames=frames, cams=rig, seed=seed)
@@ -309,7 +361,9 @@ def export_sim(ep, group: int, path: str | Path, k: int = 4, frames: range | Non
                        np.where(fr.labels == BELT, TAKE_LABELS["belt"], TAKE_LABELS["unknown"]))
         out.append(TakeFrame(int(round(f * DT * 1e9)), fr.points @ MODEL_FROM_BELT.T, fr.camera, lab))
     cams = np.stack([MODEL_FROM_BELT @ np.asarray(c.position, np.float32) for c in rig])
-    return write_take(path, out, cams, fps=1 / (DT * frames.step))
+    rw, rh = seq.meta["rails"]
+    belt = {"y0": 0.0, "half_width": rw if rw > 0 else BELT_HALF_W, "rails": bool(rw > 0), "rail_h": rh}
+    return write_take(path, out, cams, fps=1 / (DT * frames.step), belt=belt)
 
 
 def main() -> None:
@@ -319,17 +373,33 @@ def main() -> None:
     ap.add_argument("--x-end", type=float, default=0.75,
                     help="where the belt ends along the model's +x (the take's -x), m")
     ap.add_argument("--save", help="write a Rerun recording")
+    ap.add_argument("--shape", choices=("box", "sphere", "auto"), default="box",
+                    help="the object's kind, for shape-aware process models (world v1); auto: "
+                         "ObjectNet's kind head")
+    ap.add_argument("--object-net", help="an ObjectNet checkpoint (lrn/objects.py) as the measurement model")
+    ap.add_argument("--models", nargs="*", help="more process-model checkpoints to score")
     a = ap.parse_args()
     from .attend import load_obs_net
     take = Take(a.take)
     print(f"{take.path.name}: {len(take)} frames at {take.fps:.1f} fps, {len(take.cam_pos)} cameras",
           flush=True)
-    meas = measure(take, a.mode, load_obs_net())
+    obs_net = load_obs_net()
+    if a.object_net:                                         # world v1's measurement model
+        from .objects import ObjectNet
+        obs_net = ObjectNet()
+        obs_net.load_state_dict(torch.load(a.object_net, map_location="cpu", weights_only=True)["state"])
+        obs_net.eval()
+    meas = measure(take, a.mode, obs_net)
+    if a.shape == "auto":
+        if np.isnan(meas["p_sphere"]).all():
+            raise SystemExit("--shape auto needs --object-net (its kind head)")
+        a.shape = "sphere" if np.nanmedian(meas["p_sphere"]) > 0.5 else "box"
+        print(f"kind: P(sphere) median {np.nanmedian(meas['p_sphere']):.2f} -> {a.shape}")
     seen = meas["seen"]
     print(f"object seen in {seen.sum()} frames ({np.flatnonzero(seen)[[0, -1]]}), points p50 "
           f"{np.median(meas['n_points'][seen]):.0f}, extent (half, m) "
           f"{np.median(meas['extent'][seen], 0).round(3)}")
-    rows = evaluate(take, meas, a.x_end)
+    rows = evaluate(take, meas, a.x_end, {"box": 0.0, "sphere": 1.0}[a.shape], a.models)
     for r in rows:
         print(f"{r['measurement']:>12s} {r['process_model']:>18s}  NIS p50 {r['nis_p50']:6.2f} over gate "
               f"{r['nis_over_gate']:.3f}  forecast 0.25 s "
@@ -355,9 +425,8 @@ def save_rerun(take: Take, meas: dict, rows: list[dict], path: str) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     rr.save(path)
     rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
-    best = next(r for r in rows if r["process_model"] == "v2.1" and r["measurement"] == "PointObsNet")
+    best = next(r for r in rows if r["process_model"] == "v2.1" and r["measurement"] != "centroid")
     ext = np.median(meas["extent"][meas["seen"]], 0)
-    back = MODEL_FROM_BELT.T                                   # model frame -> belt frame
     for i in range(len(take)):
         fr = take.frame(i)
         rr.set_time("frame", sequence=i)
@@ -366,11 +435,11 @@ def save_rerun(take: Take, meas: dict, rows: list[dict], path: str) -> None:
         rr.log("world/points", rr.Points3D(fr.xyz[keep], colors=fr.rgb[keep] if fr.rgb is not None else None,
                                            radii=0.0015))
         if meas["seen"][i]:
-            rr.log("world/measured", rr.Boxes3D(centers=[meas["learned"][i] @ back], half_sizes=[ext],
-                                                colors=[(255, 255, 255)]))
+            rr.log("world/measured", rr.Boxes3D(centers=[take.from_model(meas["learned"][i])],
+                                                half_sizes=[ext], colors=[(255, 255, 255)]))
         if np.isfinite(best["estimate"][i]).all():
-            rr.log("world/belief", rr.Boxes3D(centers=[best["estimate"][i] @ back], half_sizes=[ext],
-                                              colors=[(42, 120, 214)]))
+            rr.log("world/belief", rr.Boxes3D(centers=[take.from_model(best["estimate"][i])],
+                                              half_sizes=[ext], colors=[(42, 120, 214)]))
     print(f"-> {path}  (open with: rerun {path})")
 
 

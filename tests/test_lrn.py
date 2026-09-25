@@ -361,7 +361,7 @@ def test_take_format_round_trip_and_tracking(tmp_path):
     seen = meas["seen"]
     assert seen.mean() > 0.5
     truth = ep.pos[0, 30:90] * np.array([-1, -1, 1])                  # the take's frame
-    err = np.linalg.norm(meas["centroid"][seen] @ take.MODEL_FROM_BELT - truth[seen], axis=1)
+    err = np.linalg.norm(tk.from_model(meas["centroid"][seen]) - truth[seen], axis=1)
     assert np.median(err) < 0.03
     rows = take.evaluate(tk, meas, x_end=float(ep.scene[0, S["x_end"]]))
     assert {r["process_model"] for r in rows} == {"constant velocity", "v2.1"}
@@ -437,7 +437,7 @@ def test_render_spheres_and_turned_boxes():
     assert np.percentile(np.abs(local[:, 1]), 95) < 0.015 + 0.01
 
 
-def test_object_net_and_shape_aware_model_run():
+def test_object_net_and_world_v1_model_run():
     from lrn import objects
     from lrn.cloud import default_rig
     from lrn.latent import LatentNet
@@ -447,9 +447,44 @@ def test_object_net_and_shape_aware_model_run():
     assert len(d["feat"]) > 10 and set(d["sphere"].unique().tolist()) <= {0.0, 1.0}
     net = objects.train(d, steps=30, batch=32)
     assert objects.score(net, d)["n"] == len(d["feat"])
-    lat = LatentNet(shape_aware=True)
+    lat = LatentNet(world_v1=True)
     es = EpisodeSet(ep, CPU, noise_seed=0)
     with torch.no_grad():
         trk = Tracker(lat, es.obs[:, :32], es.scene)
         trk.predict()
     assert torch.isfinite(trk.p).all()
+
+
+def test_self_supervised_objective_uses_observations_only(tmp_path, monkeypatch):
+    """Observation sequences from a simulation (30 fps) and from a measured take: interpolated
+    between observed frames, and the self-supervised fine-tune runs on them without any truth."""
+    from lrn import model, selfsup
+    ep = sim.simulate(12, frames=180, seed=6)
+    d = selfsup.from_sim(ep, every=2)
+    assert d.seen.float().mean() == 0.5 and d.every == 2
+    assert (d.z[:, 1:-1:2] - (d.z[:, 0:-2:2] + d.z[:, 2::2]) / 2).abs().max() < 1e-5   # linear fill
+    monkeypatch.setattr(selfsup, "OUT", tmp_path)
+    net, path = selfsup.fine_tune(str(model.CHECKPOINTS / "learned_s0.pt"), d, steps=3, batch=8)
+    assert path.exists()
+    meas = {"seen": np.array([False, True, True, False, True]),
+            "centroid": np.arange(15, dtype=np.float32).reshape(5, 3)}
+    s = selfsup.from_take(meas, torch.zeros(len(S)), fps=30.0)
+    assert s.z.shape == (1, 7, 3) and s.seen[0].tolist() == [True, False, True, False, False, False, True]
+
+
+def test_guide_rails_bounce_bodies_back():
+    """World v1's guide rails: a sphere rolling sideways into a rail comes back with the
+    restitution; above the rails' top, or with no rails, it passes."""
+    sc = _one_body(1.0, vb=0.0)
+    sc[:, S["rail_w"]], sc[:, S["rail_h"]] = 0.1, 0.05
+    p, v, w, yaw = np.array([[0.0, 0.05, 0.03]]), np.array([[0.0, 0.5, 0.0]]), np.zeros((1, 3)), np.zeros(1)
+    w[0, 0] = -0.5 / 0.03                                      # rolling sideways
+    for _ in range(120):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS, w, yaw)
+        assert p[0, 1] + 0.03 <= 0.1 + 1e-9
+    assert v[0, 1] < 0
+    sc[:, S["rail_w"]] = 0.0
+    p, v = np.array([[0.0, 0.05, 0.03]]), np.array([[0.0, 0.5, 0.0]])
+    for _ in range(120):
+        sim.step(p, v, sc, DT / sim.SUBSTEPS, w, yaw)
+    assert p[0, 1] > 0.1

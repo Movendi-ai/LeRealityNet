@@ -156,7 +156,8 @@ def load(path: str | Path, device: torch.device) -> nn.Module:
         from .latent import LatentNet
         net = LatentNet(width=ck.get("width", 128), g_given=ck["g_given"],
                         actions=ck.get("actions", False), latent=ck.get("latent", 64),
-                        shape_aware=ck.get("shape_aware", False)).to(device)
+                        world_v1=ck.get("world_v1", False),
+                        shape_blind=ck.get("shape_blind", False)).to(device)
         net.load_state_dict(ck["state"])
         return net.eval()
     net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"], hist_len=ck.get("hist_len", 8),

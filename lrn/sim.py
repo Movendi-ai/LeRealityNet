@@ -1,10 +1,11 @@
 """The miniature world: boxes falling, bouncing and riding a belt that ends in a drop to the floor.
 
 Two worlds share this code. World v0 (the benchmark v0 world, unchanged): boxes, translation only.
-World v1 adds rotation: half the bodies are spheres that ROLL (friction at the contact point spins
-them up, a rolling sphere keeps the speed it has relative to the belt, and rolling resistance
-slowly brings it to the belt's), and boxes spin about the vertical axis (a yaw rate that friction
-torque damps in contact; the spin does not change the box's path). One body per trajectory,
+World v1 adds rotation and guide rails: half the bodies are spheres that ROLL (friction at the
+contact point spins them up, a rolling sphere keeps the speed it has relative to the belt, and
+rolling resistance slowly brings it to the belt's); boxes spin about the vertical axis (a yaw rate
+that friction torque damps in contact; the spin does not change the box's path); half the belts run
+between two guide rails that bodies bounce off (a real conveyor's channel). One body per trajectory,
 bodies never touch each other. The
 physical parameters are hidden: gravity g in 1..25 m/s^2 (deliberately not 9.81, so it must be
 inferred), the belt speed, restitution and friction are drawn per trajectory and never given to the
@@ -24,9 +25,11 @@ FPS = 60
 DT = 1.0 / FPS
 SUBSTEPS = 4
 
-# columns of the per-trajectory scene array (shape: 0 box, 1 sphere of radius hz; crr: rolling
-# resistance of a sphere; both 0 in world v0)
-SCENE_COLS = ("x_end", "z_floor", "hx", "hy", "hz", "g", "vb", "e", "mu", "shape", "crr")
+# columns of the per-trajectory scene array (world v1, all 0 in world v0: shape 0 box, 1 sphere of
+# radius hz; crr the rolling resistance of a sphere; rail_w the half-width of the belt's channel
+# between guide rails, 0 without rails; rail_h the rails' height)
+SCENE_COLS = ("x_end", "z_floor", "hx", "hy", "hz", "g", "vb", "e", "mu", "shape", "crr", "rail_w", "rail_h")
+GEOMETRY = ("x_end", "z_floor", "hx", "hy", "hz", "shape", "rail_w", "rail_h")   # what a model may read
 WORLDS = ("v0", "v1")
 S = {name: i for i, name in enumerate(SCENE_COLS)}
 
@@ -130,7 +133,23 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float, w: np.ndar
             _contact_rotation(v, w, scene, u, c, dts)
     if w is not None:
         yaw += w[:, 2] * dts
+        _rails(p, v, scene, yaw)
     return contact
+
+
+def _rails(p: np.ndarray, v: np.ndarray, scene: np.ndarray, yaw: np.ndarray) -> None:
+    """Guide rails (world v1): walls at y = +-rail_w along the belt, rail_h high. A body on the belt
+    side whose bottom is below the rails' top and whose side crosses a rail is put back against it,
+    its sideways velocity reflected with the restitution e."""
+    rw, rh = scene[:, S["rail_w"]], scene[:, S["rail_h"]]
+    hx, hy, hz = scene[:, S["hx"]], scene[:, S["hy"]], scene[:, S["hz"]]
+    side = np.where(scene[:, S["shape"]] == 1, hz, np.abs(hx * np.sin(yaw)) + np.abs(hy * np.cos(yaw)))
+    live = (rw > 0) & (p[:, 0] < scene[:, S["x_end"]]) & (p[:, 2] - hz < rh)
+    e = scene[:, S["e"]]
+    for sgn in (1.0, -1.0):
+        hit = live & (sgn * p[:, 1] + side > rw) & (sgn * v[:, 1] > 0)
+        p[hit, 1] = sgn * (rw[hit] - side[hit])
+        v[hit, 1] = -e[hit] * v[hit, 1]
 
 
 def _contact_rotation(v: np.ndarray, w: np.ndarray, scene: np.ndarray, u: np.ndarray, c: np.ndarray,
@@ -181,13 +200,19 @@ def _contact_rotation(v: np.ndarray, w: np.ndarray, scene: np.ndarray, u: np.nda
         w[rolling, 0] = (-v[:, 1] / r)[rolling]
 
 
-def add_rotation(scene: np.ndarray, p: np.ndarray, v: np.ndarray, seed: int
-                 ) -> tuple[np.ndarray, np.ndarray]:
+def add_rotation(scene: np.ndarray, p: np.ndarray, v: np.ndarray, seed: int, group: int = 1,
+                 min_rail_w: float = 0.1) -> tuple[np.ndarray, np.ndarray]:
     """World v1: make half the bodies spheres (radius 1.5-4 cm, rolling resistance 0.002-0.05
-    log-uniform), and give every body a heading and a spin. Own generator: the v0 draws are unchanged.
+    log-uniform), give every body a heading and a spin, and put half the belts between guide rails
+    (channel half-width min_rail_w-0.35 m, rails 3-8 cm high; one draw per scene of `group` bodies;
+    starting positions moved inside the channel). Own generator: the v0 draws are unchanged.
     A sphere resting on the belt is rolling with it; a resting box does not spin."""
     n = len(scene)
     rng = np.random.default_rng(seed + 9000)
+    ng = n // group
+    has = np.repeat(rng.random(ng) < 0.5, group)
+    scene[:, S["rail_w"]] = np.where(has, np.repeat(rng.uniform(min_rail_w, 0.35, ng), group), 0.0)
+    scene[:, S["rail_h"]] = np.where(has, np.repeat(rng.uniform(0.03, 0.08, ng), group), 0.0)
     on_belt = np.abs(p[:, 2] - scene[:, S["hz"]]) < 1e-9          # resting launches
     lift = p[:, 2] - scene[:, S["hz"]]                               # drop height above the support
     sph = rng.random(n) < 0.5
@@ -198,6 +223,10 @@ def add_rotation(scene: np.ndarray, p: np.ndarray, v: np.ndarray, seed: int
     scene[sph, S["crr"]] = np.exp(rng.uniform(np.log(0.002), np.log(0.05), sph.sum()))
     p[:, 2] = scene[:, S["hz"]] + lift
     yaw = rng.uniform(-np.pi, np.pi, n)
+    rw = scene[:, S["rail_w"]]
+    reach = np.maximum(scene[:, S["hx"]], scene[:, S["hy"]]) * np.sqrt(2) + 0.005
+    lim = np.maximum(rw - reach, 0.0)
+    p[:, 1] = np.where(rw > 0, np.clip(p[:, 1], -lim, lim), p[:, 1])
     w = np.zeros((n, 3))
     w[:, 2] = rng.normal(0.0, 3.0, n)
     w[sph, :2] = rng.normal(0.0, 5.0, (sph.sum(), 2))
@@ -277,7 +306,8 @@ def simulate_groups(n_groups: int, k: int = 4, frames: int = 180, seed: int = 0,
     lanes = (np.arange(k) - (k - 1) / 2) / max(k - 1, 1) * 0.4        # -0.2 .. 0.2 m across the belt
     p[:, 1] = np.tile(lanes, n_groups) + rng.normal(0, 0.01, n_groups * k)
     n = n_groups * k
-    yaw, w = add_rotation(scene, p, v, seed + 5000) if world == "v1" else (None, None)
+    yaw, w = (add_rotation(scene, p, v, seed + 5000, group=k, min_rail_w=0.28) if world == "v1"
+              else (None, None))
     kick_frame, kick_dv = _kicks(n, kick_frac, seed + 6000, (45, 140))
     return _integrate(p, v, scene, frames, kick_frame, kick_dv, w, yaw)
 
