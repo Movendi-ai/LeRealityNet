@@ -90,7 +90,8 @@ class Take:
         belt = self.index.get("belt") or self._belt_from_labels()
         self.belt_y0 = float(belt["y0"])                   # the belt's centre, model frame (m)
         self.belt_half = float(belt["half_width"])
-        self.rail_h = float(belt.get("rail_h", RAIL_H)) if belt.get("rails", True) else 0.0
+        self.rails = bool(belt.get("rails", True))
+        self.rail_h = float(belt.get("rail_h", RAIL_H)) if self.rails else 0.0
 
     def _belt_from_labels(self) -> dict:
         """The belt's channel, model frame: the guide rails' inner faces from the static structure
@@ -308,7 +309,8 @@ def evaluate(take: Take, meas: dict, x_end: float, shape: float = 0.0, extra: li
     sub = max(1, round(FPS / take.fps))
     seen = meas["seen"]
     ext = np.median(meas["extent"][seen], 0)
-    scene = scene_vector(ext, x_end, shape=shape, rail_w=take.belt_half, rail_h=take.rail_h)
+    scene = scene_vector(ext, x_end, shape=shape, rail_w=take.belt_half if take.rails else 0.0,
+                         rail_h=take.rail_h)
     first, last = np.flatnonzero(seen)[[0, -1]]
     mid = (first + last) // 2
     hide = (mid - round(0.25 * take.fps), mid + round(0.25 * take.fps))

@@ -106,6 +106,7 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float, w: np.ndar
     # the belt block is a wall for a body that was ALREADY below the belt top (on the floor side);
     # tested on the pre-move height, so a body landing on the belt is never mistaken for one
     below_top = (p[:, 2] - hz) < -1e-3
+    y_before = p[:, 1].copy() if w is not None else None
     v[:, 2] -= g * dts
     p += v * dts
     hit_wall = below_top & (p[:, 0] < x_end)
@@ -133,18 +134,19 @@ def step(p: np.ndarray, v: np.ndarray, scene: np.ndarray, dts: float, w: np.ndar
             _contact_rotation(v, w, scene, u, c, dts)
     if w is not None:
         yaw += w[:, 2] * dts
-        _rails(p, v, scene, yaw)
+        _rails(p, v, scene, yaw, y_before)
     return contact
 
 
-def _rails(p: np.ndarray, v: np.ndarray, scene: np.ndarray, yaw: np.ndarray) -> None:
-    """Guide rails (world v1): walls at y = +-rail_w along the belt, rail_h high. A body on the belt
-    side whose bottom is below the rails' top and whose side crosses a rail is put back against it,
-    its sideways velocity reflected with the restitution e."""
+def _rails(p: np.ndarray, v: np.ndarray, scene: np.ndarray, yaw: np.ndarray, y_before: np.ndarray) -> None:
+    """Guide rails (world v1): walls at y = +-rail_w along the belt, rail_h high. A body inside the
+    channel (its centre between the rails before this substep) whose bottom is below the rails' top
+    and whose side crosses a rail is put back against it, its sideways velocity reflected with the
+    restitution e. A body outside the channel (it went over a rail) is not held by it."""
     rw, rh = scene[:, S["rail_w"]], scene[:, S["rail_h"]]
     hx, hy, hz = scene[:, S["hx"]], scene[:, S["hy"]], scene[:, S["hz"]]
     side = np.where(scene[:, S["shape"]] == 1, hz, np.abs(hx * np.sin(yaw)) + np.abs(hy * np.cos(yaw)))
-    live = (rw > 0) & (p[:, 0] < scene[:, S["x_end"]]) & (p[:, 2] - hz < rh)
+    live = (rw > 0) & (p[:, 0] < scene[:, S["x_end"]]) & (p[:, 2] - hz < rh) & (np.abs(y_before) < rw)
     e = scene[:, S["e"]]
     for sgn in (1.0, -1.0):
         hit = live & (sgn * p[:, 1] + side > rw) & (sgn * v[:, 1] > 0)

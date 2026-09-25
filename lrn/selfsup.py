@@ -142,13 +142,22 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
     F = d.z.shape[1]
     t_lo, t_hi = T - 1 + d.every, F - 1 - H
     l_hi = F - 1 - WARMUP - SEG
+    # windows end on an observed frame (an interpolated one would read the next observation)
+    def ok_ends(hi):
+        e = [torch.nonzero(d.seen[k, t_lo:hi + 1])[:, 0] + t_lo for k in range(len(d))]
+        n = torch.tensor([max(len(x), 1) for x in e])
+        out = torch.full((len(d), int(n.max())), t_lo, dtype=torch.long)
+        for k, x in enumerate(e):
+            out[k, :len(x)] = x
+        return out, n
+    ends, n_end = ok_ends(t_hi)
+    lends, n_lend = ok_ends(l_hi)
     t1 = time.time()
     for step in range(1, steps + 1):
         i = torch.randint(0, len(d), (batch,), generator=gen)
-        t = torch.randint(t_lo, t_hi + 1, (batch,), generator=gen)
         li = torch.randint(0, len(d), (batch // 4,), generator=gen)
-        lt = torch.randint(t_lo, l_hi + 1, (batch // 4,), generator=gen)
-        t, lt = t - t % d.every, lt - lt % d.every            # windows end on an observed frame
+        t, lt = ends[i, torch.randint(0, 1 << 30, (batch,), generator=gen) % n_end[i]], \
+            lends[li, torch.randint(0, 1 << 30, (batch // 4,), generator=gen) % n_lend[li]]
         loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
         opt.zero_grad(set_to_none=True)
         loss.backward()

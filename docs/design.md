@@ -498,6 +498,12 @@ of its own relative to the belt. It also bounces between the guide rails of a be
 - the renderer draws turned boxes, spheres and rails;
 - ObjectNet (`lrn/objects.py`) measures kind (97.6 %) and heading (2 degrees).
 
+**A bug found by review (25 Sep, 02:40).** The first rails held any body below their top whose side
+crossed a rail, including bodies that had gone *over* a rail and landed outside the channel: those
+were put back inside, up to 30 cm in one substep (65 of 986 railed test trajectories, 7 %). Rails
+now hold only bodies whose centre was inside the channel. v3 was retrained on the corrected world
+and every v1 table regenerated; the numbers in this section are the corrected ones unless marked.
+
 **Model v3** is v2.1's architecture, and it also reads v1's geometry: the shape (sphere or box, as
 given or as measured) and the rails (whether they are there, the distance to each, their height).
 It is trained on world v1 (20k steps, 3 seeds, about 4 h each on a laptop CPU, running together).
