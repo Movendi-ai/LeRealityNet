@@ -634,16 +634,32 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
   - It nearly doubles the model's own sigma (200 against 116 mm; 94 % of errors fall within 1
     sigma, against 85 %). On hand-pushed fruit that is a correct lesson ("this motion is
     unpredictable"), and the likelihood rewards it.
-  - In the filter, that sigma is also the process noise. The filter then trusts each noisy
-    observation more, so its velocity estimate jitters and the median forecast suffers.
-  - The objective does its job; it optimises a different target than median error. Next to try:
-    fine-tune the motion prediction with the sigma head frozen, or separate the filter's process
-    noise from the forecast's uncertainty.
+  - The hypothesis was: in the filter, that sigma is also the process noise, so the filter trusts
+    each noisy observation more, its velocity estimate jitters and the median forecast suffers.
+    Decoupling the two refutes it (below): the fine-tuned models lose to v3 with a fixed filter
+    noise too.
+  - The objective does its job; it optimises a different target than median error.
 - **Motion-only fine-tuning** (`--motion-only`, lr 1e-3): only the rows of the output layer that
   give the acceleration are trained; the memory, the hidden layers and the sigma rows are frozen.
   - For seed 0, early stopping rejected every fine-tuned state and kept v3, as designed.
   - Seeds 1 and 2 are worse than v3: median 57 and 49 mm on the test takes, 76 mm out of session.
   - Training at that rate was unstable: validation scores swung from 57 to 78 mm.
+- **A separate filter noise: a negative result** (`--filter-noise fixed|both`,
+  `docs/results_real_takes_filter_noise.md`). The filter's process noise becomes a fixed sigma_a,
+  tuned on the training takes, and the model gives only the mean acceleration. Pre-registered rule:
+  adopt it if it beats v3 with its own sigma scaled (q_scale) on the test median, with the bootstrap
+  interval below zero. It does the opposite:
+  - v3: 46.5 against 38.2 mm, difference [+3, +12] mm; p90 157 against 144 mm. Out of session:
+    33 against 26 mm, p90 120 against 71 mm.
+  - The fine-tuned models: 54-57 mm, worse than with their own sigma (49-50 mm), so their loss to v3
+    is not the filter coupling.
+  - The best fixed sigma_a is 1 m/s^2, checked below the grid edge (0.1-0.5 are worse on the
+    training takes).
+
+  The model's per-state sigma is worth keeping in the filter: it widens the covariance where the
+  motion is uncertain (contacts, rails, a hand) and narrows it where it is not, which one number
+  cannot do. The option stays as an ablation. Extending the q_scale grid to 32 leaves v3 at 8
+  (v2.1 moves to 32, with the same test median, 57 mm).
 - **What works on this much real data is the one-number adaptation.** Four fine-tuning variants (real
   only, early-stopped, co-trained, motion only) never beat v3's median on 31 clean tracks. Tuning
   v3's single noise scale on the real training takes does, robustly: it gives the 38 mm test median,

@@ -179,6 +179,25 @@ def test_loop_tracks_and_persists():
     assert rows["rest"]["reacquired"] > 0.85 and rows["belt"]["reacquired"] > 0.8
 
 
+def test_fixed_filter_noise_ignores_the_model_sigma():
+    """model_noise False: the covariance grows with the fixed sigma_a whatever sigma the model gives;
+    the mean still follows the model's acceleration."""
+    from lrn.loop import Tracker
+    from lrn.predict import T
+
+    class Loud:
+        def accel(self, hist, v, scene):
+            return torch.ones_like(v), torch.full_like(v, 50.0)
+    hist = torch.zeros(2, T, 3)
+    scene = torch.zeros(2, 1)
+    own, fixed = Tracker(Loud(), hist, scene), Tracker(Loud(), hist, scene, sigma_a=1.0, model_noise=False)
+    ref = Tracker(ConstantVelocity(), hist, scene, sigma_a=1.0)
+    for t in (own, fixed, ref):
+        t.predict()
+    assert torch.allclose(fixed.P11, ref.P11) and (own.P11 > 10 * fixed.P11).all()
+    assert torch.allclose(fixed.v, own.v) and (fixed.v > 0).all()
+
+
 def test_bench_api_scores_a_custom_predictor():
     """The public API a lab would use: any object with name + accel runs through both suites."""
     from lrn.bench import forecast, loop_suite

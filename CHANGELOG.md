@@ -10,8 +10,11 @@
   Self-supervised fine-tuning with early stopping (`selfsup.fine_tune(validate=...)`) did not
   improve the median with 31 training tracks. An earlier, unfiltered run had suggested it cut the
   tail; that came from the hand tracks. Co-training with simulated sequences (`--cotrain`) makes fine-tuning stable across
-  seeds but not better. Fine-tuning nearly doubles the model's own sigma: a correct lesson on
-  hand-pushed fruit, which makes the filter jittery. Out of session (the 23 Sep take), v3 with a
+  seeds but not better. Fine-tuning nearly doubles the model's own sigma, a correct lesson on
+  hand-pushed fruit; it is not why the median suffers: with a fixed filter noise
+  (`--filter-noise fixed|both`, `Tracker(model_noise=False)`) the fine-tuned models still lose to
+  v3, and v3 itself gets worse (46.5 against 38.2 mm; `docs/results_real_takes_filter_noise.md`).
+  The model's per-state sigma stays the filter's process noise. Out of session (the 23 Sep take), v3 with a
   noise scale tuned on real takes beats constant velocity (26 against 29 mm); the fine-tuned models
   transfer worse. New options: `--extra` (out-of-session takes), `--load` (score checkpoints),
   `--object-net` (ObjectNet centres) and `--motion-only` (only the acceleration output is trained,

@@ -50,9 +50,11 @@ class Tracker:
     """A batch of independent Kalman filters, one body each, with a pluggable process model."""
 
     def __init__(self, pred, hist: torch.Tensor, scene: torch.Tensor, q_scale: float = 1.0,
-                 sigma_a: float = 1.0, act_hist: torch.Tensor | None = None):
+                 sigma_a: float = 1.0, act_hist: torch.Tensor | None = None, model_noise: bool = True):
+        """model_noise False: the filter's process noise is the fixed sigma_a * q_scale, whatever sigma
+        the model forecasts (the model still gives the mean acceleration)."""
         self.pred, self.scene = pred, scene
-        self.q_scale, self.sigma_a = q_scale, sigma_a
+        self.q_scale, self.sigma_a, self.model_noise = q_scale, sigma_a, model_noise
         self.hist = hist.clone()
         self.p = hist[:, -1].clone()
         self.v = ls_velocity(hist)
@@ -98,7 +100,7 @@ class Tracker:
             a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene)
         else:
             a, sa = self.pred.accel(self.hist, self.v, self.scene)
-        if sa is None:
+        if sa is None or not self.model_noise:
             sa = torch.full_like(a, self.sigma_a)
         q = (sa * self.q_scale) ** 2
         self.p = self.p + self.v * DT + 0.5 * a * DT * DT

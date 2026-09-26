@@ -36,6 +36,9 @@ MIN_TRAVEL = 0.15      # m
 MIN_POINTS = 60
 MAX_TOP = 0.10         # m above the belt: a cluster reaching higher is a hand or an arm, not an object
 MAX_WIDTH = 0.10       # m, largest horizontal extent: wider is two objects merged (one is 5-8 cm)
+Q_SCALE_GRID = (0.5, 1, 2, 4, 8, 16, 32)       # the model's own sigma, scaled
+SIGMA_A_GRID = (1, 3, 10, 30, 100)             # m/s^2, a fixed process noise
+FIXED = ", fixed noise"
 
 
 @dataclass
@@ -195,11 +198,19 @@ def paired_bootstrap(a: list[np.ndarray], b: list[np.ndarray], n: int = 2000, se
     return {"p50_diff_ci_mm": q(d50), "p90_diff_ci_mm": q(d90)}
 
 
+def noise_kw(key: str, value: float) -> dict:
+    """The filter settings for one noise parameter: q_scale scales the model's own sigma; sigma_a is a
+    fixed process noise (the model, if any, gives only the mean)."""
+    if key == "q_scale":
+        return {"q_scale": value, "sigma_a": 1.0}
+    return {"q_scale": 1.0, "sigma_a": value, "model_noise": False}
+
+
 def tune(tracks, take_frames, pred, key: str, grid, shape, rail_w, rail_h, fps) -> tuple[float, dict]:
-    """The model's one noise scale, chosen on training tracks by the pooled 0.5 s median error."""
+    """The model's one noise parameter, chosen on training tracks by the pooled 0.5 s median error."""
     scores = {}
     for g in grid:
-        kw = {"q_scale": g, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": g}
+        kw = noise_kw(key, g)
         scores[g] = summary(track_errors(tracks, take_frames, pred, kw, shape, rail_w, rail_h, fps))["p50_mm"]
     best = min(scores, key=scores.get)
     return best, scores
@@ -244,6 +255,9 @@ def main() -> None:
     ap.add_argument("--cotrain", type=float, default=0.0,
                     help="also train on simulated world-v1 sequences, with this weight (0: real only)")
     ap.add_argument("--tune", action="store_true", help="tune each model's noise scale on training tracks")
+    ap.add_argument("--filter-noise", choices=("model", "fixed", "both"), default="model",
+                    help="the filter's process noise: the model's sigma scaled (q_scale), a fixed sigma_a "
+                         "(the model gives only the mean), or both as separate rows")
     ap.add_argument("--shape", choices=("box", "sphere"), default="sphere")
     ap.add_argument("--object-net", help="an ObjectNet checkpoint: measure the clusters' centres with it")
     ap.add_argument("--publish", action="store_true")
@@ -308,24 +322,34 @@ def main() -> None:
     torch.set_grad_enabled(False)
     args = (shape, rail_w, rail_h, fps)
     kws, tuned = {}, {}
-    for name, pred in models.items():
-        key = "sigma_a" if isinstance(pred, ConstantVelocity) else "q_scale"
-        if a.tune:
-            grid = (1, 3, 10, 30, 100) if key == "sigma_a" else (0.5, 1, 2, 4, 8)
-            best, scores = tune(train_tracks, frames_of, pred, key, grid, *args)
-            tuned[name] = {"key": key, "value": best, "train_p50_mm": scores}
-            print(f"{name}: {key} tuned on the training tracks -> {best} ({scores})", flush=True)
-        else:
-            best = 10.0 if key == "sigma_a" else 2.0
-        kws[name] = ({"q_scale": best, "sigma_a": 1.0} if key == "q_scale"
-                     else {"q_scale": 1.0, "sigma_a": best})
+    fixed = a.filter_noise == "fixed" or a.filter_noise == "both"
+    for name, pred in list(models.items()):
+        cv = isinstance(pred, ConstantVelocity)
+        variants = [("sigma_a", name)] if cv else []
+        if not cv and a.filter_noise in ("model", "both"):
+            variants.append(("q_scale", name))
+        if not cv and fixed:
+            variants.append(("sigma_a", name + FIXED))
+            models[name + FIXED] = pred
+            if a.filter_noise == "fixed":
+                del models[name]
+        for key, row in variants:
+            if a.tune:
+                grid = SIGMA_A_GRID if key == "sigma_a" else Q_SCALE_GRID
+                best, scores = tune(train_tracks, frames_of, pred, key, grid, *args)
+                tuned[row] = {"key": key, "value": best, "train_p50_mm": scores}
+                print(f"{row}: {key} tuned on the training tracks -> {best} ({scores})", flush=True)
+            else:
+                best = 10.0 if key == "sigma_a" else 2.0
+            kws[row] = noise_kw(key, best)
     errs = {n: track_errors(test_tracks, frames_of, p, kws[n], *args) for n, p in models.items()}
     res = {n: summary(e) for n, e in errs.items()}
     for n in models:
         if n != "constant velocity":
             res[n]["vs_constant_velocity"] = paired_bootstrap(errs["constant velocity"], errs[n])
-        if n.startswith("v3 self-sup") or "selfsup" in n:
-            res[n]["vs_v3"] = paired_bootstrap(errs["v3"], errs[n])
+        ref = "v3" if "v3" in errs else "v3" + FIXED
+        if n != ref and ("self-sup" in n or "selfsup" in n or n.startswith("v3")):
+            res[n]["vs_v3"] = paired_bootstrap(errs[ref], errs[n])
     for k, v in res.items():
         print(f"{k:>24s}: {v}", flush=True)
     extra = {}
@@ -345,7 +369,7 @@ def main() -> None:
            "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
            "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain,
-           "motion_only": a.motion_only, "result": res,
+           "motion_only": a.motion_only, "filter_noise": a.filter_noise, "result": res,
            "extra": extra}
     js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
     js.write_text(json.dumps(rep, indent=1))

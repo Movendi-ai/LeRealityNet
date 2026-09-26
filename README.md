@@ -227,7 +227,8 @@ point clouds, in a world that rotates, and on real recordings.
   against 51 and 169 mm for constant velocity ([docs/results_real_takes.md](docs/results_real_takes.md)).
   Its noise scale is tuned on the other 16 takes. That single number is the adaptation that works
   with this little data: four variants of self-supervised weight fine-tuning did not improve the
-  median.
+  median, and replacing the model's own sigma with a fixed filter noise makes it worse
+  ([docs/results_real_takes_filter_noise.md](docs/results_real_takes_filter_noise.md)).
 
   ![A real take in the Rerun viewer](docs/img/real_take.gif)
 
