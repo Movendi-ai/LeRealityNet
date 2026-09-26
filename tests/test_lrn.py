@@ -526,3 +526,18 @@ def test_gate_table_splits_world_v1_by_shape():
     md = results_md({"date": "d", "git": "g", "device": "cpu", "n_traj": 1, "n_windows": 1,
                      "world": "v1", "rows": [row]})
     assert "results/gate_v1.json" in md and "By shape" in md and "| x | 1.0 / 2.0" in md
+
+
+def test_tracklets_from_a_take_with_several_objects(tmp_path):
+    """A simulated scene with several bodies, exported as a take: the extractor links each moving
+    body into its own track, turned to move toward +x, and the fixed split holds out every third take."""
+    from lrn import take, tracklets
+    ep = sim.simulate_groups(30, 3, frames=180, seed=9)
+    g = max(range(30), key=lambda i: np.ptp(ep.pos[3 * i:3 * i + 3, 60:, 0], axis=1).min())
+    path = take.export_sim(ep, g, tmp_path / "rec", k=3, frames=range(60, 180, 2))
+    trs = tracklets.extract(take.Take(path), "rec")
+    assert len(trs) >= 2
+    for t in trs:
+        assert t.z[-1, 0] > t.z[0, 0] and len(t.frames) >= tracklets.MIN_FRAMES
+    tr, te = tracklets.split([f"t{i:02d}" for i in range(9)])
+    assert te == ["t02", "t05", "t08"] and len(tr) == 6

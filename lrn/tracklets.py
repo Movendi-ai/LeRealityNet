@@ -1,0 +1,292 @@
+"""Per-object tracks from recorded takes with several objects, and the real-data test set.
+
+    python -m lrn.tracklets PATH/TO/TAKES              # extract, split, score the baselines
+    python -m lrn.tracklets PATH/TO/TAKES --finetune   # also fine-tune v3 on the training tracks
+
+A take's labelled object points are clustered per frame (lrn.cloud.cluster, 2 cm). Clusters are
+linked over time: each live track predicts its next position at constant velocity, clusters are
+taken greedily by distance inside a gate, an unclaimed cluster starts a track, and a track ends
+after MAX_MISS frames without one. A track is kept if it is seen for MIN_FRAMES frames and moves
+MIN_TRAVEL. Its observations are the clusters' centroids in the model's frame (Take.to_model),
+turned so that the track moves toward +x (the simulator's belt direction) if it moved toward -x.
+
+The split is fixed before any training: takes sorted by name, every third one is the test set.
+Scoring is lrn.take's: from every settled frame of a test track, the loop forecasts 0.5 s ahead and
+is compared with the observation that then arrives (no ground truth on real data).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .cloud import cluster
+from .take import CENTROID_SIGMA, OBJECT_LABELS, Take, scene_vector
+
+GATE = 0.08            # m, plus the track's speed times the frames since it was last seen
+MAX_MISS = 6           # frames
+MIN_FRAMES = 45        # 1.5 s at 30 fps
+MIN_TRAVEL = 0.15      # m
+MIN_POINTS = 60
+
+
+@dataclass
+class Track:
+    take: str
+    frames: np.ndarray          # (n,) take frame indices where the object was observed
+    z: np.ndarray               # (n, 3) centroids, model frame, turned to move toward +x
+    extent: np.ndarray          # (3,) median half-extent (m)
+    flipped: bool               # turned 180 degrees about z (it moved toward -x)
+    n_points: np.ndarray        # (n,)
+
+    @property
+    def travel(self) -> float:
+        return float(np.linalg.norm(self.z[-1, :2] - self.z[0, :2]))
+
+
+def extract(take: Take, name: str) -> list[Track]:
+    live: list[dict] = []
+    done: list[dict] = []
+    for i in range(len(take)):
+        fr = take.frame(i)
+        m = np.isin(fr.label, OBJECT_LABELS)
+        dets = []
+        if m.sum() >= MIN_POINTS:
+            P = take.to_model(fr.xyz[m])
+            for g in cluster(P, radius=0.02, min_points=MIN_POINTS):
+                p = P[g]
+                dets.append((p.mean(0), (np.percentile(p, 98, 0) - np.percentile(p, 2, 0)) / 2, len(g)))
+        # predict every live track, then greedy nearest matching inside the gate
+        pairs = []
+        for ti, tr in enumerate(live):
+            dt = i - tr["f"][-1]
+            pred = tr["z"][-1] + tr["v"] * dt
+            gate = GATE + np.linalg.norm(tr["v"]) * dt
+            for di, (c, _, _) in enumerate(dets):
+                d = float(np.linalg.norm(c - pred))
+                if d < gate:
+                    pairs.append((d, ti, di))
+        used_t, used_d = set(), set()
+        for _, ti, di in sorted(pairs):
+            if ti in used_t or di in used_d:
+                continue
+            used_t.add(ti)
+            used_d.add(di)
+            tr, (c, e, n) = live[ti], dets[di]
+            dt = i - tr["f"][-1]
+            v_new = (c - tr["z"][-1]) / dt
+            tr["v"] = v_new if len(tr["f"]) < 3 else 0.7 * tr["v"] + 0.3 * v_new
+            tr["f"].append(i)
+            tr["z"].append(c)
+            tr["e"].append(e)
+            tr["n"].append(n)
+        for di, (c, e, n) in enumerate(dets):
+            if di not in used_d:
+                live.append({"f": [i], "z": [c], "e": [e], "n": [n], "v": np.zeros(3)})
+        still = []
+        for tr in live:
+            (still if i - tr["f"][-1] <= MAX_MISS else done).append(tr)
+        live = still
+    done += live
+    out = []
+    for tr in done:
+        z = np.array(tr["z"], np.float32)
+        if len(tr["f"]) < MIN_FRAMES or np.linalg.norm(z[-1, :2] - z[0, :2]) < MIN_TRAVEL:
+            continue
+        flipped = bool(z[-1, 0] < z[0, 0])
+        if flipped:
+            z = z * np.array([-1, -1, 1], np.float32)
+        out.append(Track(name, np.array(tr["f"]), z, np.median(np.array(tr["e"]), 0), flipped,
+                         np.array(tr["n"])))
+    return out
+
+
+def split(names: list[str]) -> tuple[list[str], list[str]]:
+    """Fixed before any training: sorted by name, every third take is the test set."""
+    names = sorted(names)
+    test = names[2::3]
+    return [n for n in names if n not in test], test
+
+
+def as_measurement(tr: Track, n_frames: int) -> dict:
+    """A track as lrn.take.measure's output (per take frame), for lrn.take.track."""
+    seen = np.zeros(n_frames, bool)
+    cen = np.zeros((n_frames, 3), np.float32)
+    seen[tr.frames] = True
+    cen[tr.frames] = tr.z
+    return {"seen": seen, "centroid": cen}
+
+
+def track_errors(tracks: list[Track], take_frames: dict, pred, kw: dict, shape: float, rail_w: float,
+                 rail_h: float, fps: float) -> list[np.ndarray]:
+    """Per track: the 0.5 s forecast errors (m) from each of its settled frames."""
+    from .take import track as run_loop
+    sub = max(1, round(60 / fps))
+    out = []
+    for tr in tracks:
+        meas = as_measurement(tr, take_frames[tr.take])
+        z = meas["centroid"]
+        scene = scene_vector(tr.extent, 1.5, shape=shape, rail_w=rail_w, rail_h=rail_h)
+        r = run_loop(z, np.full_like(z, CENTROID_SIGMA ** 2), meas["seen"], pred, kw, scene, sub,
+                     horizons=(0.5,))
+        out.append(np.asarray(r.get("forecast_errors_0.5", [])))
+    return out
+
+
+def summary(errs: list[np.ndarray]) -> dict:
+    e = np.concatenate([x for x in errs if len(x)]) * 1e3
+    med = [np.median(x) * 1e3 for x in errs if len(x)]
+    return {"forecasts": int(len(e)), "p50_mm": float(np.median(e)), "p90_mm": float(np.quantile(e, 0.9)),
+            "track_median_p50_mm": float(np.median(med))}
+
+
+def paired_bootstrap(a: list[np.ndarray], b: list[np.ndarray], n: int = 2000, seed: int = 0) -> dict:
+    """Tracks resampled with replacement: the 95 % interval of the pooled p50 and p90 differences
+    (b - a, mm); negative means b is better."""
+    rng = np.random.default_rng(seed)
+    keep = [k for k in range(len(a)) if len(a[k]) and len(b[k])]
+    d50, d90 = [], []
+    for _ in range(n):
+        idx = rng.choice(keep, len(keep))
+        ea = np.concatenate([a[k] for k in idx])
+        eb = np.concatenate([b[k] for k in idx])
+        d50.append((np.median(eb) - np.median(ea)) * 1e3)
+        d90.append((np.quantile(eb, 0.9) - np.quantile(ea, 0.9)) * 1e3)
+    q = lambda d: [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]      # noqa: E731
+    return {"p50_diff_ci_mm": q(d50), "p90_diff_ci_mm": q(d90)}
+
+
+def tune(tracks, take_frames, pred, key: str, grid, shape, rail_w, rail_h, fps) -> tuple[float, dict]:
+    """The model's one noise scale, chosen on training tracks by the pooled 0.5 s median error."""
+    scores = {}
+    for g in grid:
+        kw = {"q_scale": g, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": g}
+        scores[g] = summary(track_errors(tracks, take_frames, pred, kw, shape, rail_w, rail_h, fps))["p50_mm"]
+    best = min(scores, key=scores.get)
+    return best, scores
+
+
+def results_md(rep: dict) -> str:
+    L = ["# Real takes: held-out test set", "",
+         f"Generated by `python -m lrn.tracklets` ({len(rep['takes'])} takes of 25 Sep 2026, not in the "
+         "repo). "
+         f"Test: every third take by name ({len(rep['test'])} takes, {rep['tracks_test']} tracks, "
+         f"{rep['observations_test']} observations), fixed before any training; training: the other takes "
+         f"({rep['tracks_train']} tracks). Each model's noise scale is tuned on the training tracks. The "
+         "0.5 s forecast from every settled frame of a test track is compared with the observation that "
+         "then arrives (the object's centroid; no ground truth). The intervals are paired bootstrap 95 % "
+         "intervals over tracks (negative: better than the reference).", "",
+         "| model | tuned | p50 (mm) | p90 (mm) | median over tracks (mm) | vs constant velocity: p50 / p90 "
+         "difference (mm) | vs v3: p50 / p90 difference (mm) |", "|---|---|---|---|---|---|---|"]
+    ci = lambda c: f"[{c[0]:+.1f}, {c[1]:+.1f}]"                                  # noqa: E731
+    for n, r in rep["result"].items():
+        t = rep.get("tuned", {}).get(n)
+        vs_cv = r.get("vs_constant_velocity")
+        vs_v3 = r.get("vs_v3")
+        L.append(f"| {n} | {t['key'] + ' ' + str(t['value']) if t else '-'} | {r['p50_mm']:.1f} | "
+                 f"{r['p90_mm']:.1f} | {r['track_median_p50_mm']:.1f} | "
+                 f"{ci(vs_cv['p50_diff_ci_mm']) + ' / ' + ci(vs_cv['p90_diff_ci_mm']) if vs_cv else '-'} | "
+                 f"{ci(vs_v3['p50_diff_ci_mm']) + ' / ' + ci(vs_v3['p90_diff_ci_mm']) if vs_v3 else '-'} |")
+    return "\n".join(L) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("takes", help="a directory of takes")
+    ap.add_argument("--finetune", action="store_true", help="fine-tune v3 on the training tracks (no labels)")
+    ap.add_argument("--steps", type=int, default=2000)
+    ap.add_argument("--seeds", type=int, default=1, help="fine-tuning seeds")
+    ap.add_argument("--tune", action="store_true", help="tune each model's noise scale on training tracks")
+    ap.add_argument("--shape", choices=("box", "sphere"), default="sphere")
+    ap.add_argument("--publish", action="store_true")
+    a = ap.parse_args()
+    from .model import CHECKPOINTS, OUT, V21, load, output_paths
+    from .predict import ConstantVelocity
+    root = Path(a.takes)
+    names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
+    train, test = split(names)
+    tracks, frames_of, geom = {}, {}, {}
+    for n in names:
+        tk = Take(root / n)
+        frames_of[n] = len(tk)
+        geom[n] = (tk.belt_half if tk.rails else 0.0, tk.rail_h, tk.fps)
+        tracks[n] = extract(tk, n)
+        tr = tracks[n]
+        print(f"{n} {'TEST ' if n in test else 'train'} {len(tk)} frames: {len(tr)} tracks, "
+              f"{sum(len(t.frames) for t in tr)} observations, flipped {sum(t.flipped for t in tr)}",
+              flush=True)
+    rail_w, rail_h, fps = geom[names[0]]
+    shape = 1.0 if a.shape == "sphere" else 0.0
+    models = {"constant velocity": ConstantVelocity(),
+              "v2.1": load(V21, torch.device("cpu")),
+              "v3": load(CHECKPOINTS / "v3_s0.pt", torch.device("cpu"))}
+    test_tracks = [t for n in test for t in tracks[n]]
+    train_tracks = [t for n in train for t in tracks[n]]
+    if a.finetune:
+        from .selfsup import fine_tune
+        seqs = sequences(train_tracks, shape, rail_w, rail_h, fps)
+        print(f"fine-tuning v3 on {len(seqs)} training tracks ({int(seqs.seen.sum())} observations)",
+              flush=True)
+        for seed in range(a.seeds):
+            torch.set_grad_enabled(True)
+            _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=3e-4,
+                                seed=seed, tag=f"v3_real_selfsup_s{seed}")
+            models[f"v3 self-sup s{seed}"] = load(path, torch.device("cpu"))
+    torch.set_grad_enabled(False)
+    args = (shape, rail_w, rail_h, fps)
+    kws, tuned = {}, {}
+    for name, pred in models.items():
+        key = "sigma_a" if isinstance(pred, ConstantVelocity) else "q_scale"
+        if a.tune:
+            grid = (1, 3, 10, 30, 100) if key == "sigma_a" else (0.5, 1, 2, 4, 8)
+            best, scores = tune(train_tracks, frames_of, pred, key, grid, *args)
+            tuned[name] = {"key": key, "value": best, "train_p50_mm": scores}
+            print(f"{name}: {key} tuned on the training tracks -> {best} ({scores})", flush=True)
+        else:
+            best = 10.0 if key == "sigma_a" else 2.0
+        kws[name] = ({"q_scale": best, "sigma_a": 1.0} if key == "q_scale"
+                     else {"q_scale": 1.0, "sigma_a": best})
+    errs = {n: track_errors(test_tracks, frames_of, p, kws[n], *args) for n, p in models.items()}
+    res = {n: summary(e) for n, e in errs.items()}
+    for n in models:
+        if n != "constant velocity":
+            res[n]["vs_constant_velocity"] = paired_bootstrap(errs["constant velocity"], errs[n])
+        if n.startswith("v3 self-sup"):
+            res[n]["vs_v3"] = paired_bootstrap(errs["v3"], errs[n])
+    for k, v in res.items():
+        print(f"{k:>24s}: {v}", flush=True)
+    rep = {"harness": "lrn.tracklets", "takes": names, "test": test, "shape": a.shape,
+           "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
+           "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
+           "steps": a.steps, "seeds": a.seeds, "result": res}
+    js, md = output_paths(a.publish, "real_takes")
+    js.write_text(json.dumps(rep, indent=1))
+    md.write_text(results_md(rep))
+    print(f"-> {js.relative_to(OUT.parent)}")
+
+
+def sequences(tracks: list[Track], shape: float, rail_w: float, rail_h: float, fps: float):
+    """Tracks as self-supervised observation sequences on the model's 60 Hz grid (padded, unseen
+    after their end)."""
+    from .selfsup import Sequences, _fill
+    sub = max(1, round(60 / fps))
+    lens = [(t.frames[-1] - t.frames[0]) * sub + 1 for t in tracks]
+    F = max(lens)
+    Z = np.zeros((len(tracks), F, 3), np.float32)
+    seen = np.zeros((len(tracks), F), bool)
+    scenes = []
+    for k, t in enumerate(tracks):
+        idx = (t.frames - t.frames[0]) * sub
+        Z[k, idx], seen[k, idx] = t.z, True
+        Z[k] = _fill(Z[k], seen[k])
+        scenes.append(scene_vector(t.extent, 1.5, shape=shape, rail_w=rail_w, rail_h=rail_h)[0])
+    return Sequences(torch.from_numpy(Z), torch.full(Z.shape, CENTROID_SIGMA ** 2), torch.from_numpy(seen),
+                     torch.stack(scenes), sub)
+
+
+if __name__ == "__main__":
+    main()

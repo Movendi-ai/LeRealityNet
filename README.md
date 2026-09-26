@@ -222,6 +222,11 @@ point clouds, in a world that rotates, and on real recordings.
   clouds from calibrated stereo cameras, in the format partners receive and contribute. With no
   ground truth, the loop scores itself against observations it has not seen yet.
 
+  On a held-out test set of real takes (8 takes, 30 object tracks, never used for training or
+  tuning), v3 forecasts 0.5 s ahead with a 47 mm median error, against 58 mm for constant velocity.
+  Self-supervised fine-tuning on the other takes cuts its 90th percentile from 206 to 156-165 mm
+  over 3 seeds ([docs/results_real_takes.md](docs/results_real_takes.md)).
+
   ![A real take in the Rerun viewer](docs/img/real_take.gif)
 
   *A real take (four stereo cameras fused, 30 fps) in the Rerun viewer: a fruit rolls down the
@@ -251,7 +256,7 @@ Requires Python 3.12 or newer (macOS ships 3.9: use `python3.12`, or [uv](https:
 git clone https://github.com/Movendi-ai/LeRealityNet && cd LeRealityNet
 python3.12 -m venv .venv && source .venv/bin/activate     # or: uv venv -p 3.12 && source .venv/bin/activate
 pip install -e ".[test,viz]"          # numpy + torch; viz adds the Rerun viewer
-pytest -q                             # 33 tests, under a minute
+pytest -q                             # 34 tests, under a minute
 ```
 
 On Linux without a GPU, install the CPU build of torch first (a much smaller download):

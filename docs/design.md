@@ -578,6 +578,52 @@ channel measured from the rails):
     clean simulated accuracy unchanged at 97.8 %). It is kept as an option, not shipped.
 - One take, one object: a diagnosis, not a result. Held-out takes are needed.
 
+## Real takes as a held-out test set (25 Sep 2026)
+
+**Data.** 24 takes from one session of 25 September (copied from the shared take store; not in the
+repo), each 8-19 s at 30 fps, 9,754 frames in all. Several small objects (balls and fruit, 4-7 cm)
+move slowly (0.07-0.4 m/s), in both directions, often reversing. It looks like objects rolled by hand
+on a slow or stopped belt, a different regime from the first take. The belt channel is the same
+(rails measured at a half-width of 0.090 m, 4.7 cm high).
+
+**Tracks** (`lrn/tracklets.py`). Per frame, the labelled object points are clustered (2 cm). Clusters
+are linked over time: each track predicts its next position at constant velocity, clusters are taken
+greedily by distance inside a gate, an unclaimed cluster starts a track, and a track ends after 6
+missed frames. A track is kept if it is seen for at least 1.5 s and moves at least 15 cm. Each is
+turned so that it moves toward +x, which is harmless when the belt is slow: the model infers the belt
+speed. This gives 99 tracks. Some are two objects merged, which the clustering cannot split.
+
+**The split, fixed before any training:** takes sorted by name, every third one is the test set
+(8 takes, 30 tracks, 3,273 observations). The other 16 takes (69 tracks) are for training and for
+tuning each model's noise scale.
+
+**Result** (`docs/results_real_takes.md`; 0.5 s forecast error against the observation that then
+arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
+
+| model | p50 | p90 | vs constant velocity: p50 / p90 difference |
+|---|---|---|---|
+| constant velocity | 58 mm | 236 mm | - |
+| v2.1 | 65 mm | 216 mm | not significant |
+| **v3** | **47 mm** | 206 mm | **[-17, -3] / [-41, -12] mm** |
+| **v3 + self-supervised on the training takes (3 seeds)** | 51-52 mm | **156-165 mm** | [-21, +6] / **[-107, -37] mm** |
+
+- **v3 beats constant velocity on held-out real data,** at the median and in the tail. It is told
+  the object is a sphere between the rails; the rails are measured from the rig.
+- **Self-supervised fine-tuning** used only the training takes' observations: 2k steps, lr 3e-4,
+  set before looking at the test set. It cuts the tail by 21-25 % against v3, significant for all
+  three seeds (p90 differences [-76, -8], [-70, -7] and [-84, -15] mm). The median does not change
+  significantly (+3 to +4 mm, intervals including 0).
+- **Tuned on real data, every learned model wants more process noise** (q_scale 8 for v3 and v2.1,
+  2-4 after fine-tuning; 2 in simulation): they were overconfident on real motion. Constant velocity
+  prefers sigma_a 3 over the simulator's 10.
+- **The fine-tuned checkpoints stay in `out/models/`** (trained on recordings that are not in the
+  repo).
+- **Limits:**
+  - one session and one rig;
+  - scored against the centroid, which is biased toward the visible cap;
+  - merged tracks are included;
+  - 30 test tracks: the intervals are wide.
+
 ## Self-supervised training on observations (25 Sep 2026)
 
 **Why.** Real takes have no ground truth. A reality model does not need it: every observation is

@@ -297,6 +297,7 @@ def track(z: np.ndarray, R: np.ndarray, seen: np.ndarray, pred, kw: dict, scene:
         if len(e):
             out[f"forecast_{h:g}s_p50_mm"] = float(np.median(e)) * 1e3
             out[f"forecast_{h:g}s_p90_mm"] = float(np.quantile(e, 0.9)) * 1e3
+        out[f"forecast_errors_{h:g}"] = e.tolist()                   # m, one per forecast start
     if reappear:
         out["reappear"] = reappear
     return out
@@ -431,7 +432,9 @@ def main() -> None:
     js, _ = output_paths(False, "take")
     js.write_text(json.dumps({"harness": "lrn.take", "take": take.path.name, "mode": a.mode,
                               "frames_seen": int(seen.sum()),
-                              "rows": [{k: v for k, v in r.items() if k != "estimate"} for r in rows]},
+                              "rows": [{k: v for k, v in r.items()
+                                        if k != "estimate" and not k.startswith("forecast_errors")}
+                                       for r in rows]},
                              indent=1))
     print(f"-> {js}")
     if a.save:
