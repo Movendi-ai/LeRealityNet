@@ -1,4 +1,3 @@
-
 # LeRealityNet
 
 **A minimal, reproducible testbed for reality models: learned physical prediction inside a persistent
@@ -13,6 +12,13 @@ follows the belt inside its 1-sigma ellipse (dashed), although it was never told
 (13.1 m/s² here).*
 
 https://github.com/user-attachments/assets/c3592569-4364-49eb-961b-c00e046c414d
+
+*A real take with several fruit, in the Rerun viewer (LeRealityNet v3; four stereo cameras fused,
+30 fps, no ground truth). Each fruit has its own colour. A solid sphere is the model's belief when
+the fruit is observed, a faint one when the model only predicts (merged with a neighbour, occluded,
+lifted by a hand). White: the measured path. Coloured line: the forecast 0.5 s ahead; the plots
+show its error against where the fruit is then seen. v3 was trained in simulation only; one noise
+scale was tuned on other real takes.*
 
 ## What this is
 
