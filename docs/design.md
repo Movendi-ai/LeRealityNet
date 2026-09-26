@@ -624,6 +624,32 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
     and its p90 better (119-130 against 144 mm, marginal).
   - Five validation takes are too few to steer it. In simulation, with thousands of trajectories,
     the same objective matched supervised fine-tuning.
+- **Co-training with simulation** (`--cotrain 1.0`: every fine-tuning batch also holds simulated
+  world-v1 sequences, 2,000 trajectories observed at 30 fps with 3 mm noise; `docs/results_real_takes_cotrain.md`).
+  The three seeds agree closely (p50 49-50 mm, p90 134-135 mm), but the median is still worse than
+  v3's (difference [+1, +18] mm).
+- **Why fine-tuning hurts the median here** (measured on the test tracks):
+  - It barely changes where the model predicts the object goes: over 0.5 s it predicts a move of
+    86 mm against v3's 89 mm, where the actual median is 90 mm.
+  - It nearly doubles the model's own sigma (200 against 116 mm; 94 % of errors fall within 1
+    sigma, against 85 %). On hand-pushed fruit that is a correct lesson ("this motion is
+    unpredictable"), and the likelihood rewards it.
+  - In the filter, that sigma is also the process noise. The filter then trusts each noisy
+    observation more, so its velocity estimate jitters and the median forecast suffers.
+  - The objective does its job; it optimises a different target than median error. Next to try:
+    fine-tune the motion prediction with the sigma head frozen, or separate the filter's process
+    noise from the forecast's uncertainty.
+- **Out of session.** The 23 September take is a different day, rig position and object handling,
+  and was never used for training or tuning (1 track, 22 forecasts; small). Scored with each
+  model's noise scale as tuned on the 25 September training takes (0.5 s p50 / p90):
+  - constant velocity 29 / 111 mm;
+  - **v3 26 / 71 mm**;
+  - v2.1 77 / 81 mm;
+  - v3 fine-tuned on 25 September (3 seeds) 47-65 / 67-86 mm.
+
+  With a noise scale tuned on real data, v3 now beats constant velocity on the take where it first
+  lost (45 against 36 mm with the simulator's noise scale). The fine-tuned models transfer worse:
+  they learned the session's uncertainty.
 - **A correction.** An earlier run, before hands and merged pairs were filtered, showed
   fine-tuning cutting the p90 from 206 to 156-165 mm. That gain came largely from learning those
   erratic tracks. On clean single-object tracks it does not carry over to the median.

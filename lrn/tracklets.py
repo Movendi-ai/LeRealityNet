@@ -237,6 +237,10 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--seeds", type=int, default=1, help="fine-tuning seeds")
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--extra", nargs="*", help="out-of-session takes, scored with the same settings")
+    ap.add_argument("--load", nargs="*", help="already fine-tuned checkpoints to score (no training)")
+    ap.add_argument("--cotrain", type=float, default=0.0,
+                    help="also train on simulated world-v1 sequences, with this weight (0: real only)")
     ap.add_argument("--tune", action="store_true", help="tune each model's noise scale on training tracks")
     ap.add_argument("--shape", choices=("box", "sphere"), default="sphere")
     ap.add_argument("--object-net", help="an ObjectNet checkpoint: measure the clusters' centres with it")
@@ -283,11 +287,21 @@ def main() -> None:
             e = track_errors(val_tracks, frames_of, net, {"q_scale": 4.0, "sigma_a": 1.0},
                              shape, rail_w, rail_h, fps)
             return summary(e)["p50_mm"]
+        mix = None
+        if a.cotrain:                                          # simulated world-v1 sequences alongside
+            from . import sim
+            from .selfsup import from_sim
+            mix = from_sim(sim.simulate(2000, seed=0, world="v1"), noise=0.003, every=round(60 / fps))
+            print(f"co-training with {len(mix)} simulated world-v1 trajectories (weight {a.cotrain})",
+                  flush=True)
         for seed in range(a.seeds):
             torch.set_grad_enabled(True)
             _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=a.lr,
-                                seed=seed, tag=f"v3_real_selfsup_s{seed}", validate=validate)
+                                seed=seed, tag=f"v3_real_selfsup_s{seed}", validate=validate, mix=mix,
+                                mix_weight=a.cotrain or 1.0)
             models[f"v3 self-sup s{seed}"] = load(path, torch.device("cpu"))
+    for path in a.load or []:                                  # fine-tuned earlier: score only
+        models[Path(path).stem] = load(path, torch.device("cpu"))
     torch.set_grad_enabled(False)
     args = (shape, rail_w, rail_h, fps)
     kws, tuned = {}, {}
@@ -307,15 +321,28 @@ def main() -> None:
     for n in models:
         if n != "constant velocity":
             res[n]["vs_constant_velocity"] = paired_bootstrap(errs["constant velocity"], errs[n])
-        if n.startswith("v3 self-sup"):
+        if n.startswith("v3 self-sup") or "selfsup" in n:
             res[n]["vs_v3"] = paired_bootstrap(errs["v3"], errs[n])
     for k, v in res.items():
         print(f"{k:>24s}: {v}", flush=True)
+    extra = {}
+    for path in a.extra or []:                                 # out-of-session takes: never trained on
+        tk = Take(path)
+        name = Path(path).name
+        frames_of[name] = len(tk)
+        ex_tracks = extract(tk, name, obs_net)
+        ex_args = (shape, tk.belt_half if tk.rails else 0.0, tk.rail_h, tk.fps)
+        extra[name] = {"tracks": len(ex_tracks),
+                       "models": {n: summary(track_errors(ex_tracks, frames_of, p, kws[n], *ex_args))
+                                  for n, p in models.items()} if ex_tracks else {}}
+        for n, r in extra[name]["models"].items():
+            print(f"{name} {n:>24s}: {r}", flush=True)
     rep = {"harness": "lrn.tracklets", "takes": names, "test": test, "shape": a.shape,
            "measurement": "ObjectNet" if obs_net is not None else "centroid",
            "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
-           "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "result": res}
+           "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain, "result": res,
+           "extra": extra}
     js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))

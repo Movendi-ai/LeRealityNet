@@ -129,22 +129,13 @@ def rollout_obs_nll(net, d: Sequences, i: torch.Tensor, t: torch.Tensor) -> torc
     return (nll * s).sum() / s.sum().clamp(min=1)
 
 
-def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
-              seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250) -> tuple:
-    """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
-    validate: a function of the model -> a score (lower is better), evaluated before training and
-    every `every` steps; the best state is kept (early stopping), the untouched model included."""
-    torch.manual_seed(seed)
-    net = load(init, torch.device("cpu")).train()
-    ck = torch.load(init, map_location="cpu")
-    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda s: 0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
-    gen = torch.Generator().manual_seed(seed)
+def _sampler(d: Sequences, gen: torch.Generator, batch: int):
+    """Windows over d that end on an observed frame (an interpolated one would read the next
+    observation): -> a function returning (rollout rows, ends, loop rows, loop starts)."""
     F = d.z.shape[1]
     t_lo, t_hi = T - 1 + d.every, F - 1 - H
     l_hi = F - 1 - WARMUP - SEG
-    # windows end on an observed frame (an interpolated one would read the next observation)
+
     def ok_ends(hi):
         e = [torch.nonzero(d.seen[k, t_lo:hi + 1])[:, 0] + t_lo for k in range(len(d))]
         n = torch.tensor([max(len(x), 1) for x in e])
@@ -154,6 +145,33 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         return out, n
     ends, n_end = ok_ends(t_hi)
     lends, n_lend = ok_ends(l_hi)
+
+    def draw():
+        i = torch.randint(0, len(d), (batch,), generator=gen)
+        li = torch.randint(0, len(d), (batch // 4,), generator=gen)
+        t = ends[i, torch.randint(0, 1 << 30, (batch,), generator=gen) % n_end[i]]
+        lt = lends[li, torch.randint(0, 1 << 30, (batch // 4,), generator=gen) % n_lend[li]]
+        return i, t, li, lt
+    return draw
+
+
+def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
+              seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250,
+              mix: Sequences | None = None, mix_weight: float = 1.0) -> tuple:
+    """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
+    validate: a function of the model -> a score (lower is better), evaluated before training and
+    every `every` steps; the best state is kept (early stopping), the untouched model included.
+    mix: other sequences (e.g. simulated) trained on at the same time, weighted by mix_weight
+    (co-training: small real data does not make the model forget its physics)."""
+    torch.manual_seed(seed)
+    net = load(init, torch.device("cpu")).train()
+    ck = torch.load(init, map_location="cpu")
+    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: 0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
+    gen = torch.Generator().manual_seed(seed)
+    draw = _sampler(d, gen, batch)
+    draw_mix = _sampler(mix, gen, batch) if mix is not None else None
     t1 = time.time()
     best = (float("inf"), 0, None)
     if validate is not None:
@@ -163,11 +181,11 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         net.train()
         print(f"[{tag}] step     0 validation {best[0]:.2f}", flush=True)
     for step in range(1, steps + 1):
-        i = torch.randint(0, len(d), (batch,), generator=gen)
-        li = torch.randint(0, len(d), (batch // 4,), generator=gen)
-        t, lt = ends[i, torch.randint(0, 1 << 30, (batch,), generator=gen) % n_end[i]], \
-            lends[li, torch.randint(0, 1 << 30, (batch // 4,), generator=gen) % n_lend[li]]
+        i, t, li, lt = draw()
         loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
+        if draw_mix is not None:
+            i, t, li, lt = draw_mix()
+            loss = loss + mix_weight * (rollout_obs_nll(net, mix, i, t) + loop_obs_nll(net, mix, li, lt))
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)

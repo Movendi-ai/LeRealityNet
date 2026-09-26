@@ -9,7 +9,12 @@
   percentile, against 51 and 169 mm for constant velocity (`docs/results_real_takes.md`).
   Self-supervised fine-tuning with early stopping (`selfsup.fine_tune(validate=...)`) did not
   improve the median with 31 training tracks. An earlier, unfiltered run had suggested it cut the
-  tail; that came from the hand tracks.
+  tail; that came from the hand tracks. Co-training with simulated sequences (`--cotrain`) makes fine-tuning stable across
+  seeds but not better. Fine-tuning nearly doubles the model's own sigma: a correct lesson on
+  hand-pushed fruit, which makes the filter jittery. Out of session (the 23 Sep take), v3 with a
+  noise scale tuned on real takes beats constant velocity (26 against 29 mm); the fine-tuned models
+  transfer worse. New options: `--extra` (out-of-session takes), `--load` (score checkpoints) and
+  `--object-net` (ObjectNet centres).
 
 ## Model v3: package 0.3.1 (25 Sep 2026)
 
