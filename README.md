@@ -1,3 +1,4 @@
+
 # LeRealityNet
 
 **A minimal, reproducible testbed for reality models: learned physical prediction inside a persistent
@@ -10,6 +11,8 @@ each model predicts the next 0.5 s (dots: path end). The box is coming down from
 quadratic fit and constant velocity send it through the belt. LeRealityNet lands it on the belt and
 follows the belt inside its 1-sigma ellipse (dashed), although it was never told the gravity
 (13.1 m/s² here).*
+
+https://github.com/user-attachments/assets/c3592569-4364-49eb-961b-c00e046c414d
 
 ## What this is
 
