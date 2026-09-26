@@ -573,3 +573,28 @@ def test_tracklets_from_a_take_with_several_objects(tmp_path):
         assert t.z[-1, 0] > t.z[0, 0] and len(t.frames) >= tracklets.MIN_FRAMES
     tr, te = tracklets.split([f"t{i:02d}" for i in range(9)])
     assert te == ["t02", "t05", "t08"] and len(tr) == 6
+
+
+def test_view_linking_bridges_a_gap_and_predicts_every_frame(tmp_path, monkeypatch):
+    """Objects unseen for 10 frames (as when a cluster merges): the benchmark linking ends their
+    tracks, the view linking keeps each one, and follow() predicts every frame across the gap."""
+    from lrn import take, tracklets
+    from lrn.model import CHECKPOINTS, load
+    ep = sim.simulate_groups(30, 3, frames=180, seed=9)
+    g = max(range(30), key=lambda i: np.ptp(ep.pos[3 * i:3 * i + 3, 60:, 0], axis=1).min())
+    tk = take.Take(take.export_sim(ep, g, tmp_path / "rec", k=3, frames=range(60, 180, 2)))
+    frame = take.Take.frame
+
+    def hidden(self, i):
+        fr = frame(self, i)
+        if 25 <= i < 35:
+            fr.label = np.zeros_like(fr.label)
+        return fr
+    monkeypatch.setattr(take.Take, "frame", hidden)
+    across = lambda trs: [t for t in trs if t.frames[0] < 25 and t.frames[-1] >= 35]      # noqa: E731
+    assert not across(tracklets.extract(tk, "rec"))
+    kept = across(tracklets.extract(tk, "rec", link=tracklets.VIEW))
+    assert len(kept) >= 2
+    run = tracklets.follow(kept[0], tk, load(CHECKPOINTS / "v3_s0.pt", torch.device("cpu")))
+    span = range(int(kept[0].frames[0]) + 1, int(kept[0].frames[-1]) + 1)
+    assert all(f in run["belief"] for f in span) and not any(run["observed"][f] for f in range(25, 35))

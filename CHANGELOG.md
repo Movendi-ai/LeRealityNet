@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`python -m lrn.tracklets TAKE --save run.rrd`: every object of a take in Rerun**, with v3
+  predicting on every frame. A view linking (`tracklets.VIEW`) keeps an object tracked where it is
+  not a clean single cluster (merged, occluded, missed for up to 1.5 s): the track coasts
+  unobserved (its belief drawn faint), the association gate is capped at 15 cm, travel is measured
+  along the path, and a track ends when its prediction leaves the belt box. The test set keeps the
+  strict linking (`tracklets.BENCHMARK`, unchanged).
 - **`lrn/tracklets.py`: real takes as a held-out test set.** It builds per-object tracks from takes
   with several objects, leaving out hands (they are labelled "object" too) and merged pairs. It
   splits the takes before any training and tunes each model's noise scale on the training takes.

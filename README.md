@@ -247,6 +247,7 @@ python -m lrn.cloud --save out/cloud.rrd          # a rendered scene: points by 
 python -m lrn.attend                              # attention vs clusters, several bodies (about 25 min)
 python -m lrn.objects                             # world v1: kind and heading from points
 python -m lrn.take PATH/TO/TAKE --save out/take.rrd   # a real recording, scored without truth
+python -m lrn.tracklets PATH/TO/TAKE --save out/run.rrd   # every object of a take, v3 predicting every frame
 python -m lrn.selfsup                             # self-supervised vs supervised fine-tuning (about 45 min)
 python -m lrn.states --model checkpoints/v2.1/learned_s0.pt
 ```

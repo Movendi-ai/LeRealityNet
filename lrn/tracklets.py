@@ -2,6 +2,7 @@
 
     python -m lrn.tracklets PATH/TO/TAKES              # extract, split, score the baselines
     python -m lrn.tracklets PATH/TO/TAKES --finetune   # also fine-tune v3 on the training tracks
+    python -m lrn.tracklets PATH/TO/TAKE --save out/run.rrd   # one take in Rerun: v3 on every track
 
 A take's labelled object points are clustered per frame (lrn.cloud.cluster, 2 cm). A cluster that
 reaches more than MAX_TOP above the belt (a hand pushing the objects is labelled "object" too) or is
@@ -43,6 +44,26 @@ SIGMA_OBS_GRID = (0.0025, 0.005, 0.01, 0.02, 0.04)   # m, the centroid's assumed
 R_TUNED = ", R tuned"
 
 
+@dataclass(frozen=True)
+class Linking:
+    """How clusters become tracks. BENCHMARK (the test set) is strict: a track ends after a short
+    miss and must travel far from where it started, so hands and merged pairs rarely get scored.
+    VIEW keeps an object tracked through the frames where it is not a clean single cluster (merged,
+    occluded): the track coasts unobserved, its gate stops growing at gate_max, and it ends only when
+    it has been missing for max_miss frames or its prediction leaves the take's box."""
+    max_miss: int = MAX_MISS
+    gate_max: float = float("inf")    # m, cap on the gate that grows while the track is missing
+    min_frames: int = MIN_FRAMES
+    min_travel: float = MIN_TRAVEL    # m
+    path_travel: bool = False         # travel along the path (True) or start to end (False)
+    max_top: float = MAX_TOP
+    leave_box: bool = False           # end a track whose prediction leaves the take's box
+
+
+BENCHMARK = Linking()
+VIEW = Linking(max_miss=45, gate_max=0.15, min_frames=15, path_travel=True, max_top=0.30, leave_box=True)
+
+
 @dataclass
 class Track:
     take: str
@@ -55,6 +76,14 @@ class Track:
     @property
     def travel(self) -> float:
         return float(np.linalg.norm(self.z[-1, :2] - self.z[0, :2]))
+
+    @property
+    def path_length(self) -> float:
+        return float(np.linalg.norm(np.diff(self.z[:, :2], axis=0), axis=1).sum())
+
+    def world(self, take: Take) -> np.ndarray:
+        """The observations in the take's own frame (undoing the turn toward +x)."""
+        return take.from_model(self.z * np.array([-1, -1, 1], np.float32) if self.flipped else self.z)
 
 
 def learned_centres(obs_net, clusters: list, cams, rng, samples: int = 8) -> list[np.ndarray]:
@@ -72,16 +101,16 @@ def learned_centres(obs_net, clusters: list, cams, rng, samples: int = 8) -> lis
     return [c + d for c, d in zip(cents, dp, strict=True)]
 
 
-def single_object(p: np.ndarray) -> bool:
+def single_object(p: np.ndarray, max_top: float = MAX_TOP) -> bool:
     """The labelled points of one rolling object, not a hand (too high) or two merged (too wide)."""
     top = np.percentile(p[:, 2], 98)
     width = (np.percentile(p[:, :2], 98, 0) - np.percentile(p[:, :2], 2, 0)).max()
-    return bool(top <= MAX_TOP and width <= MAX_WIDTH)
+    return bool(top <= max_top and width <= MAX_WIDTH)
 
 
-def extract(take: Take, name: str, obs_net=None) -> list[Track]:
+def extract(take: Take, name: str, obs_net=None, link: Linking = BENCHMARK) -> list[Track]:
     """obs_net: a measurement model (ObjectNet or PointObsNet) for the clusters' centres; default:
-    the raw centroid."""
+    the raw centroid. link: BENCHMARK (the test set) or VIEW (keep objects tracked, for display)."""
     live: list[dict] = []
     done: list[dict] = []
     cams = [type("Cam", (), {"position": tuple(p)}) for p in take.to_model(take.cam_pos)]
@@ -93,7 +122,7 @@ def extract(take: Take, name: str, obs_net=None) -> list[Track]:
         if m.sum() >= MIN_POINTS:
             P = take.to_model(fr.xyz[m])
             C = fr.cam[m]
-            groups = [g for g in cluster(P, radius=0.02, min_points=MIN_POINTS) if single_object(P[g])]
+            groups = [g for g in cluster(P, radius=0.02, min_points=MIN_POINTS) if single_object(P[g], link.max_top)]
             centres = (learned_centres(obs_net, [(P[g], C[g]) for g in groups], cams, rng)
                        if obs_net is not None and groups else [P[g].mean(0) for g in groups])
             for g, c in zip(groups, centres, strict=True):
@@ -105,7 +134,7 @@ def extract(take: Take, name: str, obs_net=None) -> list[Track]:
         for ti, tr in enumerate(live):
             dt = i - tr["f"][-1]
             pred = tr["z"][-1] + tr["v"] * dt
-            gate = GATE + np.linalg.norm(tr["v"]) * dt
+            gate = min(GATE + np.linalg.norm(tr["v"]) * dt, link.gate_max)
             for di, (c, _, _) in enumerate(dets):
                 d = float(np.linalg.norm(c - pred))
                 if d < gate:
@@ -129,13 +158,19 @@ def extract(take: Take, name: str, obs_net=None) -> list[Track]:
                 live.append({"f": [i], "z": [c], "e": [e], "n": [n], "v": np.zeros(3)})
         still = []
         for tr in live:
-            (still if i - tr["f"][-1] <= MAX_MISS else done).append(tr)
+            gone = i - tr["f"][-1] > link.max_miss
+            if link.leave_box and not gone:                    # its prediction has left the box
+                pred = tr["z"][-1] + tr["v"] * (i - tr["f"][-1])
+                gone = not take.in_box(take.from_model(pred[None]))[0]
+            (done if gone else still).append(tr)
         live = still
     done += live
     out = []
     for tr in done:
         z = np.array(tr["z"], np.float32)
-        if len(tr["f"]) < MIN_FRAMES or np.linalg.norm(z[-1, :2] - z[0, :2]) < MIN_TRAVEL:
+        travel = (np.linalg.norm(np.diff(z[:, :2], axis=0), axis=1).sum() if link.path_travel
+                  else np.linalg.norm(z[-1, :2] - z[0, :2]))
+        if len(tr["f"]) < link.min_frames or travel < link.min_travel:
             continue
         flipped = bool(z[-1, 0] < z[0, 0])
         if flipped:
@@ -270,7 +305,8 @@ def results_md(rep: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("takes", help="a directory of takes")
+    ap.add_argument("takes", help="a directory of takes (with --save: one take)")
+    ap.add_argument("--save", help="write a Rerun recording of one take (VIEW linking, v3 on every track)")
     ap.add_argument("--finetune", action="store_true", help="fine-tune v3 on the training tracks (no labels)")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--seeds", type=int, default=1, help="fine-tuning seeds")
@@ -291,6 +327,9 @@ def main() -> None:
     ap.add_argument("--object-net", help="an ObjectNet checkpoint: measure the clusters' centres with it")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()
+    if a.save:
+        save_rerun(a.takes, a.save)
+        return
     from .model import CHECKPOINTS, OUT, V21, load, output_paths
     obs_net = None
     if a.object_net:
@@ -419,6 +458,99 @@ def main() -> None:
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))
     print(f"-> {js.relative_to(OUT.parent)}")
+
+
+COLOURS = [(42, 120, 214), (230, 110, 40), (40, 170, 90), (200, 60, 160), (150, 110, 40), (90, 90, 220)]
+
+
+def follow(tr: Track, take: Take, net, q_scale: float = 8.0, coast: int = VIEW.max_miss) -> dict:
+    """The loop over one track, predicting every frame: observed frames are corrected, the frames in
+    between (merged, occluded, missed) and up to `coast` frames after the last observation are
+    predicted only, until the belief leaves the take's box. -> per frame (take frame index): the
+    belief, the 0.5 s forecast (both in the take's frame), whether it was observed, the forecast
+    error (mm) when the observation 0.5 s later exists."""
+    from .loop import Tracker
+    from .predict import T
+    from .take import _clone
+    sub = max(1, round(60 / take.fps))
+    h = round(0.5 * take.fps)
+    turn = np.array([-1, -1, 1], np.float32) if tr.flipped else np.ones(3, np.float32)
+    back = lambda p: take.from_model(p * turn)                                     # noqa: E731
+    scene = scene_vector(tr.extent, 1.5, shape=1.0, rail_w=take.belt_half if take.rails else 0.0,
+                         rail_h=take.rail_h)
+    R = torch.full((1, 3), CENTROID_SIGMA ** 2)
+    obs = {int(f): torch.from_numpy(z) for f, z in zip(tr.frames, tr.z, strict=True)}
+    f0, f1 = int(tr.frames[0]), int(tr.frames[-1])
+    trk = Tracker(net, obs[f0][None, None].expand(1, T, 3).clone(), scene, q_scale=q_scale)
+    trk.reset(torch.tensor([0]), obs[f0][None], R)
+    out = {"belief": {}, "forecast": {}, "observed": {}, "error_mm": {}}
+    with torch.no_grad():
+        for f in range(f0 + 1, min(f1 + coast, len(take) - 1) + 1):
+            for k in range(sub):
+                trk.predict()
+                if k < sub - 1:
+                    trk.correct(trk.p, torch.tensor([False]))
+            seen = f in obs
+            trk.correct(obs.get(f, trk.p[0])[None], torch.tensor([seen]), R)
+            b = back(trk.p[0].numpy()[None])[0]
+            if f > f1 and not take.in_box(b[None])[0]:
+                break
+            c = _clone(trk)
+            path = [c.p[0].numpy().copy()]
+            for _ in range(h * sub):
+                c.predict()
+                c.correct(c.p, torch.tensor([False]))
+                path.append(c.p[0].numpy().copy())
+            out["belief"][f], out["forecast"][f], out["observed"][f] = b, back(np.array(path)), seen
+            if f - f0 >= 10 and (f + h) in obs:
+                out["error_mm"][f] = float(np.linalg.norm(path[-1] - obs[f + h].numpy())) * 1e3
+    return out
+
+
+def save_rerun(path: str | Path, out: str | Path, q_scale: float = 8.0) -> None:
+    """One take in Rerun: the points, and for every track (VIEW linking) v3's belief (solid when
+    observed, faint when only predicted), its 0.5 s forecast, the measured trail and the forecast
+    error."""
+    import rerun as rr
+
+    from .model import CHECKPOINTS, load
+    take = Take(path)
+    name = Path(path).name
+    net = load(CHECKPOINTS / "v3_s0.pt", torch.device("cpu"))
+    tracks = extract(take, name, link=VIEW)
+    runs = [follow(t, take, net, q_scale) for t in tracks]
+    worlds = [t.world(take) for t in tracks]
+    spans = [(int(t.frames[0]), max(r["belief"])) for t, r in zip(tracks, runs, strict=True)]
+    print(f"{name}: {len(tracks)} tracks, predicted over frames {spans}")
+    rr.init(f"lerealitynet_{name}")
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    rr.save(str(out))
+    rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+    for i in range(len(take)):
+        rr.set_time("frame", sequence=i)
+        fr = take.frame(i)
+        obj = np.isin(fr.label, OBJECT_LABELS)
+        keep = obj | (take.in_box(fr.xyz) & (np.arange(len(fr.xyz)) % 3 == 0))
+        rr.log("world/points", rr.Points3D(fr.xyz[keep], colors=fr.rgb[keep], radii=0.0013))
+        for k, (tr, run, zw) in enumerate(zip(tracks, runs, worlds, strict=True)):
+            col, base = COLOURS[k % len(COLOURS)], f"world/track_{k}"
+            if i not in run["belief"]:
+                if i == max(run["belief"]) + 1:
+                    rr.log(base, rr.Clear(recursive=True))
+                continue
+            past = zw[(tr.frames <= i) & (tr.frames > i - 30)]
+            if len(past) > 1:
+                rr.log(f"{base}/measured", rr.LineStrips3D([past], colors=[(250, 250, 250)], radii=0.003))
+            r = float(np.mean(tr.extent))
+            alpha = 130 if run["observed"][i] else 45
+            rr.log(f"{base}/belief", rr.Ellipsoids3D(centers=[run["belief"][i]], half_sizes=[(r, r, r)],
+                                                     colors=[col + (alpha,)], fill_mode="solid"))
+            rr.log(f"{base}/forecast", rr.LineStrips3D([run["forecast"][i]], colors=[col], radii=0.006))
+            rr.log(f"{base}/forecast_end", rr.Points3D([run["forecast"][i][-1]], colors=[col], radii=0.014))
+            if i in run["error_mm"]:
+                rr.log(f"forecast_error_mm/track_{k}", rr.Scalars(run["error_mm"][i]))
+    rr.disconnect()
+    print(f"-> {out}  (open with: rerun {out})")
 
 
 def sequences(tracks: list[Track], shape: float, rail_w: float, rail_h: float, fps: float):
