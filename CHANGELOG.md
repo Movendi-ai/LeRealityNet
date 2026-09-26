@@ -13,8 +13,10 @@
   seeds but not better. Fine-tuning nearly doubles the model's own sigma: a correct lesson on
   hand-pushed fruit, which makes the filter jittery. Out of session (the 23 Sep take), v3 with a
   noise scale tuned on real takes beats constant velocity (26 against 29 mm); the fine-tuned models
-  transfer worse. New options: `--extra` (out-of-session takes), `--load` (score checkpoints) and
-  `--object-net` (ObjectNet centres).
+  transfer worse. New options: `--extra` (out-of-session takes), `--load` (score checkpoints),
+  `--object-net` (ObjectNet centres) and `--motion-only` (only the acceleration output is trained,
+  which does not help either). On 31 clean tracks, the adaptation that works is tuning v3's noise
+  scale on the real training takes.
 
 ## Model v3: package 0.3.1 (25 Sep 2026)
 

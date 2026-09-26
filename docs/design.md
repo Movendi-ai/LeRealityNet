@@ -639,6 +639,17 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
   - The objective does its job; it optimises a different target than median error. Next to try:
     fine-tune the motion prediction with the sigma head frozen, or separate the filter's process
     noise from the forecast's uncertainty.
+- **Motion-only fine-tuning** (`--motion-only`, lr 1e-3): only the rows of the output layer that
+  give the acceleration are trained; the memory, the hidden layers and the sigma rows are frozen.
+  - For seed 0, early stopping rejected every fine-tuned state and kept v3, as designed.
+  - Seeds 1 and 2 are worse than v3: median 57 and 49 mm on the test takes, 76 mm out of session.
+  - Training at that rate was unstable: validation scores swung from 57 to 78 mm.
+- **What works on this much real data is the one-number adaptation.** Four fine-tuning variants (real
+  only, early-stopped, co-trained, motion only) never beat v3's median on 31 clean tracks. Tuning
+  v3's single noise scale on the real training takes does, robustly: it gives the 38 mm test median,
+  and it turns the first take from a loss against constant velocity (45 against 36 mm) into a win
+  (26 against 29 mm). Weight fine-tuning needs far more real tracks: the 243 clean takes of 16-23
+  September are the obvious source.
 - **Out of session.** The 23 September take is a different day, rig position and object handling,
   and was never used for training or tuning (1 track, 22 forecasts; small). Scored with each
   model's noise scale as tuned on the 25 September training takes (0.5 s p50 / p90):

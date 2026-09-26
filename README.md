@@ -225,8 +225,9 @@ point clouds, in a world that rotates, and on real recordings.
   On a held-out test set of real takes (8 takes, 25 single-object tracks, never used for training
   or tuning), v3 forecasts 0.5 s ahead with a 38 mm median error and a 144 mm 90th percentile,
   against 51 and 169 mm for constant velocity ([docs/results_real_takes.md](docs/results_real_takes.md)).
-  Self-supervised fine-tuning on the other 16 takes did not improve the median with this little
-  data.
+  Its noise scale is tuned on the other 16 takes. That single number is the adaptation that works
+  with this little data: four variants of self-supervised weight fine-tuning did not improve the
+  median.
 
   ![A real take in the Rerun viewer](docs/img/real_take.gif)
 

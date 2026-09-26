@@ -157,16 +157,28 @@ def _sampler(d: Sequences, gen: torch.Generator, batch: int):
 
 def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
               seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250,
-              mix: Sequences | None = None, mix_weight: float = 1.0) -> tuple:
+              mix: Sequences | None = None, mix_weight: float = 1.0, motion_only: bool = False) -> tuple:
     """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
     validate: a function of the model -> a score (lower is better), evaluated before training and
     every `every` steps; the best state is kept (early stopping), the untouched model included.
     mix: other sequences (e.g. simulated) trained on at the same time, weighted by mix_weight
-    (co-training: small real data does not make the model forget its physics)."""
+    (co-training: small real data does not make the model forget its physics).
+    motion_only: train only the output rows that give the acceleration (a LatentNet's head); the
+    memory, the hidden layers and the sigma rows stay frozen, so the model can change where it
+    predicts an object goes but not how sure it is."""
     torch.manual_seed(seed)
     net = load(init, torch.device("cpu")).train()
     ck = torch.load(init, map_location="cpu")
-    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
+    params = list(net.parameters())
+    if motion_only:
+        last = net.head[-1]
+        for p_ in net.parameters():
+            p_.requires_grad_(False)
+        params = [last.weight, last.bias]
+        for p_ in params:
+            p_.requires_grad_(True)
+            p_.register_hook(lambda g: torch.cat([g[:3], torch.zeros_like(g[3:])]))   # rows 3: sigma
+    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0 if motion_only else 1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: 0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
     gen = torch.Generator().manual_seed(seed)
@@ -188,7 +200,7 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
             loss = loss + mix_weight * (rollout_obs_nll(net, mix, i, t) + loop_obs_nll(net, mix, li, lt))
         opt.zero_grad(set_to_none=True)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
         sched.step()
         if step % 500 == 0 or step == steps:

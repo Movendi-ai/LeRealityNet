@@ -238,6 +238,8 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=1, help="fine-tuning seeds")
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--extra", nargs="*", help="out-of-session takes, scored with the same settings")
+    ap.add_argument("--motion-only", action="store_true",
+                    help="fine-tune only the acceleration output (sigma and memory frozen)")
     ap.add_argument("--load", nargs="*", help="already fine-tuned checkpoints to score (no training)")
     ap.add_argument("--cotrain", type=float, default=0.0,
                     help="also train on simulated world-v1 sequences, with this weight (0: real only)")
@@ -297,8 +299,9 @@ def main() -> None:
         for seed in range(a.seeds):
             torch.set_grad_enabled(True)
             _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=a.lr,
-                                seed=seed, tag=f"v3_real_selfsup_s{seed}", validate=validate, mix=mix,
-                                mix_weight=a.cotrain or 1.0)
+                                seed=seed, tag=f"v3_real_selfsup{'_motion' if a.motion_only else ''}_s{seed}",
+                                validate=validate, mix=mix, mix_weight=a.cotrain or 1.0,
+                                motion_only=a.motion_only)
             models[f"v3 self-sup s{seed}"] = load(path, torch.device("cpu"))
     for path in a.load or []:                                  # fine-tuned earlier: score only
         models[Path(path).stem] = load(path, torch.device("cpu"))
@@ -341,7 +344,8 @@ def main() -> None:
            "measurement": "ObjectNet" if obs_net is not None else "centroid",
            "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
-           "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain, "result": res,
+           "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain,
+           "motion_only": a.motion_only, "result": res,
            "extra": extra}
     js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
     js.write_text(json.dumps(rep, indent=1))
