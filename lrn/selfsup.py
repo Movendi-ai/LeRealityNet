@@ -130,8 +130,10 @@ def rollout_obs_nll(net, d: Sequences, i: torch.Tensor, t: torch.Tensor) -> torc
 
 
 def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
-              seed: int = 0, tag: str = "selfsup") -> tuple:
-    """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path)."""
+              seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250) -> tuple:
+    """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
+    validate: a function of the model -> a score (lower is better), evaluated before training and
+    every `every` steps; the best state is kept (early stopping), the untouched model included."""
     torch.manual_seed(seed)
     net = load(init, torch.device("cpu")).train()
     ck = torch.load(init, map_location="cpu")
@@ -153,6 +155,13 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
     ends, n_end = ok_ends(t_hi)
     lends, n_lend = ok_ends(l_hi)
     t1 = time.time()
+    best = (float("inf"), 0, None)
+    if validate is not None:
+        net.eval()
+        with torch.no_grad():
+            best = (validate(net), 0, {k: v.clone() for k, v in net.state_dict().items()})
+        net.train()
+        print(f"[{tag}] step     0 validation {best[0]:.2f}", flush=True)
     for step in range(1, steps + 1):
         i = torch.randint(0, len(d), (batch,), generator=gen)
         li = torch.randint(0, len(d), (batch // 4,), generator=gen)
@@ -166,6 +175,17 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         sched.step()
         if step % 500 == 0 or step == steps:
             print(f"[{tag}] step {step:5d} loss {loss.item():8.3f} ({time.time() - t1:.0f} s)", flush=True)
+        if validate is not None and (step % every == 0 or step == steps):
+            net.eval()
+            with torch.no_grad():
+                score = validate(net)
+            net.train()
+            print(f"[{tag}] step {step:5d} validation {score:.2f}", flush=True)
+            if score < best[0]:
+                best = (score, step, {k: v.clone() for k, v in net.state_dict().items()})
+    if validate is not None:
+        print(f"[{tag}] kept step {best[1]} (validation {best[0]:.2f})", flush=True)
+        net.load_state_dict(best[2])
     path = OUT / "models" / f"{tag}.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({**{k: v for k, v in ck.items() if k != "state"}, "state": net.state_dict()}, path)

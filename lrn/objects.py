@@ -245,6 +245,7 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=4000)
     ap.add_argument("--rig-from", help="a recorded take: also render with its camera rig, then measure it")
     ap.add_argument("--augment", action="store_true", help="segmentation noise on the training objects")
+    ap.add_argument("--tag", default="", help="suffix of the checkpoint name")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
@@ -266,7 +267,7 @@ def main() -> None:
         real = measure_take(net, a.rig_from)
         print(f"real take: {real['frames']} frames, P(sphere) p50 {real['p_sphere_p50']:.3f}, "
               f"extent p50 {np.round(real['extent_p50_mm'], 1)} mm", flush=True)
-    stem = ("objectnet_realrig" if a.rig_from else "objectnet") + ("_aug" if a.augment else "")
+    stem = ("objectnet_realrig" if a.rig_from else "objectnet") + ("_aug" if a.augment else "") + a.tag
     ck = OUT / "models" / f"{stem}.pt"
     ck.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state": net.state_dict(), "rigs": len(rigs)}, ck)

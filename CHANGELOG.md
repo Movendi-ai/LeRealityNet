@@ -3,11 +3,13 @@
 ## Unreleased
 
 - **`lrn/tracklets.py`: real takes as a held-out test set.** It builds per-object tracks from takes
-  with several objects, splits the takes before any training, and tunes each model's noise scale on
-  the training takes. On 24 takes of 25 Sep 2026, v3 forecasts 0.5 s ahead with a 47 mm median error
-  against 58 mm for constant velocity, a significant difference. Self-supervised fine-tuning on the
-  training takes cuts v3's 90th percentile from 206 to 156-165 mm over 3 seeds
-  (`docs/results_real_takes.md`).
+  with several objects, leaving out hands (they are labelled "object" too) and merged pairs. It
+  splits the takes before any training and tunes each model's noise scale on the training takes.
+  On 24 takes of 25 Sep 2026, v3 forecasts 0.5 s ahead with a 38 mm median error and a 144 mm 90th
+  percentile, against 51 and 169 mm for constant velocity (`docs/results_real_takes.md`).
+  Self-supervised fine-tuning with early stopping (`selfsup.fine_tune(validate=...)`) did not
+  improve the median with 31 training tracks. An earlier, unfiltered run had suggested it cut the
+  tail; that came from the hand tracks.
 
 ## Model v3: package 0.3.1 (25 Sep 2026)
 

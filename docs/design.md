@@ -586,43 +586,60 @@ move slowly (0.07-0.4 m/s), in both directions, often reversing. It looks like o
 on a slow or stopped belt, a different regime from the first take. The belt channel is the same
 (rails measured at a half-width of 0.090 m, 4.7 cm high).
 
-**Tracks** (`lrn/tracklets.py`). Per frame, the labelled object points are clustered (2 cm). Clusters
-are linked over time: each track predicts its next position at constant velocity, clusters are taken
-greedily by distance inside a gate, an unclaimed cluster starts a track, and a track ends after 6
-missed frames. A track is kept if it is seen for at least 1.5 s and moves at least 15 cm. Each is
-turned so that it moves toward +x, which is harmless when the belt is slow: the model infers the belt
-speed. This gives 99 tracks. Some are two objects merged, which the clustering cannot split.
+**Tracks** (`lrn/tracklets.py`).
+- Per frame, the labelled object points are clustered (2 cm).
+- **Hands are labelled "object" too.** A person pushes the fruit, which explains the back-and-forth
+  motion. A cluster reaching more than 10 cm above the belt (a hand or an arm), or wider than 10 cm
+  (two fruit merged), is not a single object and is left out. The rule was set from geometry
+  before any new scores were seen.
+- Clusters are linked over time: each track predicts its next position at constant velocity,
+  clusters are taken greedily by distance inside a gate, an unclaimed cluster starts a track, and a
+  track ends after 6 missed frames.
+- A track is kept if it is seen for at least 1.5 s and moves at least 15 cm.
+- Each track is turned so that it moves toward +x, which is harmless when the belt is slow.
 
 **The split, fixed before any training:** takes sorted by name, every third one is the test set
-(8 takes, 30 tracks, 3,273 observations). The other 16 takes (69 tracks) are for training and for
-tuning each model's noise scale.
+(8 takes, 25 clean tracks, 1,389 forecasts). The other 16 takes (41 tracks) are for training and for
+tuning each model's noise scale. For fine-tuning, every third training take is set aside for
+validation (early stopping).
 
 **Result** (`docs/results_real_takes.md`; 0.5 s forecast error against the observation that then
 arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
 
 | model | p50 | p90 | vs constant velocity: p50 / p90 difference |
 |---|---|---|---|
-| constant velocity | 58 mm | 236 mm | - |
-| v2.1 | 65 mm | 216 mm | not significant |
-| **v3** | **47 mm** | 206 mm | **[-17, -3] / [-41, -12] mm** |
-| **v3 + self-supervised on the training takes (3 seeds)** | 51-52 mm | **156-165 mm** | [-21, +6] / **[-107, -37] mm** |
+| constant velocity | 51 mm | 169 mm | - |
+| v2.1 | 56 mm | 184 mm | not significant |
+| **v3** | **38 mm** | **144 mm** | [-21, +0.3] / **[-36, -12] mm** |
+| v3 + self-supervised, early-stopped (3 seeds) | 52-55 mm | 119-130 mm | [-17, +28] / [-72, -10] mm |
 
-- **v3 beats constant velocity on held-out real data,** at the median and in the tail. It is told
-  the object is a sphere between the rails; the rails are measured from the rig.
-- **Self-supervised fine-tuning** used only the training takes' observations: 2k steps, lr 3e-4,
-  set before looking at the test set. It cuts the tail by 21-25 % against v3, significant for all
-  three seeds (p90 differences [-76, -8], [-70, -7] and [-84, -15] mm). The median does not change
-  significantly (+3 to +4 mm, intervals including 0).
-- **Tuned on real data, every learned model wants more process noise** (q_scale 8 for v3 and v2.1,
-  2-4 after fine-tuning; 2 in simulation): they were overconfident on real motion. Constant velocity
-  prefers sigma_a 3 over the simulator's 10.
-- **The fine-tuned checkpoints stay in `out/models/`** (trained on recordings that are not in the
-  repo).
+- **v3 is the best model on held-out real data.** It is told the object is a sphere between the
+  rails, and the rails are measured from the rig. Its median is 26 % below constant velocity's
+  (just short of significance with 25 tracks), and its tail is significantly better.
+- **Self-supervised fine-tuning does not help the median here.**
+  - It is trained on 31 clean tracks (2,251 observations) at lr 1e-4, and early-stopped on the
+    validation takes.
+  - On validation, the median fell from 57 to 46 mm (steps 750-1000).
+  - On the test takes, its median is worse than v3's (difference [+0.4, +32] mm over the seeds),
+    and its p90 better (119-130 against 144 mm, marginal).
+  - Five validation takes are too few to steer it. In simulation, with thousands of trajectories,
+    the same objective matched supervised fine-tuning.
+- **A correction.** An earlier run, before hands and merged pairs were filtered, showed
+  fine-tuning cutting the p90 from 206 to 156-165 mm. That gain came largely from learning those
+  erratic tracks. On clean single-object tracks it does not carry over to the median.
+- **Tuned on real data, the learned models want more process noise** (q_scale 8 for v3, against 2
+  in simulation). Constant velocity prefers sigma_a 3 over the simulator's 10.
+- **Measured with ObjectNet's centres** instead of the centroid (unfiltered run), v3 beats constant
+  velocity by a wider margin (56 against 71 mm). One of the three fine-tuning seeds diverged there.
+- **The objects are round fruit.** An ObjectNet trained on this session's rig reads them as boxes,
+  a kind-head sim-to-real miss. The rig was moved or recalibrated between 23 and 25 September.
 - **Limits:**
   - one session and one rig;
-  - scored against the centroid, which is biased toward the visible cap;
-  - merged tracks are included;
-  - 30 test tracks: the intervals are wide.
+  - the centroid as the reference;
+  - 25 test tracks, so the intervals are wide;
+  - the fine-tuned checkpoints stay in `out/models/`.
+- **Next:** the 243 clean single-object takes of 16-23 September on the shared store, for enough
+  training and validation data.
 
 ## Self-supervised training on observations (25 Sep 2026)
 

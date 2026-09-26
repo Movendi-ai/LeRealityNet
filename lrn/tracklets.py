@@ -3,7 +3,9 @@
     python -m lrn.tracklets PATH/TO/TAKES              # extract, split, score the baselines
     python -m lrn.tracklets PATH/TO/TAKES --finetune   # also fine-tune v3 on the training tracks
 
-A take's labelled object points are clustered per frame (lrn.cloud.cluster, 2 cm). Clusters are
+A take's labelled object points are clustered per frame (lrn.cloud.cluster, 2 cm). A cluster that
+reaches more than MAX_TOP above the belt (a hand pushing the objects is labelled "object" too) or is
+wider than MAX_WIDTH (two objects merged) is not a single object and is left out. Clusters are
 linked over time: each live track predicts its next position at constant velocity, clusters are
 taken greedily by distance inside a gate, an unclaimed cluster starts a track, and a track ends
 after MAX_MISS frames without one. A track is kept if it is seen for MIN_FRAMES frames and moves
@@ -32,6 +34,8 @@ MAX_MISS = 6           # frames
 MIN_FRAMES = 45        # 1.5 s at 30 fps
 MIN_TRAVEL = 0.15      # m
 MIN_POINTS = 60
+MAX_TOP = 0.10         # m above the belt: a cluster reaching higher is a hand or an arm, not an object
+MAX_WIDTH = 0.10       # m, largest horizontal extent: wider is two objects merged (one is 5-8 cm)
 
 
 @dataclass
@@ -48,18 +52,49 @@ class Track:
         return float(np.linalg.norm(self.z[-1, :2] - self.z[0, :2]))
 
 
-def extract(take: Take, name: str) -> list[Track]:
+def learned_centres(obs_net, clusters: list, cams, rng, samples: int = 8) -> list[np.ndarray]:
+    """A measurement model's centre for each cluster (points, cameras), averaged over point subsets."""
+    from .pointenc import object_features
+    feats, cents = [], []
+    for P, C in clusters:
+        fs = [object_features(P, C, cams, rng) for _ in range(samples)]
+        feats.append(np.stack([f[0] for f in fs]))
+        cents.append(fs[0][2])
+    x = torch.from_numpy(np.concatenate(feats))
+    with torch.no_grad():
+        o = obs_net(x, torch.ones(x.shape[:2], dtype=torch.bool))
+    dp = (o["dp"] if isinstance(o, dict) else o[0]).numpy().reshape(len(clusters), samples, 3).mean(1)
+    return [c + d for c, d in zip(cents, dp, strict=True)]
+
+
+def single_object(p: np.ndarray) -> bool:
+    """The labelled points of one rolling object, not a hand (too high) or two merged (too wide)."""
+    top = np.percentile(p[:, 2], 98)
+    width = (np.percentile(p[:, :2], 98, 0) - np.percentile(p[:, :2], 2, 0)).max()
+    return bool(top <= MAX_TOP and width <= MAX_WIDTH)
+
+
+def extract(take: Take, name: str, obs_net=None) -> list[Track]:
+    """obs_net: a measurement model (ObjectNet or PointObsNet) for the clusters' centres; default:
+    the raw centroid."""
     live: list[dict] = []
     done: list[dict] = []
+    cams = [type("Cam", (), {"position": tuple(p)}) for p in take.to_model(take.cam_pos)]
+    rng = np.random.default_rng(0)
     for i in range(len(take)):
         fr = take.frame(i)
         m = np.isin(fr.label, OBJECT_LABELS)
         dets = []
         if m.sum() >= MIN_POINTS:
             P = take.to_model(fr.xyz[m])
-            for g in cluster(P, radius=0.02, min_points=MIN_POINTS):
+            C = fr.cam[m]
+            groups = [g for g in cluster(P, radius=0.02, min_points=MIN_POINTS) if single_object(P[g])]
+            centres = (learned_centres(obs_net, [(P[g], C[g]) for g in groups], cams, rng)
+                       if obs_net is not None and groups else [P[g].mean(0) for g in groups])
+            for g, c in zip(groups, centres, strict=True):
                 p = P[g]
-                dets.append((p.mean(0), (np.percentile(p, 98, 0) - np.percentile(p, 2, 0)) / 2, len(g)))
+                dets.append((c.astype(np.float32), (np.percentile(p, 98, 0) - np.percentile(p, 2, 0)) / 2,
+                             len(g)))
         # predict every live track, then greedy nearest matching inside the gate
         pairs = []
         for ti, tr in enumerate(live):
@@ -178,7 +213,8 @@ def results_md(rep: dict) -> str:
          f"{rep['observations_test']} observations), fixed before any training; training: the other takes "
          f"({rep['tracks_train']} tracks). Each model's noise scale is tuned on the training tracks. The "
          "0.5 s forecast from every settled frame of a test track is compared with the observation that "
-         "then arrives (the object's centroid; no ground truth). The intervals are paired bootstrap 95 % "
+         f"then arrives (the object's {rep.get('measurement', 'centroid')} centre; no ground truth). "
+         "The intervals are paired bootstrap 95 % "
          "intervals over tracks (negative: better than the reference).", "",
          "| model | tuned | p50 (mm) | p90 (mm) | median over tracks (mm) | vs constant velocity: p50 / p90 "
          "difference (mm) | vs v3: p50 / p90 difference (mm) |", "|---|---|---|---|---|---|---|"]
@@ -200,11 +236,19 @@ def main() -> None:
     ap.add_argument("--finetune", action="store_true", help="fine-tune v3 on the training tracks (no labels)")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--seeds", type=int, default=1, help="fine-tuning seeds")
+    ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--tune", action="store_true", help="tune each model's noise scale on training tracks")
     ap.add_argument("--shape", choices=("box", "sphere"), default="sphere")
+    ap.add_argument("--object-net", help="an ObjectNet checkpoint: measure the clusters' centres with it")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()
     from .model import CHECKPOINTS, OUT, V21, load, output_paths
+    obs_net = None
+    if a.object_net:
+        from .objects import ObjectNet
+        obs_net = ObjectNet()
+        obs_net.load_state_dict(torch.load(a.object_net, map_location="cpu", weights_only=True)["state"])
+        obs_net.eval()
     from .predict import ConstantVelocity
     root = Path(a.takes)
     names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
@@ -214,7 +258,7 @@ def main() -> None:
         tk = Take(root / n)
         frames_of[n] = len(tk)
         geom[n] = (tk.belt_half if tk.rails else 0.0, tk.rail_h, tk.fps)
-        tracks[n] = extract(tk, n)
+        tracks[n] = extract(tk, n, obs_net)
         tr = tracks[n]
         print(f"{n} {'TEST ' if n in test else 'train'} {len(tk)} frames: {len(tr)} tracks, "
               f"{sum(len(t.frames) for t in tr)} observations, flipped {sum(t.flipped for t in tr)}",
@@ -228,13 +272,21 @@ def main() -> None:
     train_tracks = [t for n in train for t in tracks[n]]
     if a.finetune:
         from .selfsup import fine_tune
-        seqs = sequences(train_tracks, shape, rail_w, rail_h, fps)
-        print(f"fine-tuning v3 on {len(seqs)} training tracks ({int(seqs.seen.sum())} observations)",
-              flush=True)
+        fit_takes, val_takes = split(train)                   # validation: every third training take
+        fit_tracks = [t for n in fit_takes for t in tracks[n]]
+        val_tracks = [t for n in val_takes for t in tracks[n]]
+        seqs = sequences(fit_tracks, shape, rail_w, rail_h, fps)
+        print(f"fine-tuning v3 on {len(seqs)} tracks ({int(seqs.seen.sum())} observations), early stopping "
+              f"on {len(val_tracks)} validation tracks from {len(val_takes)} training takes", flush=True)
+
+        def validate(net):
+            e = track_errors(val_tracks, frames_of, net, {"q_scale": 4.0, "sigma_a": 1.0},
+                             shape, rail_w, rail_h, fps)
+            return summary(e)["p50_mm"]
         for seed in range(a.seeds):
             torch.set_grad_enabled(True)
-            _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=3e-4,
-                                seed=seed, tag=f"v3_real_selfsup_s{seed}")
+            _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=a.lr,
+                                seed=seed, tag=f"v3_real_selfsup_s{seed}", validate=validate)
             models[f"v3 self-sup s{seed}"] = load(path, torch.device("cpu"))
     torch.set_grad_enabled(False)
     args = (shape, rail_w, rail_h, fps)
@@ -260,10 +312,11 @@ def main() -> None:
     for k, v in res.items():
         print(f"{k:>24s}: {v}", flush=True)
     rep = {"harness": "lrn.tracklets", "takes": names, "test": test, "shape": a.shape,
+           "measurement": "ObjectNet" if obs_net is not None else "centroid",
            "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
-           "steps": a.steps, "seeds": a.seeds, "result": res}
-    js, md = output_paths(a.publish, "real_takes")
+           "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "result": res}
+    js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))
     print(f"-> {js.relative_to(OUT.parent)}")
