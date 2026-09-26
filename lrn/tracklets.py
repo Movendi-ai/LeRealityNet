@@ -39,6 +39,8 @@ MAX_WIDTH = 0.10       # m, largest horizontal extent: wider is two objects merg
 Q_SCALE_GRID = (0.5, 1, 2, 4, 8, 16, 32)       # the model's own sigma, scaled
 SIGMA_A_GRID = (1, 3, 10, 30, 100)             # m/s^2, a fixed process noise
 FIXED = ", fixed noise"
+SIGMA_OBS_GRID = (0.0025, 0.005, 0.01, 0.02, 0.04)   # m, the centroid's assumed measurement std
+R_TUNED = ", R tuned"
 
 
 @dataclass
@@ -160,8 +162,9 @@ def as_measurement(tr: Track, n_frames: int) -> dict:
 
 
 def track_errors(tracks: list[Track], take_frames: dict, pred, kw: dict, shape: float, rail_w: float,
-                 rail_h: float, fps: float) -> list[np.ndarray]:
-    """Per track: the 0.5 s forecast errors (m) from each of its settled frames."""
+                 rail_h: float, fps: float, sigma_obs: float = CENTROID_SIGMA) -> list[np.ndarray]:
+    """Per track: the 0.5 s forecast errors (m) from each of its settled frames; sigma_obs: the
+    measurement std the filter assumes."""
     from .take import track as run_loop
     sub = max(1, round(60 / fps))
     out = []
@@ -169,7 +172,7 @@ def track_errors(tracks: list[Track], take_frames: dict, pred, kw: dict, shape: 
         meas = as_measurement(tr, take_frames[tr.take])
         z = meas["centroid"]
         scene = scene_vector(tr.extent, 1.5, shape=shape, rail_w=rail_w, rail_h=rail_h)
-        r = run_loop(z, np.full_like(z, CENTROID_SIGMA ** 2), meas["seen"], pred, kw, scene, sub,
+        r = run_loop(z, np.full_like(z, sigma_obs ** 2), meas["seen"], pred, kw, scene, sub,
                      horizons=(0.5,))
         out.append(np.asarray(r.get("forecast_errors_0.5", [])))
     return out
@@ -206,14 +209,38 @@ def noise_kw(key: str, value: float) -> dict:
     return {"q_scale": 1.0, "sigma_a": value, "model_noise": False}
 
 
-def tune(tracks, take_frames, pred, key: str, grid, shape, rail_w, rail_h, fps) -> tuple[float, dict]:
+def tune(tracks, take_frames, pred, key: str, grid, shape, rail_w, rail_h, fps,
+         sigma_obs: float = CENTROID_SIGMA) -> tuple[float, dict]:
     """The model's one noise parameter, chosen on training tracks by the pooled 0.5 s median error."""
     scores = {}
     for g in grid:
         kw = noise_kw(key, g)
-        scores[g] = summary(track_errors(tracks, take_frames, pred, kw, shape, rail_w, rail_h, fps))["p50_mm"]
+        scores[g] = summary(track_errors(tracks, take_frames, pred, kw, shape, rail_w, rail_h, fps,
+                                         sigma_obs))["p50_mm"]
     best = min(scores, key=scores.get)
     return best, scores
+
+
+def tune_joint(tracks, take_frames, pred, key: str, grid, shape, rail_w, rail_h, fps) -> tuple[tuple, dict]:
+    """The process noise and the measurement std together (SIGMA_OBS_GRID x grid), on training tracks."""
+    scores = {}
+    for so in SIGMA_OBS_GRID:
+        _, sc = tune(tracks, take_frames, pred, key, grid, shape, rail_w, rail_h, fps, so)
+        scores.update({(so, g): v for g, v in sc.items()})
+    return min(scores, key=scores.get), scores
+
+
+def centroid_noise(tracks: list[Track]) -> float:
+    """The centroid's measurement std, estimated from the tracks themselves: for white noise of std s
+    the second difference over consecutive frames has std sqrt(6) s (the motion's share, a dt^2, is
+    about 1 mm at 30 fps); a robust (MAD) estimate, per axis, then averaged."""
+    d2 = []
+    for t in tracks:
+        ok = np.flatnonzero((np.diff(t.frames[:-1]) == 1) & (np.diff(t.frames[1:]) == 1))
+        d2.append(t.z[ok + 2] - 2 * t.z[ok + 1] + t.z[ok])
+    d = np.concatenate(d2)
+    mad = np.median(np.abs(d - np.median(d, 0)), 0) * 1.4826
+    return float(np.mean(mad) / np.sqrt(6))
 
 
 def results_md(rep: dict) -> str:
@@ -258,6 +285,8 @@ def main() -> None:
     ap.add_argument("--filter-noise", choices=("model", "fixed", "both"), default="model",
                     help="the filter's process noise: the model's sigma scaled (q_scale), a fixed sigma_a "
                          "(the model gives only the mean), or both as separate rows")
+    ap.add_argument("--tune-obs", action="store_true",
+                    help="also tune the measurement std jointly with the process noise (extra rows)")
     ap.add_argument("--shape", choices=("box", "sphere"), default="sphere")
     ap.add_argument("--object-net", help="an ObjectNet checkpoint: measure the clusters' centres with it")
     ap.add_argument("--publish", action="store_true")
@@ -342,7 +371,21 @@ def main() -> None:
             else:
                 best = 10.0 if key == "sigma_a" else 2.0
             kws[row] = noise_kw(key, best)
-    errs = {n: track_errors(test_tracks, frames_of, p, kws[n], *args) for n, p in models.items()}
+    obs = {n: CENTROID_SIGMA for n in models}
+    est = centroid_noise(train_tracks)
+    print(f"centroid noise estimated on the training tracks: {est * 1e3:.1f} mm (assumed "
+          f"{CENTROID_SIGMA * 1e3:.0f} mm)", flush=True)
+    if a.tune_obs:
+        for name, pred in [(n, p) for n, p in models.items() if FIXED not in n]:
+            key = "sigma_a" if isinstance(pred, ConstantVelocity) else "q_scale"
+            (so, best), scores = tune_joint(train_tracks, frames_of, pred, key,
+                                            SIGMA_A_GRID if key == "sigma_a" else Q_SCALE_GRID, *args)
+            row = name + R_TUNED
+            models[row], kws[row], obs[row] = pred, noise_kw(key, best), so
+            tuned[row] = {"key": f"sigma_obs {so * 1e3:g} mm, {key}", "value": best,
+                          "train_p50_mm": {f"{k[0]}|{k[1]}": v for k, v in scores.items()}}
+            print(f"{row}: sigma_obs {so}, {key} {best} ({scores[(so, best)]:.1f} mm on training)", flush=True)
+    errs = {n: track_errors(test_tracks, frames_of, p, kws[n], *args, obs[n]) for n, p in models.items()}
     res = {n: summary(e) for n, e in errs.items()}
     for n in models:
         if n != "constant velocity":
@@ -360,7 +403,7 @@ def main() -> None:
         ex_tracks = extract(tk, name, obs_net)
         ex_args = (shape, tk.belt_half if tk.rails else 0.0, tk.rail_h, tk.fps)
         extra[name] = {"tracks": len(ex_tracks),
-                       "models": {n: summary(track_errors(ex_tracks, frames_of, p, kws[n], *ex_args))
+                       "models": {n: summary(track_errors(ex_tracks, frames_of, p, kws[n], *ex_args, obs[n]))
                                   for n, p in models.items()} if ex_tracks else {}}
         for n, r in extra[name]["models"].items():
             print(f"{name} {n:>24s}: {r}", flush=True)
@@ -369,7 +412,8 @@ def main() -> None:
            "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
            "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain,
-           "motion_only": a.motion_only, "filter_noise": a.filter_noise, "result": res,
+           "motion_only": a.motion_only, "filter_noise": a.filter_noise,
+           "centroid_noise_estimate_mm": est * 1e3, "result": res,
            "extra": extra}
     js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
     js.write_text(json.dumps(rep, indent=1))

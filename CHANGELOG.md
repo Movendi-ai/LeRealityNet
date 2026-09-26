@@ -14,7 +14,10 @@
   hand-pushed fruit; it is not why the median suffers: with a fixed filter noise
   (`--filter-noise fixed|both`, `Tracker(model_noise=False)`) the fine-tuned models still lose to
   v3, and v3 itself gets worse (46.5 against 38.2 mm; `docs/results_real_takes_filter_noise.md`).
-  The model's per-state sigma stays the filter's process noise. Out of session (the 23 Sep take), v3 with a
+  The model's per-state sigma stays the filter's process noise. Tuning the measurement std too (`--tune-obs`)
+  overfits the 16 training takes (v3 41.4 against 38.2 mm on test); the centroid's frame-to-frame
+  noise is 0.8 mm (`tracklets.centroid_noise`), and its error grows with the time scale (slow drift
+  or non-smooth motion), which a white-noise R cannot model. 10 mm stays. Out of session (the 23 Sep take), v3 with a
   noise scale tuned on real takes beats constant velocity (26 against 29 mm); the fine-tuned models
   transfer worse. New options: `--extra` (out-of-session takes), `--load` (score checkpoints),
   `--object-net` (ObjectNet centres) and `--motion-only` (only the acceleration output is trained,

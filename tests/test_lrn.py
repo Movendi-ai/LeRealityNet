@@ -198,6 +198,19 @@ def test_fixed_filter_noise_ignores_the_model_sigma():
     assert torch.allclose(fixed.v, own.v) and (fixed.v > 0).all()
 
 
+def test_centroid_noise_is_estimated_from_tracks():
+    """A track moving with a gentle acceleration plus 4 mm white noise (one gap): the estimate is
+    close to 4 mm, unbiased by the motion and the gap."""
+    from lrn.tracklets import Track, centroid_noise
+    rng = np.random.default_rng(0)
+    f = np.r_[0:60, 70:130]
+    t = f / 30.0
+    truth = np.stack([0.2 * t + 0.25 * t ** 2, 0.01 * np.sin(t), 0 * t], 1)
+    z = truth + rng.normal(0, 0.004, truth.shape)
+    tr = Track("x", f, z, np.full(3, 0.03), False, np.full(len(f), 100))
+    assert abs(centroid_noise([tr] * 3) - 0.004) < 0.0008
+
+
 def test_bench_api_scores_a_custom_predictor():
     """The public API a lab would use: any object with name + accel runs through both suites."""
     from lrn.bench import forecast, loop_suite

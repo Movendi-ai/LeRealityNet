@@ -143,9 +143,15 @@ has not yet seen (`lrn/take.py`).
 - **Measurement.** ObjectNet reads the real fruit as a sphere (P = 0.84-0.92) with a plausible size,
   but on real points its centre jitters about twice as much as the raw centroid and its sigma is
   about 1.6 times too small. Rails, segmentation noise and non-spherical objects in the synthetic
-  training are the obvious next step.
+  training are the obvious next step. The raw centroid is steady frame to frame (0.8 mm) but its error grows
+  with the time scale (4 mm over 2 s), slow drift or non-smooth motion that a white-noise
+  measurement model cannot represent; the filter compensates with a 10 mm R. A measurement model
+  with a slow bias, validated against ground truth, is open.
 - **Learning from real takes.** Self-supervised fine-tuning on observations matches supervised
-  fine-tuning in simulation (`docs/results_selfsup.md`). The number to beat is constant velocity on
-  held-out real takes; the missing ingredient is more takes, varied in objects, speeds and paths.
+  fine-tuning in simulation (`docs/results_selfsup.md`). On held-out real takes, v3 with its noise
+  scale tuned on real data beats constant velocity (0.5 s median 38 against 51 mm,
+  `docs/results_real_takes.md`); fine-tuning its weights on 31 real tracks, a separate filter noise
+  and a tuned measurement noise all did worse. The number to beat is v3's 38 mm; the missing
+  ingredient is more takes, varied in objects, speeds and paths.
 
 Proposals are welcome as issues before code.

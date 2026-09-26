@@ -660,6 +660,25 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
   motion is uncertain (contacts, rails, a hand) and narrows it where it is not, which one number
   cannot do. The option stays as an ablation. Extending the q_scale grid to 32 leaves v3 at 8
   (v2.1 moves to 32, with the same test median, 57 mm).
+- **Tuning the measurement noise: a negative result, and what the centroid error looks like**
+  (`--tune-obs`, `docs/results_real_takes_obs_noise.md`). The filter assumes a 10 mm centroid std,
+  never measured. Two tests, with the rule fixed before the run: adopt a new value only if v3's test
+  median beats 38.2 mm with the bootstrap interval below zero.
+  - **Measured** from the training tracks' second differences (robust, `tracklets.centroid_noise`):
+    0.8 mm frame to frame, twelve times less than assumed.
+  - **Tuned jointly** with the process noise (5 measurement stds x 7 q_scales, training takes): v3
+    picks 5 mm and q_scale 2, 45.2 against 46.6 mm on training, but 41.4 against 38.2 mm on the
+    test takes (difference [+0.9, +6.4] mm): the second parameter overfits 16 takes. Out of session
+    it reads 22 against 26 mm (1 track, not enough to count). Constant velocity keeps 10 mm, v2.1
+    moves to 5 mm (54 against 57 mm, still behind constant velocity). Rejected; 10 mm stays.
+  - **Why a 0.8 mm sensor wants a 5-10 mm filter setting.** The residual of a local quadratic grows
+    with the window: 0.4 mm MAD over 0.17 s, 1.3 mm over 0.5 s, 2.3 mm over 1 s, 4.4 mm over 2 s.
+    White noise would stay flat. The error that matters is slow: a centroid that drifts as the
+    visible surface changes, or motion that is not smooth over half a second (hand pushes, rail
+    contacts). Without ground truth the two cannot be told apart here. A white-noise R is the wrong
+    model either way, and a larger R is the filter's way to absorb it. The principled fix is a slow
+    bias state in the measurement model, which needs ground truth (a marker, or a second sensor) to
+    validate.
 - **What works on this much real data is the one-number adaptation.** Four fine-tuning variants (real
   only, early-stopped, co-trained, motion only) never beat v3's median on 31 clean tracks. Tuning
   v3's single noise scale on the real training takes does, robustly: it gives the 38 mm test median,
