@@ -245,9 +245,7 @@ point clouds, in a world that rotates, and on real recordings.
   belt between guide rails. White: its measured path. Blue: the model's belief (v3, told it is a
   sphere). Orange: its forecast 0.5 s ahead. One frame in five, real time.*
 
-  [A 15 s video](docs/img/real_take_tracks.mp4) (1.5 MB) shows a take with several objects
-  (`python -m lrn.tracklets TAKE --save run.rrd`). v3 predicts on every frame and coasts through
-  merges and occlusions, and one plot per track shows its 0.5 s forecast error.
+  The video at the top is made with `python -m lrn.tracklets TAKE --save run.rrd`.
 - **Self-supervised training** (`lrn/selfsup.py`, `docs/results_selfsup.md`). Fine-tuned on noisy
   30 fps observations only, a model adapting to a new world matches the gain that ground truth
   gives (two seeds: 7.4-7.5 mm against 7.1-7.6 mm at 0.5 s, from 15.5 mm). This is how real takes can improve the model without labels.
