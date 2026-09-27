@@ -51,11 +51,16 @@ model worse than no model. Unlabelled real recordings teach the particular sessi
 hundred steps and nothing that transfers. Synthetic validation predicts real performance only when it
 is cut to the deployment's objects.
 
-We then test the second half in a controlled setting, where a richer simulator plays reality and a
-designed simplification plays the twin, and measure where self-training overtakes the twin as
-complexity grows \pending{E1}. We conclude that an ideal physical AI model trains itself: it learns
-the laws from simulation, keeps them anchored, and learns its system from its own observations in a
-small, separate part \pending{E2, E3}.
+We then test the second half with ground truth, in a controlled setting where a richer simulator
+plays reality and the simulator our models train on plays the twin. Contrary to the crossover we
+predicted, self-training on a system's observations beats the twin on that system at every level of
+unmodelled complexity, even at none, because the twin must identify each installation online; its
+lead grows with complexity, as the twin's bias does. It fails on other installations, and so does
+training on the system with ground truth: learning from one system makes a specialist. Only a
+twin-anchored model that self-trains on its system is never worse than the twin, and it is
+increasingly better on systems it never saw. We conclude that an ideal physical AI model trains
+itself, anchored: it learns the laws from simulation and its system from its own observations
+\pending{E2, E3: which part to adapt, and across sessions}.
 \end{abstract}
 
 \section{Introduction}
@@ -90,23 +95,25 @@ This paper makes that argument precise and tests it:
         trained on simulation, on unlabelled real recordings, or on both, evaluated on held-out real
         recordings.
   \item We test the complex-system claims in a controlled study with ground truth, where we can dial
-        the system's complexity and the twin's fidelity \pending{E1}.
+        the system's complexity. Its first result contradicts the crossover we predicted, and
+        sharpens the thesis (section~\ref{sec:crossover}).
   \item We give a recipe for structured self-training and test which parts of a model should learn
         from its own observations \pending{E2, E3}.
 \end{enumerate}
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.92\linewidth]{fig1_schematic.pdf}
-  \caption{Schematic, not data. Forecast error on the real system against the part of the system a
-  twin does not model. A model trained on the twin (blue) knows the laws exactly and inherits the
-  twin's bias, which grows with what the twin leaves out and does not shrink with more twin data. A
-  model self-trained on the system (orange) has no such bias, but learns the laws and the system from
-  few observations; its variance falls as observations accumulate (dashed), moving the crossover $c^*$
-  toward simpler systems. A structured model (purple) takes the laws from simulation and learns only
-  a small system part from the system, and is below both. Section~\ref{sec:limits} argues the twin's
-  curve, section~\ref{sec:teacher} the self-trained one, section~\ref{sec:structured} the structured
-  one; section~\ref{sec:crossover} measures them.}
+  \includegraphics[width=\linewidth]{fig1_schematic.pdf}
+  \caption{Schematic, not data, revised after the controlled study (section~\ref{sec:crossover};
+  figure~\ref{fig:e1} is the measurement, on the same panels). (a)~On the system a model learned
+  from. A model trained on the twin (blue) pays for identifying each installation online even when
+  the twin is exact, then a bias that grows with what the twin leaves out. A model self-trained on
+  the system (orange) has the installation built in and no bias; with many observations it is below
+  the twin everywhere, and only with few (dashed) is there a crossover $c^*$. (b)~On a new system, the
+  self-trained model is a specialist. A structured model (purple, the aim) keeps the laws anchored to
+  simulation and learns the system from the system: close to the specialist on its own system, at or
+  below the twin elsewhere. Section~\ref{sec:limits} argues the twin's curves,
+  section~\ref{sec:teacher} the self-trained ones, section~\ref{sec:structured} the structured one.}
   \label{fig:schematic}
 \end{figure}
 
@@ -141,15 +148,23 @@ changes over weeks. Its description is not a few scalars but functions of positi
 people.
 
 The boundary between the two is a design choice. We draw it where the physics is understood and
-invariant, and we test where we drew it by the transfer test above. A useful way to write this down:
-the acceleration a model must predict is
+invariant, and we test where we drew it by the transfer test above.
+
+One part of the boundary is easy to misplace, and we misplaced it before running the controlled
+study: the \emph{values} of the laws' parameters on a given installation. The form of the laws is
+universal; this belt's speed, this surface's friction and this rig's geometry are not. A model
+trained on a twin must identify them from each object's first second of motion, every time; a model
+trained on the installation has them built in. They belong to the system. Written down, the
+acceleration a model must predict on installation $k$ is
 \begin{equation}
-  a = \fL(s;\,\thL) + \fS(s, t;\,\thS),
+  a = \fL\bigl(s;\,\thL^{(k)}\bigr) + \fS^{(k)}(s, t),
   \label{eq:split}
 \end{equation}
-where $\fL$ is the laws, with few parameters $\thL$, and $\fS$ is the system, with many parameters
-$\thS$ that are specific to the installation and drift in time. Every data source is a statement
-about which part of $f$ it can teach.
+where $\fL$ is the laws, universal in form, with a few parameters whose values $\thL^{(k)}$ are the
+installation's, and $\fS^{(k)}$ is the rest of the system, with many parameters of its own that
+drift in time. Every data source is a statement about which part of~\eqref{eq:split} it can teach:
+simulation teaches $\fL$ for every value of $\thL$; only the installation teaches $\thL^{(k)}$ and
+$\fS^{(k)}$.
 
 \section{Synthetic data for the laws}\label{sec:laws}
 
@@ -227,14 +242,19 @@ simulator missing the dominant physics does not just fail to help; it teaches th
 
 \subsection{Why a twin's fidelity falls with complexity}\label{sec:fidelity}
 
-A digital twin is a simulator of $\fL$ plus a designed approximation $\hat f_{\mathrm{S}}$ of the
-system part. A model trained on it, with as much twin data as it wants, converges to the twin's
-dynamics. On the real system its error has a floor set, roughly, by what the twin got wrong:
+A digital twin is a simulator of $\fL$, with its parameters randomized, plus a designed
+approximation $\hat f_{\mathrm{S}}$ of the system part. A model trained on it, with as much twin data
+as it wants, converges to the twin's dynamics. On the real system its error has a floor with two
+terms:
 \begin{equation}
-  \mathrm{error}_{\mathrm{twin}} \gtrsim \bigl\lVert \fS - \hat f_{\mathrm{S}} \bigr\rVert .
+  \mathrm{error}_{\mathrm{twin}} \gtrsim \varepsilon_{\mathrm{id}}
+  + \bigl\lVert \fS^{(k)} - \hat f_{\mathrm{S}} \bigr\rVert .
   \label{eq:floor}
 \end{equation}
-Three things make that floor rise with the system's complexity.
+The first, $\varepsilon_{\mathrm{id}}$, is the cost of identifying the installation's values
+$\thL^{(k)}$ online, which is set by how much a second of motion reveals and not by the amount of twin
+data. The second is what the twin got wrong. Three things make it rise with the system's
+complexity.
 \begin{itemize}
   \item \textbf{Design effort scales with the parts, and it is finite.} Each interacting part, and
         each pair of parts that interact, is a model someone must write. A system of $K$ parts has up
@@ -254,8 +274,8 @@ but only along the axes its designers wrote down; it cannot randomize an effect 
 model. The reality gap was first described as exactly this: a simulator's missing detail, which noise
 can mask but not supply \citep{Jakobi1995}.
 
-The floor is a bias. It does not shrink with data, so the twin-trained model's error stays flat in
-the amount of synthetic data and grows with the unmodelled part of the system.
+Neither term shrinks with twin data. The second is a bias, so the twin-trained model's error stays
+flat in the amount of synthetic data and grows with the unmodelled part of the system.
 
 \subsection{The runtime cost: confidently wrong}
 
@@ -266,20 +286,84 @@ direction.
 
 We see this already. Tuned on real recordings, the simulation-trained model wants its own process
 noise scaled 4 times higher (a noise scale of 8, against 2 in simulation): on the real system it was
-overconfident by that much. In the controlled study, the noise scale the twin-trained model needs
-grows with the unmodelled part, from 8 at strength 0 to 64 at strength 1 and above (the twin arm of
-section~\ref{sec:crossover}, preliminary).
+overconfident by that much. In the controlled study (section~\ref{sec:crossover}), the noise scale
+the twin-trained model needs grows with the unmodelled part: 8, 32, 64 and 64 at strengths 0, 0.5, 1
+and 1.5. Every model that learned from the system (self-trained, anchored, and the oracle) stays
+calibrated on it, at 2 to 16 with no trend.
 
-\subsection{Measuring the crossover}\label{sec:crossover}
+\subsection{What the controlled study found}\label{sec:crossover}
 
-A richer simulator plays reality, with the twin (the simulator the models are trained on, randomized)
+A richer simulator plays reality, with the twin (the simulator our models train on, randomized)
 blind to four families of effects: belt surges and stalls, friction patches, out-of-round objects,
 and an operator's hand. A single strength parameter scales them from 0 (the twin is exact) to 1.5.
-The twin-trained model's ground-truth error rises smoothly with strength (15--17\,mm at 0,
-46--49\,mm at 1.5, on held-out trajectories of the systems it is tested on). The question is where,
-if anywhere, a model self-trained on reality's observations overtakes it.
-\pending{E1: the twin, self-trained, anchored and oracle arms against strength, on the systems they
-trained on and on new systems; figure~2 on the axes of figure~\ref{fig:schematic}}
+Each session is one installation, with its own values of the laws' parameters and its own hidden
+effects. Four arms share one architecture:
+\begin{itemize}
+  \item \textbf{twin:} the simulation-trained model (v3), with no data from reality;
+  \item \textbf{self:} trained from scratch on reality's observations only (4 installations, 1,000
+        observed trajectories each, 30\,fps with the real rig's noise and drift, no ground truth);
+  \item \textbf{anchored:} the twin, fine-tuned on those observations while it keeps training on the
+        twin's;
+  \item \textbf{oracle:} trained from scratch on reality with ground truth, the ceiling nobody has
+        in practice.
+\end{itemize}
+Tests use ground truth, in the loop at 30\,fps on noisy observations: held-out trajectories of the
+training installations, and 4 installations no model saw. We fixed four decision rules before the
+runs. Table~\ref{tab:e1rules} gives them as they came out, and figure~\ref{fig:e1} the errors.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.47\linewidth}p{0.45\linewidth}@{}}
+    \toprule
+    decision rule, fixed before the runs & outcome \\
+    \midrule
+    1. At strength 0 the twin is at least as good as self-training. &
+      \textbf{Fails.} Self-training is ahead by 2.2\,mm [1.6, 2.9]. \\
+    2. Self-training overtakes the twin somewhere as complexity grows (a crossover). &
+      \textbf{No crossover:} self-training is ahead from the start, and its lead grows to 7.3\,mm
+      [5.7, 8.3]. \\
+    3. The anchored arm is at least as good as the better of twin and self-training, on the same
+       system. & \textbf{Fails} at strengths 0 to 1 (0.9 to 3.0\,mm behind self-training); tied at
+      1.5. \\
+    4. The anchored arm transfers to a new system at least as well as the twin. &
+      \textbf{Holds}, increasingly: 1.2, 3.6 and 5.1\,mm better at strengths 0.5, 1 and 1.5. \\
+    \bottomrule
+  \end{tabular}
+  \caption{The controlled study's decision rules and outcomes. Differences are paired over the same
+  test trajectories (per-track medians, mean over 2 seeds), with 95\,\% bootstrap intervals over
+  tracks.}
+  \label{tab:e1rules}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig2_e1.pdf}
+  \caption{The controlled study (data). 0.5\,s forecast error against the truth, by the strength of
+  the effects the twin does not model, on the installations each model learned from (a) and on new
+  installations (b). Points are the mean of 2 seeds, bars their range.}
+  \label{fig:e1}
+\end{figure}
+
+\paragraph{The predicted crossover did not happen, and the reason sharpens the thesis.} Even when the
+twin's physics is complete, self-training wins on its own system (12.3 against 15.9\,mm, with the
+oracle at 9.2). Our explanation, which comes after the fact, is the first term of
+equation~\eqref{eq:floor}: the twin-trained model must identify each installation's values online,
+from a second of motion, while a model trained on the installation has them built in. Beyond that,
+the twin's error triples as the unmodelled effects grow (16 to 47\,mm), and the headroom that ground
+truth on the system would give (the oracle against the twin) grows from 6.7 to 15.2\,mm.
+Self-training from observations alone harvests about half of it at low complexity and 38\,\% at the
+highest.
+
+\paragraph{A system-trained model is a specialist.} On new installations, self-training (54 to
+66\,mm) and even the oracle (53 to 55\,mm) are far worse than the twin (12 to 48\,mm). With four
+installations to learn from, more labels did not buy generality; diversity would.
+
+\paragraph{Only the anchored model is never worse than the twin.} It beats the twin on its own system
+(by 1.4 to 5.5\,mm) and, increasingly with complexity, on systems it never saw (up to 5.1\,mm): it
+learned something general about the unmodelled effects. The free specialist is still better on its
+own system, by 1.2 to 2.3\,mm. So the anchoring works for generality, and the structure does
+not yet allow enough specialization, which is what section~\ref{sec:structured} is about.
 
 \section{The system as its own teacher}\label{sec:teacher}
 
@@ -330,17 +414,27 @@ session. Two more obstacles appear on real data:
         improved the p90 and none the median.
 \end{itemize}
 
-\subsection{The crossover from the self-training side}
+\subsection{The observation budget}
 
-\pending{E1: the self-trained arm's error against strength, on the system it trained on and on new
-systems, against the twin's and the oracle's}
+The controlled study gives self-training 4,000 observed trajectories, about 3.3 hours of motion over
+four installations. On the real rig it had 71 tracks, about 4.5 minutes of one installation, and it
+tied the simulation-trained model's median instead of beating it. Both results fit
+figure~\ref{fig:schematic}(a) if the crossover lives in the observation budget rather than in the
+system's complexity: with few observations the twin wins on simple systems, and as observations
+accumulate the crossover moves toward simpler systems until, at the controlled study's budget, it
+has moved past the simplest. That reading is ours after the fact, and it makes a prediction: sweeping
+the budget per installation should show the twin winning at small budgets and self-training taking
+over at a budget that falls with complexity.
+\pending{E1b: the observation budget, 30 to 1,000 trajectories per installation}
 
 \section{Structured self-training}\label{sec:structured}
 
 The only adaptation to real data that helped in LeRealityNet was the smallest: tuning the filter's
 process-noise scale on real recordings, one number. It gave the best median (38\,mm) and turned a loss
 against constant velocity on another day into a win (26 against 29\,mm). It changed how much the model
-trusts its own predictions on this system and left the laws alone.
+trusts its own predictions on this system and left the laws alone. In the controlled study, the
+anchored model was the only one never worse than the twin, on its own system or on new ones
+(section~\ref{sec:crossover}), but it did not specialize as far as a model free to forget the laws.
 
 \subsection{The principle}
 
@@ -348,8 +442,10 @@ Put each kind of knowledge where its data source is strong:
 \begin{itemize}
   \item \textbf{The laws $\fL$ come from simulation, and stay anchored.} Unlimited, labelled, broad
         data gives them with no variance and, if the simulator is right about them, no bias.
-  \item \textbf{The system $\fS$ is learned from the system, in a separate and small part.} Real
-        observations are unbiased about the system, and a small part needs little of them.
+  \item \textbf{The system is learned from the system, in a separate and small part.} This includes
+        the installation's values of the laws' parameters, $\thL^{(k)}$, which a structured model
+        should learn once rather than identify again for every object. Real observations are unbiased
+        about the system, and a small part needs little of them.
   \item \textbf{The boundary is enforced by the architecture, not left to the optimizer.} An
         unstructured objective cannot tell laws from session; the structure has to.
 \end{itemize}
@@ -373,8 +469,10 @@ From smallest to largest, the parts a model might be allowed to learn about its 
         parameters at deployment is also what makes test-time adaptation stable in vision
         \citep{Wang2021}.
   \item \textbf{Its measurement model:} the sensor's bias and drift on this rig.
-  \item \textbf{A system latent:} a few numbers inferred online and carried in the loop's state, such
-        as the belt's current speed or the patch map.
+  \item \textbf{A system latent:} a few numbers learned per installation and updated online, such as
+        its values $\thL^{(k)}$ (the belt's speed, the friction), the belt's current surge, or the
+        patch map. Where the twin is exact (strength 0 in the controlled study), knowing the
+        installation's values is all of the specialist's advantage.
   \item \textbf{A residual head} on the frozen physics, fed by the system latent.
   \item \textbf{All weights, anchored} to the simulation-trained ones (a quadratic or Fisher-weighted
         penalty, \citealp{Kirkpatrick2017}).
@@ -433,6 +531,11 @@ laws-system split says which part may adapt.
   \item \textbf{One task, one rig, one training session.} The real evidence comes from 24 recordings
         of one day, and the other-session check is a single track. The 243 recordings of
         16--23 September would turn that check into a day-split test set.
+  \item \textbf{The controlled study went against our prediction, and our explanation is post hoc.}
+        That the twin pays for identifying each installation online, and that the crossover lives in
+        the observation budget, came after the result. The budget sweep tests it
+        \pending{E1b}. The study also has only four installations to learn from, so whether
+        diversity buys a system-trained model its generality is untested.
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
         richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
         with the unmodelled part, against a variance that falls with data), and it lets us dial the
@@ -454,8 +557,11 @@ laws-system split says which part may adapt.
 Synthetic data is the right teacher for what is universal: the laws have few parameters, are well
 understood, and can be simulated one at a time in the setup that suits training best. It is the wrong
 teacher for what is particular, because a designed twin's errors are systematic and grow with the
-system. The particular is best learned from the system itself, through the loop the model already
-runs, and kept in a small part the laws are protected from.
+system, and because even an exact twin leaves each installation to be identified online. The
+particular is best learned from the system itself, through the loop the model already runs. In our
+controlled study, learning from a system's observations beat the twin on that system at every level
+of complexity; alone, it made a specialist, and only a model anchored to the laws while it learned its
+system was never worse than the twin anywhere.
 
 Validate narrow, train broad, anchor the laws, and let the system teach the rest: an ideal physical
 AI model trains itself.

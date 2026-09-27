@@ -63,11 +63,12 @@ itself, and keeps the two apart.
   - Argument: a twin-trained model's error has a floor, roughly `‖f_S − f̂_S‖`, a bias that more
     twin data cannot shrink. Design effort scales with the parts (up to K² couplings);
     identification needs data from the system anyway; the errors are systematic.
-  - Evidence needed: E1.
+  - Evidence (E1): the twin's error triples with the unmodelled part (16 to 47 mm); the oracle's
+    headroom over it grows from 6.7 to 15.2 mm.
 - **Claim 4.3:** at runtime, a model trained on a low-fidelity twin is confidently wrong.
-  - Evidence (partial): on real takes, v3 needs its own process noise scaled 4 times up (noise
-    scale 8 against 2 in simulation). In E1's twin arm, the needed noise scale grows from 8 to 64
-    with the unmodelled part (preliminary).
+  - Evidence: on real takes, v3 needs its own process noise scaled 4 times up (noise scale 8
+    against 2 in simulation). In E1 the twin's needed noise scale grows 8, 32, 64, 64 with the
+    unmodelled part, while every system-trained model stays at 2-16 with no trend.
   - Evidence needed: E1's surprise calibration (the share of innovations outside the gate).
 
 ## 5. The system as its own teacher
@@ -83,8 +84,14 @@ itself, and keeps the two apart.
   identifiable; the likelihood rewards widening the tail.
   - Evidence: every unstructured arm made the median worse and transferred worse; more weight on
     real data made it worse.
-- **Claim 5.4 (hypothesis):** past a complexity c*, self-training beats the twin. Evidence
-  needed: E1.
+- **Claim 5.4, revised by E1:** the pre-registered claim (past a complexity c*, self-training beats
+  the twin) failed: in E1, self-training beats the twin on its own system at every complexity, even
+  at none (2.2 mm at strength 0, 7.3 mm at 1.5). Post-hoc explanation: the twin must identify each
+  installation's values online (section 2 now counts those values as system knowledge). Revised
+  claim: the crossover lives in the observation budget (the real rig's 71 tracks tied; E1's 4,000
+  trajectories won). Evidence needed: E1b.
+- **Claim 5.5 (E1):** a system-trained model is a specialist. Self-trained and even oracle models
+  are 53-66 mm on new installations against the twin's 12-48 mm.
 
 ## 6. Structured self-training: the ideal model
 
@@ -92,7 +99,10 @@ itself, and keeps the two apart.
   itself, in a small, separate part; the boundary is enforced by the architecture. The structured
   model inherits the twin's zero variance on `f_L` and self-training's zero bias on `f_S`.
 - **Evidence so far:** tuning one noise scale on real data is the only adaptation that helped in
-  LeRealityNet.
+  LeRealityNet. In E1 the anchored arm is the only one never worse than the twin, on its own system
+  (1.4-5.5 mm better) or on new ones (up to 5.1 mm better, growing with complexity), but it trails
+  the free specialist on its own system by 1.2-2.3 mm: the structure must allow more specialization,
+  most simply a per-installation latent for the laws' parameter values.
 - **Design space and test:** E2 (which part to adapt) and E3 (continual, across sessions).
 - **Relation to existing ideas:** residual physics, simulators augmented by learned components,
   system identification, test-time adaptation, world models trained on video.
