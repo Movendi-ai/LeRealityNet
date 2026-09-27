@@ -747,6 +747,26 @@ observations and without the truth. A second fine-tuning seed (`docs/results_sel
 from observations matches learning from the truth here. This is the path for partners' takes: they
 can improve the model without labels.
 
+## v4: simulation and real takes, co-trained from scratch; not promoted (27 Sep 2026)
+
+v3's architecture, trained from scratch on world v1 and, at every step, on a batch of real training
+takes by the self-supervised likelihood of the observations (`train --real TAKES --real-weight
+0.5`). The real tracks come from the 11 fit takes, linked with `tracklets.TRAIN` (the view linking
+without hands): 71 tracks, 4,517 observations. The checkpoint kept is the best on 5 real validation
+takes among those within 5 % of the best simulated validation score. Both rules were set before
+training.
+
+- **Real test** (3 seeds): median 43-55 mm against 38-42 for v3, significantly worse for two seeds;
+  p90 124-138 against 139-151 mm; out of session 49-122 against 26-40 mm.
+- **Synthetic benchmark:** 10-17 % worse than v3.
+- **Not promoted.** With real weight 2.0 (1 seed) the median is 67 mm.
+- The best real-validation checkpoints came early (steps 1,500-2,000, 42-45 mm on validation), when
+  the simulated physics was still poor (3-4 times v3's synthetic error); the 5 % rule excluded them.
+
+v4 is one arm of a wider comparison (real only, fine-tuned, co-trained, matched sensor, deployment
+scenes only, less synthetic data) and of an analysis of whether synthetic validation predicts real
+performance: see [sim2real.md](sim2real.md). v3 stays the default.
+
 ## Motion states from the memory (25 Sep 2026)
 
 **What.** `lrn/states.py`: per frame, the simulator's truth gives four states:
