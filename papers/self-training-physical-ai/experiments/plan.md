@@ -75,12 +75,21 @@ while the models only ever see what a real deployment would give them.
 ## E1b. How much observation does self-training need?
 
 - **Why:** in E1, self-training on 4,000 observed trajectories beats the twin on its own system; on
-  the real rig, 71 tracks did not beat the simulation-trained model.
-- **Design:** E1's strength 1, with the observation budget per installation swept (30, 100, 300,
-  1,000 trajectories), for the self and anchored arms, 2 seeds.
-- **Decision rule:** the budget where self-training's same-system error first beats the twin's with
-  a paired interval below zero; if it beats it at 30 trajectories, the real rig's result is not
-  explained by the budget, and the gap between E1's reality and the real rig must be looked at.
+  the real rig, 71 tracks did not beat the simulation-trained model. The post-hoc explanation: the
+  twin pays for identifying each installation online, while self-training pays for learning it
+  from observations, so self-training should need enough observations to win.
+- **Design:** the self-trained arm of E1, with the observation budget per installation swept (30,
+  100, 300 and 1,000 trajectories; 1,000 is E1's run), at strengths 0 and 1.5, 2 seeds; the same
+  test sets as E1 (the same system). The twin is E1's.
+- **Decision rule** (the prediction stated in the paper, section 5.3, adopted before the runs; both
+  halves must hold):
+  1. the twin wins at small budgets and self-training takes over at some budget (the crossover
+     budget: the smallest budget where self-training's error is below the twin's with a paired
+     interval below zero);
+  2. the crossover budget is smaller at strength 1.5 than at strength 0.
+
+  If self-training wins at every budget, or if the crossover budget does not fall with complexity,
+  the post-hoc explanation is in trouble, and the paper says so.
 
 ## E2. Structured self-training: what should a model be allowed to learn about itself?
 
