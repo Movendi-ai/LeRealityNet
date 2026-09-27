@@ -422,10 +422,13 @@ tied the simulation-trained model's median instead of beating it. Both results f
 figure~\ref{fig:schematic}(a) if the crossover lives in the observation budget rather than in the
 system's complexity: with few observations the twin wins on simple systems, and as observations
 accumulate the crossover moves toward simpler systems until, at the controlled study's budget, it
-has moved past the simplest. That reading is ours after the fact, and it makes a prediction: sweeping
-the budget per installation should show the twin winning at small budgets and self-training taking
-over at a budget that falls with complexity.
-\pending{E1b: the observation budget, 30 to 1,000 trajectories per installation}
+has moved past the simplest. That reading is ours after the fact, and it makes a prediction, which we
+fixed as a decision rule before testing it. Sweep the self-trained arm's budget (30, 100, 300 and
+1,000 observed trajectories per installation, at strengths 0 and 1.5) and call the crossover budget
+the smallest at which self-training's error is below the twin's, with a paired interval below zero.
+Both halves must hold: the twin wins at small budgets and self-training takes over at some budget;
+and the crossover budget is smaller at strength 1.5 than at strength 0.
+\pending{E1b: the observation budget}
 
 \section{Structured self-training}\label{sec:structured}
 
