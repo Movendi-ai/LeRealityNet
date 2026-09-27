@@ -34,6 +34,10 @@ itself, and keeps the two apart.
 - **The system:** the particular machine, its wear, its operators, the interactions nobody
   wrote down. It is specific, high-dimensional, drifting, and known only by observing it.
 - A learned physical model needs both. The question is where each should come from.
+- Formal handle: `a = f_L(s; θ_L) + f_S(s, t; θ_S)`, the laws with few parameters plus the system
+  with many. Each data source is a statement about which part it can teach.
+- Operational test of the boundary: laws transfer to another installation or day; the system does
+  not.
 
 ## 3. Synthetic data for the laws
 
@@ -56,13 +60,15 @@ itself, and keeps the two apart.
     constant velocity.
 - **Claim 4.2 (hypothesis):** the fidelity of a designed twin decreases with the system's
   complexity. Every unmodelled interaction is a systematic, confident error.
-  - Argument: the design cost grows with the number of interacting parts; identification needs
-    data from the system anyway; the errors are systematic, not random, so more twin data does not
-    average them out.
+  - Argument: a twin-trained model's error has a floor, roughly `‖f_S − f̂_S‖`, a bias that more
+    twin data cannot shrink. Design effort scales with the parts (up to K² couplings);
+    identification needs data from the system anyway; the errors are systematic.
   - Evidence needed: E1.
-- **Claim 4.3 (hypothesis):** at runtime, a model trained on a low-fidelity twin is unreliable in
-  a specific way: it is confidently wrong, and its surprise signal is miscalibrated.
-  - Evidence needed: E1's surprise measures.
+- **Claim 4.3:** at runtime, a model trained on a low-fidelity twin is confidently wrong.
+  - Evidence (partial): on real takes, v3 needs its own process noise scaled 4 times up (noise
+    scale 8 against 2 in simulation). In E1's twin arm, the needed noise scale grows from 8 to 64
+    with the unmodelled part (preliminary).
+  - Evidence needed: E1's surprise calibration (the share of innovations outside the gate).
 
 ## 5. The system as its own teacher
 
@@ -72,7 +78,9 @@ itself, and keeps the two apart.
   - Evidence: a model trained on 5 unlabelled recordings matches the simulation model's median
     and beats its tail within a few hundred steps.
 - **Claim 5.3:** unstructured self-training learns the session, not the laws. It fits the latest
-  data and forgets physics.
+  data and forgets physics. Mechanism: it must learn `f_L` and `f_S` from the same few
+  observations and cannot tell them apart; without truth, measurement drift and motion are not
+  identifiable; the likelihood rewards widening the tail.
   - Evidence: every unstructured arm made the median worse and transferred worse; more weight on
     real data made it worse.
 - **Claim 5.4 (hypothesis):** past a complexity c*, self-training beats the twin. Evidence
@@ -81,7 +89,8 @@ itself, and keeps the two apart.
 ## 6. Structured self-training: the ideal model
 
 - **Principle:** the laws come from simulation and are anchored; the system is learned from
-  itself, in a small, separate part.
+  itself, in a small, separate part; the boundary is enforced by the architecture. The structured
+  model inherits the twin's zero variance on `f_L` and self-training's zero bias on `f_S`.
 - **Evidence so far:** tuning one noise scale on real data is the only adaptation that helped in
   LeRealityNet.
 - **Design space and test:** E2 (which part to adapt) and E3 (continual, across sessions).

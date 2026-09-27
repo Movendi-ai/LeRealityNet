@@ -67,8 +67,38 @@ This paper makes that argument precise and tests it.
 
 ## 2. Two kinds of physical knowledge
 
-*(To write: the laws against the system; why the first has few parameters and the second many;
-examples from the conveyor. The boundary is a design choice, and we make it explicit.)*
+We call a piece of physical knowledge a **law** if its form holds across installations, with a
+few parameters whose values a model can infer on the fly, and part of the **system** if it does
+not. The definition is operational: whether a model has learned laws or a system can be tested by
+moving it to another installation, or to the same one on another day.
+
+On a conveyor, the laws are gravity, contact and restitution, Coulomb friction, rolling without
+slipping, and the guide rails as walls. In our simulator they take a handful of scalars per
+object-surface pair (gravity, friction, restitution, rolling resistance, the belt's speed) plus the
+geometry. Their values differ from one installation to the next, and our models are never told
+them: they infer them from the last half second of motion. Three properties make them the right material for simulation:
+
+- **They are understood.** Each has a textbook model, long validated.
+- **They are separable.** Each can be simulated alone, in isolation from the others, and combined.
+  A training set can give each law the coverage it needs: every friction value, every bounce
+  angle, far more rolling than a real belt would ever show.
+- **They are compact.** A few parameters span the whole family, so randomizing them covers every
+  installation the model will meet.
+
+The system is everything else. A belt surges when its motor is loaded and stalls when a crate
+catches. A spill leaves a sticky patch in one place, wear a slippery one in another. A batch of
+fruit is out of round, so each rolls with its own wobble. An operator pushes fruit back into the
+channel at a rhythm that is that operator's own. None of it is universal, all of it is specific, and much of it
+changes over weeks. Its description is not a few scalars but functions of position, of time and of
+people.
+
+The boundary between the two is a design choice. We draw it where the physics is understood and
+invariant, and we test where we drew it by the transfer test above.
+
+A useful way to write this down: the acceleration a model must predict is
+`a = f_L(s; θ_L) + f_S(s, t; θ_S)`. Here `f_L` is the laws, with few parameters `θ_L`, and `f_S` is
+the system, with many parameters `θ_S` that are specific to the installation and drift in time.
+Every data source is a statement about which part of `f` it can teach.
 
 ## 3. Synthetic data for the laws
 
@@ -100,9 +130,47 @@ The same architecture trained on an older simulator, without rolling or guide ra
 mm on the real test: worse than constant velocity, which learns nothing (51.5 mm). A simulator
 missing the dominant physics does not just fail to help; it teaches the wrong dynamics.
 
-*(To write: the argument that twin fidelity falls with complexity: design cost, identification
-needs system data anyway, errors are systematic. Then [E1]: the crossover as complexity grows,
-with ground truth, and the runtime consequence, a miscalibrated surprise signal.)*
+### 4.1 Why a twin's fidelity falls with complexity
+
+A digital twin is a simulator of `f_L` plus a designed approximation `f̂_S` of the system part. A
+model trained on it, with as much twin data as it wants, converges to the twin's dynamics. On the
+real system its error has a floor set, roughly, by what the twin got wrong:
+`error_twin ≳ ‖f_S − f̂_S‖`. Three things make that floor rise with the system's complexity.
+
+- **Design effort scales with the parts, and it is finite.** Each interacting part, and each pair
+  of parts that interact, is a model someone must write. A system of K parts has up to K² couplings.
+  The share that gets modelled falls as K grows, unless the design effort grows faster than the
+  system.
+- **Every modelled part needs identification, which needs data from the system.** The friction of
+  a worn patch, the operator's timing, the motor's surge curve are not in any textbook. Measuring
+  them requires the very observations of the system that a twin was meant to replace.
+- **The errors are systematic.** A missing effect is missing in every trajectory the twin
+  generates. More twin data does not average it out; it teaches it.
+
+The floor is a bias. It does not shrink with data, so the twin-trained model's error stays flat in
+the amount of synthetic data and grows with the unmodelled part of the system.
+
+### 4.2 The runtime cost: confidently wrong
+
+A model that learned from a twin also learned the twin's uncertainty. On the real system its
+predictions are wrong more often than it says, and a runtime that trusts its surprise signal (the
+filter's normalized innovation, the basis of every anomaly flag) is miscalibrated in the dangerous
+direction.
+
+We see this already. Tuned on real recordings, the simulation-trained model wants its own
+process noise scaled 4 times higher (a noise scale of 8, against 2 in simulation): on the real
+system it was overconfident by that much. In the controlled study, the noise scale the twin-trained
+model needs grows with the unmodelled part, from 8 at strength 0 to 64 at strength 1 and above
+(E1's twin arm, preliminary).
+
+### 4.3 Measuring the crossover [E1]
+
+*(Results pending.)* A richer simulator plays reality (lrn.reality), with the twin (world v1,
+randomized) blind to four families of effects: belt surges and stalls, friction patches,
+out-of-round objects, and an operator's hand. A single strength parameter scales them from 0 (the
+twin is exact) to 1.5. The twin-trained model's ground-truth error rises smoothly with strength
+(15-17 mm at 0, 46-49 mm at 1.5, on held-out trajectories of the systems it is tested on). The question is where, if anywhere, a model self-trained on
+reality's observations overtakes it.
 
 ## 5. The system as its own teacher
 
@@ -116,8 +184,41 @@ benchmark), and it transfers worse to another day. Every unstructured way of add
 simulation-trained model has the same signature: better tail, worse median, worse transfer, and
 worse still with more weight on the real data.
 
-*(To write: the loop as a self-supervised learner, and [E1]'s crossover from the self-training
-side.)*
+### 5.1 The loop is already a learner
+
+A tracking loop predicts where an object will be, observes where it is, and corrects. The
+difference between the two, the innovation, is scored under the loop's own predicted distribution.
+That score is a training signal that needs no labels, arrives with every frame, and is produced by
+the system itself. Training on it is what we call self-training. It is the same loop the model
+runs at deployment, so what it optimizes is what the deployment needs, on the data the deployment
+sees.
+
+The observation it learns from is consistent with the system by construction: nobody designed it.
+Its failures are of another kind than the twin's. They come from variance, not bias.
+
+### 5.2 Why unstructured self-training learns the session
+
+A model that self-trains from scratch must learn `f_L` and `f_S` from the same few observations,
+and it has no way to tell them apart. With little data, the cheapest explanation of what it sees is
+the session's own regularities: this belt's speed, how often a hand appears. That is what our
+real-only models learned within a few hundred steps, and it is why they transfer worse.
+
+Fine-tuning a simulation-trained model on the same data has a milder form of the same problem. The
+objective does not know which of the model's weights hold laws, so it trades some of the laws for
+the session. Two more obstacles appear on real data:
+
+- **Identifiability.** Without ground truth, a slow drift of the measured centre and a slow change
+  in the motion look the same. On the real rig the centroid is steady frame to frame (0.8 mm) but
+  wanders over seconds (4 mm over 2 s); a self-supervised objective can explain that wander as
+  motion.
+- **The objective rewards the tail.** The likelihood of the observations improves most by widening
+  the predicted uncertainty where the session is erratic. Every real-data arm improved the p90 and
+  none the median.
+
+### 5.3 The crossover from the self-training side [E1]
+
+*(Results pending: the self-trained arm's error against strength, on the system it trained on and
+on new systems, against the twin's and the oracle's.)*
 
 ## 6. Structured self-training
 
@@ -126,13 +227,76 @@ process-noise scale on real recordings, one number. It gave the best median (38 
 loss against constant velocity on another day into a win (26 against 29 mm). It changed how much
 the model trusts its own predictions on this system and left the laws alone.
 
-*(To write: the principle, laws anchored and system learned in a small separate part; the design
-space; [E2] which part; [E3] continual across sessions.)*
+### 6.1 The principle
+
+Put each kind of knowledge where its data source is strong:
+
+- **The laws `f_L` come from simulation, and stay anchored.** Unlimited, labelled, broad data
+  gives them with no variance and, if the simulator is right about them, no bias.
+- **The system `f_S` is learned from the system, in a separate and small part.** Real
+  observations are unbiased about the system, and a small part needs little of them.
+- **The boundary is enforced by the architecture, not left to the optimizer.** An unstructured
+  objective cannot tell laws from session; the structure has to.
+
+In the terms of section 4.1: the structured model inherits the twin's zero variance on `f_L` and
+the self-trained model's zero bias on `f_S`. Its remaining error is the variance of estimating a
+small `f_S` from the observations available, which falls as the system keeps running.
+
+### 6.2 The design space [E2]
+
+From smallest to largest, the parts a model might be allowed to learn about its system:
+
+1. **Its noise scales:** how much to trust its own predictions and its sensor, on this system.
+   This is the adaptation that worked in LeRealityNet.
+2. **Its measurement model:** the sensor's bias and drift on this rig.
+3. **A system latent:** a few numbers inferred online and carried in the loop's state, such as the
+   belt's current speed or the patch map.
+4. **A residual head** on the frozen physics, fed by the system latent.
+5. **All weights, anchored** to the simulation-trained ones (a quadratic or Fisher-weighted
+   penalty).
+6. **All weights, free.** This is what hurt in LeRealityNet.
+
+The prediction is that the best choice is small and structured (1-4), and that the free arm is the
+worst on transfer. E2 measures which.
+
+### 6.3 A self-training model lives through sessions [E3]
+
+A deployed model sees one session after another. It should get better at its system without
+forgetting the laws and without fitting the latest session. Two safeguards follow from the
+analysis:
+
+- **The laws' anchor never moves with real data.** Forgetting is measured on the synthetic physics
+  benchmark, which is the one thing a synthetic benchmark is good for.
+- **Learn from what is surprising, but not from what is anomalous.** An innovation far outside the
+  predicted distribution (a hand, a collision) is a signal to flag, and at most a slow update to the
+  system part, never a gradient on the laws.
 
 ## 7. Limits and open questions
 
-*(To write.)*
+- **One task, one rig, one training session.** The real evidence comes from 24 recordings of one
+  day, and the other-session check is a single track. The 243 recordings of 16-23 September would
+  turn that check into a day-split test set.
+- **The controlled study's reality is itself designed.** E1 replaces the real system by a richer
+  simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows with the
+  unmodelled part, against a variance that falls with data), and it lets us dial the gap. It cannot
+  show where real systems sit on that axis; only real complex systems can.
+- **No ground truth on real data.** The real score is against the next observation, so it includes
+  measurement drift, and separating the two needs a tracked marker or a second sensor.
+- **Small models.** The process models have about 45k parameters. Whether large world models
+  trained on video blur the laws-system boundary, or learn it implicitly, is open.
+- **Where the boundary sits is our choice.** We drew it where physics is textbook and invariant.
+  A system whose "laws" are themselves poorly understood (deformable, granular or fluid materials)
+  moves the boundary, and with it the case for simulation.
+- **Safety.** A self-training system changes after deployment. It needs a record of what it
+  learned, a way to roll back, and a surprise signal it does not train away.
 
 ## 8. Conclusion
 
-*(To write.)*
+Synthetic data is the right teacher for what is universal: the laws have few parameters, are well
+understood, and can be simulated one at a time in the setup that suits training best. It is the
+wrong teacher for what is particular, because a designed twin's errors are systematic and grow with
+the system. The particular is best learned from the system itself, through the loop the model
+already runs, and kept in a small part the laws are protected from.
+
+Validate narrow, train broad, anchor the laws, and let the system teach the rest: an ideal physical
+AI model trains itself.
