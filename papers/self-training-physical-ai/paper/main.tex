@@ -1,0 +1,466 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[round,authoryear]{natbib}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\graphicspath{{figures/}}
+
+% Text that waits on an experiment (E1-E3 in ../experiments/plan.md). Remove before submission.
+\newcommand{\pending}[1]{\textcolor{BurntOrange}{[\emph{Pending #1}]}}
+\newcommand{\fL}{f_{\mathrm{L}}}
+\newcommand{\fS}{f_{\mathrm{S}}}
+\newcommand{\thL}{\theta_{\mathrm{L}}}
+\newcommand{\thS}{\theta_{\mathrm{S}}}
+
+\title{Simulate the laws, learn the system:\\why physical AI should train itself}
+\author{Luc Leroy\\Movendi\\\texttt{luc@movendi.ai}}
+\date{Draft of 27 September 2026. Not for distribution.}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Physical AI is increasingly trained on synthetic data, and complex installations are increasingly
+served by digital twins. We argue that synthetic data and real data teach different things, and that
+the difference follows from the physics itself.
+
+The laws of motion are universal, few in parameters and well understood. They can be simulated
+exactly, one at a time, in whatever setup suits training best, and a model trained this way learns
+them in a form that transfers. A complex system is different: its behaviour comes from interactions
+that nobody fully writes down, and a designed digital twin loses fidelity as the system grows. Its
+errors are systematic, so a model trained on the twin inherits them, and a runtime that trusts it is
+confidently wrong. For that part, the physical system is the better teacher: it is consistent with
+itself by construction, and a model running a predict-observe-compare-correct loop already produces
+its own training signal.
+
+On a small open testbed that forecasts objects on a conveyor from fused stereo point clouds, we find
+the first half of this picture in real data. A model trained only in simulation has the best typical
+forecast and the best transfer to another day. A simulator missing the dominant physics trains a
+model worse than no model. Unlabelled real recordings teach the particular session within a few
+hundred steps and nothing that transfers. Synthetic validation predicts real performance only when it
+is cut to the deployment's objects.
+
+We then test the second half in a controlled setting, where a richer simulator plays reality and a
+designed simplification plays the twin, and measure where self-training overtakes the twin as
+complexity grows \pending{E1}. We conclude that an ideal physical AI model trains itself: it learns
+the laws from simulation, keeps them anchored, and learns its system from its own observations in a
+small, separate part \pending{E2, E3}.
+\end{abstract}
+
+\section{Introduction}
+
+A physical AI system has to know two kinds of things. It has to know the laws: things fall, roll,
+slide, bounce and stop, in ways that are the same on every conveyor, in every warehouse. And it has to
+know its system: this belt's speed and its surges, this operator's habit of pushing fruit back, this
+rail's worn spot. The first kind is universal and compact. The second is particular, sprawling, and
+changes over time.
+
+The field's two main sources of training data map onto these two kinds unevenly. Simulation is
+excellent at the laws. We understand them well, they have few parameters, and we can generate them one
+at a time, with exact labels, in any quantity and any configuration we choose. Training on
+simulation, widened by randomization, is how much of robotics now crosses the reality gap
+\citep{Tobin2017,Peng2018,NVIDIA2025}. Real data is expensive and unlabelled, but it is the only
+source that contains the system as it actually is.
+
+The prevailing strategy for complex installations is to extend simulation to the whole system: to
+build a digital twin \citep{Grieves2017}. We argue that this strategy fails in a predictable way. A
+twin is a designed artefact. Its fidelity to the laws it models can be high, but its fidelity to the
+system is limited by what its designers modelled, and that limit tightens as the system grows. The
+resulting errors are systematic. More twin data does not average them out; it teaches them.
+
+The alternative is already present in how physical AI runs. A model that tracks the world in a loop
+predicts what it will see, observes, compares and corrects. The comparison is a training signal that
+needs no labels. A model that learns from it learns its system from the system.
+
+This paper makes that argument precise and tests it:
+\begin{enumerate}
+  \item We state the position as a set of testable claims (sections~\ref{sec:two}--\ref{sec:structured}).
+  \item We report evidence from a real deployment on a small, open testbed (LeRealityNet): 41 models
+        trained on simulation, on unlabelled real recordings, or on both, evaluated on held-out real
+        recordings.
+  \item We test the complex-system claims in a controlled study with ground truth, where we can dial
+        the system's complexity and the twin's fidelity \pending{E1}.
+  \item We give a recipe for structured self-training and test which parts of a model should learn
+        from its own observations \pending{E2, E3}.
+\end{enumerate}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.92\linewidth]{fig1_schematic.pdf}
+  \caption{Schematic, not data. Forecast error on the real system against the part of the system a
+  twin does not model. A model trained on the twin (blue) knows the laws exactly and inherits the
+  twin's bias, which grows with what the twin leaves out and does not shrink with more twin data. A
+  model self-trained on the system (orange) has no such bias, but learns the laws and the system from
+  few observations; its variance falls as observations accumulate (dashed), moving the crossover $c^*$
+  toward simpler systems. A structured model (purple) takes the laws from simulation and learns only
+  a small system part from the system, and is below both. Section~\ref{sec:limits} argues the twin's
+  curve, section~\ref{sec:teacher} the self-trained one, section~\ref{sec:structured} the structured
+  one; section~\ref{sec:crossover} measures them.}
+  \label{fig:schematic}
+\end{figure}
+
+\section{Two kinds of physical knowledge}\label{sec:two}
+
+We call a piece of physical knowledge a \emph{law} if its form holds across installations, with a few
+parameters whose values a model can infer on the fly, and part of the \emph{system} if it does not.
+The definition is operational: whether a model has learned laws or a system can be tested by moving
+it to another installation, or to the same one on another day.
+
+On a conveyor, the laws are gravity, contact and restitution, Coulomb friction, rolling without
+slipping, and the guide rails as walls. In our simulator they take a handful of scalars per
+object-surface pair (gravity, friction, restitution, rolling resistance, the belt's speed) plus the
+geometry. Their values differ from one installation to the next, and our models are never told them:
+they infer them from the last half second of motion. Three properties make them the right material
+for simulation:
+\begin{itemize}
+  \item \textbf{They are understood.} Each has a textbook model, long validated.
+  \item \textbf{They are separable.} Each can be simulated alone, in isolation from the others, and
+        combined. A training set can give each law the coverage it needs: every friction value,
+        every bounce angle, far more rolling than a real belt would ever show.
+  \item \textbf{They are compact.} A few parameters span the whole family, so randomizing them
+        covers every installation the model will meet. People appear to carry such a simulator of
+        them, run with noisy parameters, for their own intuitive physics \citep{Battaglia2013}.
+\end{itemize}
+
+The system is everything else. A belt surges when its motor is loaded and stalls when a crate
+catches. A spill leaves a sticky patch in one place, wear a slippery one in another. A batch of fruit
+is out of round, so each rolls with its own wobble. An operator pushes fruit back into the channel at
+a rhythm that is that operator's own. None of it is universal, all of it is specific, and much of it
+changes over weeks. Its description is not a few scalars but functions of position, of time and of
+people.
+
+The boundary between the two is a design choice. We draw it where the physics is understood and
+invariant, and we test where we drew it by the transfer test above. A useful way to write this down:
+the acceleration a model must predict is
+\begin{equation}
+  a = \fL(s;\,\thL) + \fS(s, t;\,\thS),
+  \label{eq:split}
+\end{equation}
+where $\fL$ is the laws, with few parameters $\thL$, and $\fS$ is the system, with many parameters
+$\thS$ that are specific to the installation and drift in time. Every data source is a statement
+about which part of $f$ it can teach.
+
+\section{Synthetic data for the laws}\label{sec:laws}
+
+\subsection{The testbed}
+
+LeRealityNet tracks objects on a conveyor from the fused point clouds of four stereo cameras, at
+30 frames per second, in a Kalman filter whose process model is learned. The process model (about
+45k parameters) predicts each object's acceleration and its uncertainty from its recent motion and
+the scene's geometry. It is trained inside the loop it runs in, by the Gaussian likelihood of what it
+predicts, either against simulated truth or, on real recordings, against the next observation.
+The task we score is the 0.5\,s forecast of an object's centre from the loop's state, at every
+settled frame.
+
+The real data are 24 recordings of one session, round fruit rolling between guide rails, often pushed
+by a hand. Eight recordings (every third by name, fixed before any training) are the test set: 25
+clean single-object tracks and 1,389 forecasts. There is no ground truth, so each forecast is scored
+against the observation that arrives 0.5\,s later. One recording from another day, with the rig
+moved, is a transfer check (one track, an indication only). Every model's noise scale is tuned on
+the training recordings.
+
+\subsection{Simulation teaches what transfers}
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{same session} & another session & standard \\
+    \cmidrule(lr){2-3}
+    how the model was trained & p50 & p90 & p50 & synthetic \\
+    \midrule
+    no learning: constant velocity & 51.5 & 169 & 29.5 & 19.8 \\
+    simulation, older simulator (no rotation, no rails) & 57--69 & 162--192 & 61--85 & 7.6--7.9 \\
+    \textbf{simulation only (v3)} & \textbf{38--42} & 139--151 & \textbf{26--40} & \textbf{4.2--4.3} \\
+    simulation, deployment scenes only & 43--45 & 145--147 & 30--37 & 8.7--8.8 \\
+    simulation, a quarter of the data & 41--56 & 147--167 & 29--34 & 4.5--4.9 \\
+    simulation, a sixteenth of the data & 46--50 & 138--173 & 28--45 & 4.8--5.0 \\
+    simulation, then fine-tuned on real & 49--50 & 134--135 & 47--65 & 6.2--6.9 \\
+    simulation and real, co-trained from scratch & 43--55 & 124--138 & 49--122 & 4.7--5.0 \\
+    real recordings only (11 recordings) & 38--44 & 119--128 & 50--71 & 86--96 \\
+    real recordings only (5 recordings) & 36--40 & \textbf{112--124} & 52--63 & 73--103 \\
+    \bottomrule
+  \end{tabular}
+  \caption{0.5\,s forecast error (mm) on the real test set, on the other session, and on the standard
+  synthetic benchmark, by how the model was trained. Same architecture throughout; ranges are over
+  seeds (1 to 3 per row). The other-session column is a single track.}
+  \label{tab:arms}
+\end{table}
+
+Table~\ref{tab:arms} compares the ways to train the same architecture. A model trained only in
+simulation (v3) has a median error of 38--42\,mm on the real test, and 26--40\,mm on another day.
+Every arm that trains on real recordings does worse on at least one of these: trained on real
+recordings only, 36--44\,mm and 50--71\,mm on another day; fine-tuned on real after simulation,
+49--50 and 47--65\,mm; co-trained on both from scratch, 43--55 and 49--122\,mm. The
+simulation-trained model learned something the real recordings of one session do not contain: laws
+that hold on another day.
+
+Breadth matters. Training only on the deployment's scenes (spheres between rails) gives 43--45\,mm.
+A quarter of the synthetic trajectories gives 41--56\,mm, and a sixteenth 46--50\,mm. Neither
+synthetic benchmark sees the loss.
+
+\subsection{Validate narrow}
+
+Validation is the opposite case. Over 25 models never trained on real data, the standard synthetic
+benchmark ranks models only weakly the way the real test does (Spearman $\rho = 0.48$). A benchmark cut
+to the deployment's objects ranks them well ($\rho = 0.83$); spheres alone give $0.74$. The measure is
+the sim-to-real correlation of \citet{Kadian2020}, applied here to learned dynamics. Hence
+\emph{validate narrow, train broad}.
+
+\section{The limits of synthetic data: complexity and the digital twin}\label{sec:limits}
+
+The same architecture trained on an older simulator, without rolling or guide rails, scores
+57--69\,mm on the real test: worse than constant velocity, which learns nothing (51.5\,mm). A
+simulator missing the dominant physics does not just fail to help; it teaches the wrong dynamics.
+
+\subsection{Why a twin's fidelity falls with complexity}\label{sec:fidelity}
+
+A digital twin is a simulator of $\fL$ plus a designed approximation $\hat f_{\mathrm{S}}$ of the
+system part. A model trained on it, with as much twin data as it wants, converges to the twin's
+dynamics. On the real system its error has a floor set, roughly, by what the twin got wrong:
+\begin{equation}
+  \mathrm{error}_{\mathrm{twin}} \gtrsim \bigl\lVert \fS - \hat f_{\mathrm{S}} \bigr\rVert .
+  \label{eq:floor}
+\end{equation}
+Three things make that floor rise with the system's complexity.
+\begin{itemize}
+  \item \textbf{Design effort scales with the parts, and it is finite.} Each interacting part, and
+        each pair of parts that interact, is a model someone must write. A system of $K$ parts has up
+        to $K^2$ couplings. The share that gets modelled falls as $K$ grows, unless the design effort
+        grows faster than the system.
+  \item \textbf{Every modelled part needs identification, which needs data from the system.} The
+        friction of a worn patch, the operator's timing, the motor's surge curve are not in any
+        textbook. Measuring them requires the very observations of the system that a twin was meant
+        to replace.
+  \item \textbf{The errors are systematic.} A missing effect is missing in every trajectory the twin
+        generates. More twin data does not average it out; it teaches it.
+\end{itemize}
+
+Validating a twin against the system it stands for is itself recognized as an open problem
+\citep{Hua2022}. Randomizing the twin's parameters widens what it covers \citep{Tobin2017,Peng2018},
+but only along the axes its designers wrote down; it cannot randomize an effect that is not in the
+model. The reality gap was first described as exactly this: a simulator's missing detail, which noise
+can mask but not supply \citep{Jakobi1995}.
+
+The floor is a bias. It does not shrink with data, so the twin-trained model's error stays flat in
+the amount of synthetic data and grows with the unmodelled part of the system.
+
+\subsection{The runtime cost: confidently wrong}
+
+A model that learned from a twin also learned the twin's uncertainty. On the real system its
+predictions are wrong more often than it says, and a runtime that trusts its surprise signal (the
+filter's normalized innovation, the basis of every anomaly flag) is miscalibrated in the dangerous
+direction.
+
+We see this already. Tuned on real recordings, the simulation-trained model wants its own process
+noise scaled 4 times higher (a noise scale of 8, against 2 in simulation): on the real system it was
+overconfident by that much. In the controlled study, the noise scale the twin-trained model needs
+grows with the unmodelled part, from 8 at strength 0 to 64 at strength 1 and above (the twin arm of
+section~\ref{sec:crossover}, preliminary).
+
+\subsection{Measuring the crossover}\label{sec:crossover}
+
+A richer simulator plays reality, with the twin (the simulator the models are trained on, randomized)
+blind to four families of effects: belt surges and stalls, friction patches, out-of-round objects,
+and an operator's hand. A single strength parameter scales them from 0 (the twin is exact) to 1.5.
+The twin-trained model's ground-truth error rises smoothly with strength (15--17\,mm at 0,
+46--49\,mm at 1.5, on held-out trajectories of the systems it is tested on). The question is where,
+if anywhere, a model self-trained on reality's observations overtakes it.
+\pending{E1: the twin, self-trained, anchored and oracle arms against strength, on the systems they
+trained on and on new systems; figure~2 on the axes of figure~\ref{fig:schematic}}
+
+\section{The system as its own teacher}\label{sec:teacher}
+
+A model trained on five unlabelled real recordings, and nothing else, matches the simulation model's
+median on the same session (36--40\,mm) and beats its tail (p90 112--124 against 139--151\,mm). It
+reaches its best within 250--750 training steps, and eleven recordings do no better than five. The
+system taught it quickly and without labels.
+
+What it learned is the session. It knows almost no physics (73--103\,mm on the synthetic benchmark),
+and it transfers worse to another day. Every unstructured way of adding real data to a
+simulation-trained model has the same signature: better tail, worse median, worse transfer, and worse
+still with more weight on the real data.
+
+\subsection{The loop is already a learner}
+
+A tracking loop predicts where an object will be, observes where it is, and corrects. The difference
+between the two, the innovation, is scored under the loop's own predicted distribution. That score is
+a training signal that needs no labels, arrives with every frame, and is produced by the system
+itself. Training on it is what we call self-training. It is the same loop the model runs at
+deployment, so what it optimizes is what the deployment needs, on the data the deployment sees.
+
+The observation it learns from is consistent with the system by construction: nobody designed it.
+Its failures are of another kind than the twin's. They come from variance, not bias.
+
+Learning a process model through the filter it runs in has precedents
+\citep{Haarnoja2016,Revach2022}, as does learning physics from a robot's own interaction
+\citep{Agrawal2016} and updating a model on unlabelled data at deployment through a self-supervised
+task \citep{Sun2020}. What the loop adds is that the self-supervised task is the deployment's own:
+forecasting the next observation.
+
+\subsection{Why unstructured self-training learns the session}
+
+A model that self-trains from scratch must learn $\fL$ and $\fS$ from the same few observations, and
+it has no way to tell them apart. With little data, the cheapest explanation of what it sees is the
+session's own regularities: this belt's speed, how often a hand appears. That is what our real-only
+models learned within a few hundred steps, and it is why they transfer worse.
+
+Fine-tuning a simulation-trained model on the same data has a milder form of the same problem. The
+objective does not know which of the model's weights hold laws, so it trades some of the laws for the
+session. Two more obstacles appear on real data:
+\begin{itemize}
+  \item \textbf{Identifiability.} Without ground truth, a slow drift of the measured centre and a
+        slow change in the motion look the same. On the real rig the centroid is steady frame to
+        frame (0.8\,mm) but wanders over seconds (4\,mm over 2\,s); a self-supervised objective can
+        explain that wander as motion.
+  \item \textbf{The objective rewards the tail.} The likelihood of the observations improves most
+        by widening the predicted uncertainty where the session is erratic. Every real-data arm
+        improved the p90 and none the median.
+\end{itemize}
+
+\subsection{The crossover from the self-training side}
+
+\pending{E1: the self-trained arm's error against strength, on the system it trained on and on new
+systems, against the twin's and the oracle's}
+
+\section{Structured self-training}\label{sec:structured}
+
+The only adaptation to real data that helped in LeRealityNet was the smallest: tuning the filter's
+process-noise scale on real recordings, one number. It gave the best median (38\,mm) and turned a loss
+against constant velocity on another day into a win (26 against 29\,mm). It changed how much the model
+trusts its own predictions on this system and left the laws alone.
+
+\subsection{The principle}
+
+Put each kind of knowledge where its data source is strong:
+\begin{itemize}
+  \item \textbf{The laws $\fL$ come from simulation, and stay anchored.} Unlimited, labelled, broad
+        data gives them with no variance and, if the simulator is right about them, no bias.
+  \item \textbf{The system $\fS$ is learned from the system, in a separate and small part.} Real
+        observations are unbiased about the system, and a small part needs little of them.
+  \item \textbf{The boundary is enforced by the architecture, not left to the optimizer.} An
+        unstructured objective cannot tell laws from session; the structure has to.
+\end{itemize}
+
+Hybrid models that keep known physics and learn only its remainder already exist
+\citep{Ajay2018,Zeng2020,Yin2021,Heiden2021,Rackauckas2020}. APHYNITY \citep{Yin2021} makes the
+physical part explain as much as it can before the network takes the rest, which is the principle
+above stated as an objective. What this paper adds is where the remainder is learned from: the system
+itself, online, without labels.
+
+In the terms of section~\ref{sec:fidelity}: the structured model inherits the twin's zero variance on
+$\fL$ and the self-trained model's zero bias on $\fS$. Its remaining error is the variance of
+estimating a small $\fS$ from the observations available, which falls as the system keeps running.
+
+\subsection{The design space}
+
+From smallest to largest, the parts a model might be allowed to learn about its system:
+\begin{enumerate}
+  \item \textbf{Its noise scales:} how much to trust its own predictions and its sensor, on this
+        system. This is the adaptation that worked in LeRealityNet. Adapting only a small set of
+        parameters at deployment is also what makes test-time adaptation stable in vision
+        \citep{Wang2021}.
+  \item \textbf{Its measurement model:} the sensor's bias and drift on this rig.
+  \item \textbf{A system latent:} a few numbers inferred online and carried in the loop's state, such
+        as the belt's current speed or the patch map.
+  \item \textbf{A residual head} on the frozen physics, fed by the system latent.
+  \item \textbf{All weights, anchored} to the simulation-trained ones (a quadratic or Fisher-weighted
+        penalty, \citealp{Kirkpatrick2017}).
+  \item \textbf{All weights, free.} This is what hurt in LeRealityNet.
+\end{enumerate}
+The prediction is that the best choice is small and structured (1--4), and that the free arm is the
+worst on transfer. \pending{E2: which part}
+
+\subsection{A self-training model lives through sessions}
+
+A deployed model sees one session after another. It should get better at its system without
+forgetting the laws and without fitting the latest session. Two safeguards follow from the analysis:
+\begin{itemize}
+  \item \textbf{The laws' anchor never moves with real data.} Forgetting is measured on the synthetic
+        physics benchmark, which is the one thing a synthetic benchmark is good for.
+  \item \textbf{Learn from what is surprising, but not from what is anomalous.} An innovation far
+        outside the predicted distribution (a hand, a collision) is a signal to flag, and at most a
+        slow update to the system part, never a gradient on the laws.
+\end{itemize}
+\pending{E3: continual self-training across sessions}
+
+\section{Related work}
+
+\paragraph{Crossing the reality gap.} Domain randomization \citep{Tobin2017} and dynamics
+randomization \citep{Peng2018} train on a widened simulator so that reality looks like one more draw.
+They assume the simulator's parameters span reality; our argument is that for the system part of a
+complex installation they do not, and cannot be made to by randomization alone.
+
+\paragraph{Does simulation predict reality?} \citet{Kadian2020} measured the sim-to-real correlation
+of navigation agents and made the simulator more predictive by tuning it. We measure it for learned
+dynamics and find what makes a synthetic benchmark predictive: the deployment's objects, far more
+than its sensor.
+
+\paragraph{Digital twins.} Twins were proposed to anticipate the emergent behaviour of complex
+systems \citep{Grieves2017}; their validation is an open problem \citep{Hua2022,NASEM2024}. We add a
+learning view: a twin used as training data transmits its errors as bias.
+
+\paragraph{Learned simulators and world models.} Interaction networks \citep{Battaglia2016}, graph
+network simulators \citep{SanchezGonzalez2020} and world models
+\citep{Ha2018,Hafner2020,Bardes2024,NVIDIA2025} learn dynamics from simulation or from video. They do
+not separate the laws from the system, and that is the separation we argue a deployed model needs.
+
+\paragraph{Hybrid physics.} Residual physics \citep{Zeng2020}, simulators augmented with learned
+components \citep{Ajay2018,Heiden2021}, APHYNITY \citep{Yin2021} and universal differential equations
+\citep{Rackauckas2020} anchor known physics and learn the remainder, usually offline from labelled
+data. We learn the remainder from the system's own observations, online.
+
+\paragraph{Adaptation at deployment.} Test-time training \citep{Sun2020} and Tent \citep{Wang2021}
+adapt a model on unlabelled test data; continual learning guards against forgetting
+\citep{Kirkpatrick2017}. The loop gives physical AI a natural self-supervised task, and the
+laws-system split says which part may adapt.
+
+\section{Limits and open questions}
+
+\begin{itemize}
+  \item \textbf{One task, one rig, one training session.} The real evidence comes from 24 recordings
+        of one day, and the other-session check is a single track. The 243 recordings of
+        16--23 September would turn that check into a day-split test set.
+  \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
+        richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
+        with the unmodelled part, against a variance that falls with data), and it lets us dial the
+        gap. It cannot show where real systems sit on that axis; only real complex systems can.
+  \item \textbf{No ground truth on real data.} The real score is against the next observation, so it
+        includes measurement drift, and separating the two needs a tracked marker or a second sensor.
+  \item \textbf{Small models.} The process models have about 45k parameters. Whether large world
+        models trained on video \citep{Bardes2024,NVIDIA2025} blur the laws-system boundary, or learn
+        it implicitly, is open.
+  \item \textbf{Where the boundary sits is our choice.} We drew it where physics is textbook and
+        invariant. A system whose ``laws'' are themselves poorly understood (deformable, granular or
+        fluid materials) moves the boundary, and with it the case for simulation.
+  \item \textbf{Safety.} A self-training system changes after deployment. It needs a record of what
+        it learned, a way to roll back, and a surprise signal it does not train away.
+\end{itemize}
+
+\section{Conclusion}
+
+Synthetic data is the right teacher for what is universal: the laws have few parameters, are well
+understood, and can be simulated one at a time in the setup that suits training best. It is the wrong
+teacher for what is particular, because a designed twin's errors are systematic and grow with the
+system. The particular is best learned from the system itself, through the loop the model already
+runs, and kept in a small part the laws are protected from.
+
+Validate narrow, train broad, anchor the laws, and let the system teach the rest: an ideal physical
+AI model trains itself.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

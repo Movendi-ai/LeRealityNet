@@ -1,0 +1,259 @@
+% References for main.tex. Checked on 27 Sep 2026 against publisher pages, arXiv and DBLP.
+% Lines starting "% CHECK" name a detail still to confirm before submission. Given names are
+% written out where known; Hua2022 keeps the initials the check confirmed.
+
+% ---- Reality gap, sim-to-real, synthetic validation
+
+@inproceedings{Jakobi1995,
+  author    = {Jakobi, Nick and Husbands, Phil and Harvey, Inman},
+  title     = {Noise and the Reality Gap: The Use of Simulation in Evolutionary Robotics},
+  booktitle = {Advances in Artificial Life (ECAL 1995)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {929},
+  pages     = {704--720},
+  publisher = {Springer},
+  year      = {1995},
+  doi       = {10.1007/3-540-59496-5_337}
+}
+
+@inproceedings{Tobin2017,
+  author    = {Tobin, Josh and Fong, Rachel and Ray, Alex and Schneider, Jonas and Zaremba, Wojciech and Abbeel, Pieter},
+  title     = {Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World},
+  booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  pages     = {23--30},
+  year      = {2017},
+  doi       = {10.1109/IROS.2017.8202133}
+}
+
+@inproceedings{Peng2018,
+  author    = {Peng, Xue Bin and Andrychowicz, Marcin and Zaremba, Wojciech and Abbeel, Pieter},
+  title     = {Sim-to-Real Transfer of Robotic Control with Dynamics Randomization},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {3803--3810},
+  year      = {2018},
+  doi       = {10.1109/ICRA.2018.8460528}
+}
+
+@article{Kadian2020,
+  author  = {Kadian, Abhishek and Truong, Joanne and Gokaslan, Aaron and others},
+  title   = {Sim2Real Predictivity: Does Evaluation in Simulation Predict Real-World Performance?},
+  journal = {IEEE Robotics and Automation Letters},
+  volume  = {5},
+  number  = {4},
+  pages   = {6670--6677},
+  year    = {2020},
+  doi     = {10.1109/LRA.2020.3013848}
+}
+
+% ---- Digital twins
+
+@incollection{Grieves2017,
+  author    = {Grieves, Michael and Vickers, John},
+  title     = {Digital Twin: Mitigating Unpredictable, Undesirable Emergent Behavior in Complex Systems},
+  booktitle = {Transdisciplinary Perspectives on Complex Systems},
+  editor    = {Kahlen, Franz-Josef and Flumerfelt, Shannon and Alves, Anabela},
+  publisher = {Springer},
+  pages     = {85--113},
+  year      = {2017},
+  doi       = {10.1007/978-3-319-38756-7_4}
+}
+
+@inproceedings{Hua2022,
+  author    = {Hua, E. Y. and Lazarova-Molnar, S. and Francis, D. P.},
+  title     = {Validation of Digital Twins: Challenges and Opportunities},
+  booktitle = {Proceedings of the Winter Simulation Conference (WSC)},
+  pages     = {2900--2911},
+  year      = {2022},
+  doi       = {10.1109/WSC57314.2022.10015420}
+}
+
+% CHECK: that the report covers verification, validation and uncertainty quantification (not yet read).
+@book{NASEM2024,
+  author    = {{National Academies of Sciences, Engineering, and Medicine}},
+  title     = {Foundational Research Gaps and Future Directions for Digital Twins},
+  publisher = {The National Academies Press},
+  address   = {Washington, DC},
+  year      = {2024},
+  doi       = {10.17226/26894}
+}
+
+% CHECK: its discussion of fidelity before citing it for that (not cited yet).
+@article{Wright2020,
+  author  = {Wright, Louise and Davidson, Stuart},
+  title   = {How to Tell the Difference Between a Model and a Digital Twin},
+  journal = {Advanced Modeling and Simulation in Engineering Sciences},
+  volume  = {7},
+  pages   = {13},
+  year    = {2020},
+  doi     = {10.1186/s40323-020-00147-4}
+}
+
+% ---- Learned physics and world models
+
+@article{Battaglia2013,
+  author  = {Battaglia, Peter W. and Hamrick, Jessica B. and Tenenbaum, Joshua B.},
+  title   = {Simulation as an Engine of Physical Scene Understanding},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {110},
+  number  = {45},
+  pages   = {18327--18332},
+  year    = {2013},
+  doi     = {10.1073/pnas.1306572110}
+}
+
+@inproceedings{Battaglia2016,
+  author    = {Battaglia, Peter and Pascanu, Razvan and Lai, Matthew and Rezende, Danilo Jimenez and Kavukcuoglu, Koray},
+  title     = {Interaction Networks for Learning about Objects, Relations and Physics},
+  booktitle = {Advances in Neural Information Processing Systems 29 (NIPS)},
+  year      = {2016},
+  eprint    = {1612.00222},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{SanchezGonzalez2020,
+  author    = {Sanchez-Gonzalez, Alvaro and Godwin, Jonathan and Pfaff, Tobias and Ying, Rex and Leskovec, Jure and Battaglia, Peter W.},
+  title     = {Learning to Simulate Complex Physics with Graph Networks},
+  booktitle = {Proceedings of the 37th International Conference on Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {119},
+  pages     = {8459--8468},
+  year      = {2020}
+}
+
+@inproceedings{Ha2018,
+  author    = {Ha, David and Schmidhuber, J{\"u}rgen},
+  title     = {Recurrent World Models Facilitate Policy Evolution},
+  booktitle = {Advances in Neural Information Processing Systems 31 (NeurIPS)},
+  year      = {2018},
+  note      = {Extended version: World Models, arXiv:1803.10122}
+}
+
+@inproceedings{Hafner2020,
+  author    = {Hafner, Danijar and Lillicrap, Timothy and Ba, Jimmy and Norouzi, Mohammad},
+  title     = {Dream to Control: Learning Behaviors by Latent Imagination},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2020}
+}
+
+@article{Bardes2024,
+  author  = {Bardes, Adrien and Garrido, Quentin and Ponce, Jean and others},
+  title   = {Revisiting Feature Prediction for Learning Visual Representations from Video},
+  journal = {Transactions on Machine Learning Research},
+  year    = {2024},
+  note    = {V-JEPA; arXiv:2404.08471}
+}
+
+@misc{NVIDIA2025,
+  author        = {{NVIDIA} and Agarwal, Niket and others},
+  title         = {Cosmos World Foundation Model Platform for Physical {AI}},
+  year          = {2025},
+  eprint        = {2501.03575},
+  archivePrefix = {arXiv}
+}
+
+% ---- Hybrid models: known physics plus a learned remainder
+
+% CHECK: the DOI 10.1109/IROS.2018.8593995 (IEEE Xplore 8593995), not confirmed on the publisher page.
+@inproceedings{Ajay2018,
+  author    = {Ajay, Anurag and Wu, Jiajun and Fazeli, Nima and others},
+  title     = {Augmenting Physical Simulators with Stochastic Neural Networks: Case Study of Planar Pushing and Bouncing},
+  booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  year      = {2018},
+  eprint    = {1808.03246},
+  archivePrefix = {arXiv}
+}
+
+@article{Zeng2020,
+  author  = {Zeng, Andy and Song, Shuran and Lee, Johnny and Rodriguez, Alberto and Funkhouser, Thomas},
+  title   = {{TossingBot}: Learning to Throw Arbitrary Objects with Residual Physics},
+  journal = {IEEE Transactions on Robotics},
+  volume  = {36},
+  number  = {4},
+  pages   = {1307--1319},
+  year    = {2020},
+  doi     = {10.1109/TRO.2020.2988642}
+}
+
+@inproceedings{Yin2021,
+  author    = {Yin, Yuan and Le Guen, Vincent and Dona, J{\'e}r{\'e}mie and others},
+  title     = {Augmenting Physical Models with Deep Networks for Complex Dynamics Forecasting},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021},
+  note      = {APHYNITY; arXiv:2010.04456}
+}
+
+@misc{Rackauckas2020,
+  author        = {Rackauckas, Christopher and Ma, Yingbo and Martensen, Julius and others},
+  title         = {Universal Differential Equations for Scientific Machine Learning},
+  year          = {2020},
+  eprint        = {2001.04385},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{Heiden2021,
+  author    = {Heiden, Eric and Millard, David and Coumans, Erwin and Sheng, Yizhou and Sukhatme, Gaurav S.},
+  title     = {{NeuralSim}: Augmenting Differentiable Simulators with Neural Networks},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {9474--9481},
+  year      = {2021},
+  doi       = {10.1109/ICRA48506.2021.9560935}
+}
+
+% ---- Learning inside a filter, learning from one's own predictions
+
+@inproceedings{Haarnoja2016,
+  author    = {Haarnoja, Tuomas and Ajay, Anurag and Levine, Sergey and Abbeel, Pieter},
+  title     = {Backprop {KF}: Learning Discriminative Deterministic State Estimators},
+  booktitle = {Advances in Neural Information Processing Systems 29 (NIPS)},
+  year      = {2016},
+  eprint    = {1605.07148},
+  archivePrefix = {arXiv}
+}
+
+@article{Revach2022,
+  author  = {Revach, Guy and Shlezinger, Nir and Ni, Xiaoyong and Escoriza, Adri{\`a} L{\'o}pez and van Sloun, Ruud J. G. and Eldar, Yonina C.},
+  title   = {{KalmanNet}: Neural Network Aided {Kalman} Filtering for Partially Known Dynamics},
+  journal = {IEEE Transactions on Signal Processing},
+  volume  = {70},
+  pages   = {1532--1547},
+  year    = {2022},
+  doi     = {10.1109/TSP.2022.3158588}
+}
+
+@inproceedings{Agrawal2016,
+  author    = {Agrawal, Pulkit and Nair, Ashvin and Abbeel, Pieter and Malik, Jitendra and Levine, Sergey},
+  title     = {Learning to Poke by Poking: Experiential Learning of Intuitive Physics},
+  booktitle = {Advances in Neural Information Processing Systems 29 (NIPS)},
+  year      = {2016},
+  eprint    = {1606.07419},
+  archivePrefix = {arXiv}
+}
+
+% ---- Adaptation at deployment, continual learning
+
+@inproceedings{Sun2020,
+  author    = {Sun, Yu and Wang, Xiaolong and Liu, Zhuang and Miller, John and Efros, Alexei A. and Hardt, Moritz},
+  title     = {Test-Time Training with Self-Supervision for Generalization under Distribution Shifts},
+  booktitle = {Proceedings of the 37th International Conference on Machine Learning (ICML)},
+  year      = {2020},
+  eprint    = {1909.13231},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{Wang2021,
+  author    = {Wang, Dequan and Shelhamer, Evan and Liu, Shaoteng and Olshausen, Bruno and Darrell, Trevor},
+  title     = {Tent: Fully Test-Time Adaptation by Entropy Minimization},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021}
+}
+
+@article{Kirkpatrick2017,
+  author  = {Kirkpatrick, James and Pascanu, Razvan and Rabinowitz, Neil and others},
+  title   = {Overcoming Catastrophic Forgetting in Neural Networks},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {114},
+  number  = {13},
+  pages   = {3521--3526},
+  year    = {2017},
+  doi     = {10.1073/pnas.1611835114}
+}
