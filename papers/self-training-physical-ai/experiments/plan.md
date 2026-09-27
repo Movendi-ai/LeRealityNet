@@ -1,0 +1,88 @@
+# Experiments the paper needs
+
+All of these run on the LeRealityNet code base (simulator, loop, models, harnesses). Each has its
+decision rule written before it runs.
+
+## E1. The complexity crossover: when does a digital twin lose to self-training? (core)
+
+The claim to test (thesis steps 2-4): as a system gains complexity its designed twin loses fidelity,
+and past some point a model that trains itself on the system beats one trained on the twin.
+
+Real systems have no ground truth for this, so we build one: **a richer simulator plays "reality"
+and a designed simplification plays "the twin".** Both are ours, so every result has ground truth,
+while the models only ever see what a real deployment would give them.
+
+- **Reality at complexity c** (c = 0, 1, 2, 3): world v1 plus a growing set of effects the twin
+  designer does not model, each with hidden, per-session parameters:
+  1. belt speed that surges and stalls (a motor under varying load);
+  2. friction patches along the belt (wear, spills);
+  3. hand interventions: pushes and holds, with their own timing (already in the simulator as
+     "kicks");
+  4. object-object contact on a crowded belt;
+  5. out-of-round objects that wobble and veer.
+
+  c = 0 is world v1 itself. Each level adds effects.
+- **The twin:** world v1 with domain randomization over its own parameters. It is the careful
+  designer's best effort, blind to the extra effects. A "partial twin" variant models some effects
+  with misspecified parameters, to vary twin fidelity separately from system complexity.
+- **Arms:**
+  - A, twin-trained: supervised on the twin, with truth.
+  - B, self-trained: only the reality's observations (noisy, 30 fps, no truth), a fixed budget of
+    sessions.
+  - C, structured: A's universal physics, plus a small system-specific part self-trained on
+    reality (see E2 for which part).
+  - D, oracle: supervised on reality with truth (the ceiling).
+- **Measures:** ground-truth 0.5 s and 1 s forecast errors on held-out reality sessions, both from
+  the same sessions and from new sessions (hidden parameters redrawn). Also the loop's surprise
+  calibration (NIS), since a runtime model must know when it is wrong.
+- **Predictions (the decision rule):**
+  - At c = 0, A is at least as good as B (the LeRealityNet result, now with truth).
+  - A's error grows faster with c than B's; the crossover complexity c* exists within c <= 3.
+    If B never beats A, thesis step 4 is not supported in this form, and the paper says so.
+  - C is at least as good as the better of A and B at every c (within the bootstrap interval),
+    and transfers to new sessions at least as well as A.
+- **Budget:** 4 complexity levels x 4 arms x 2 seeds, about 2-3 CPU hours per run on a laptop.
+  About 3 days on a laptop, or under a day on the 4-GPU workstation.
+
+## E2. Structured self-training: what should a model be allowed to learn about itself?
+
+LeRealityNet showed that naive self-training on one session hurts the median, while tuning one
+noise scale helps. E2 maps the space between the two.
+
+- **Adaptable parts, from smallest to largest:** the filter's noise scale; the measurement
+  noise; a per-system latent (a few numbers inferred online, like the belt speed); a residual head
+  on top of frozen physics; all weights with an anchor to the simulation-trained ones (L2 or
+  Fisher-weighted); all weights, free.
+- **Settings:** the real LeRealityNet recordings (same split as the paper's real test), and E1's
+  reality at c = 2.
+- **Decision rule:** the smallest part whose adaptation beats the frozen model on the median (with
+  a bootstrap interval below zero) and does not hurt transfer to a new session. The prediction is
+  that the answer is "small and structured", and that the free-weights arm is the worst on
+  transfer.
+
+## E3. Continual self-training across sessions
+
+A self-training model lives through many sessions. It should get better at the system without
+forgetting the physics or fitting the latest session.
+
+- **Setup:** sessions arrive one at a time (E1 reality with hidden parameters redrawn per session;
+  later, the real multi-day recordings). After each, the model self-trains on it.
+- **Measures:** error on the next, unseen session (forward transfer); error on the synthetic
+  physics benchmark (forgetting); error on earlier sessions (backward transfer).
+- **Decision rule:** a self-training scheme counts as working if forward transfer improves
+  monotonically over the first 5 sessions and the physics benchmark stays within 5 % of its start.
+
+## E4. Real data at scale, and ground truth (replication)
+
+- **More sessions:** the 243 clean single-object recordings of 16-23 September (several days,
+  one rig). Rerun the LeRealityNet comparison with a split by day, so "another session" is a real
+  test set rather than one track.
+- **Ground truth:** a tracked marker on a subset of objects, to separate forecast error from the
+  measured centre's drift, and to check E1's conclusions on the real rig.
+- **Decision rule:** the paper's real-data claims (tail, not median; worse transfer) are kept only
+  if they hold on the day-split test with intervals excluding zero.
+
+## Order
+
+E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4
+depends on getting the September recordings back.
