@@ -466,11 +466,14 @@ class RealData:
     out-of-session take are never read): the fit takes' tracks as self-supervised sequences, and a
     validation score on the other training takes (every third, as in the fine-tuning runs)."""
 
-    def __init__(self, takes: str | Path, shape: str = "sphere", q_scale: float = 8.0):
+    def __init__(self, takes: str | Path, shape: str = "sphere", q_scale: float = 8.0, n_fit: int | None = None):
         root = Path(takes)
         names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
         train, _ = split(names)
         fit, val = split(train)
+        if n_fit is not None:                  # fewer real takes (a learning curve); validation unchanged
+            fit = fit[:n_fit]
+            train = fit + val
         self.frames_of, tracks = {}, {}
         for n in train:
             tk = Take(root / n)

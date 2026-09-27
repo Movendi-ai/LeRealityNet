@@ -71,13 +71,47 @@ Checkpoints trained with real data are chosen on 5 real validation takes, never 
 | constant velocity | 51.5 / 169 | 29.5 | 19.8 |
 | sim only, world v0 (v2.1) | 57-69 / 162-192 | 61-85 | 7.6-7.9 |
 | **sim only, world v1 (v3)** | **38-42 / 139-151** | **26-40** | **4.2-4.3** |
-| real only (self-supervised, 11 takes, no labels) | TBD | TBD | 35-39 |
+| real only (self-supervised, 11 takes, no labels) | 38-44 / **119-128** | 50-71 | 86-96 |
+| real only, 5 takes | 36-40 / **112-124** | 52-63 | 73-103 |
 | sim, then real (fine-tuned) | 49-50 / 134-135 | 47-65 | 6.2-6.9 |
-| sim + real, co-trained from scratch (v4) | TBD | TBD | TBD |
-| sim, matched sensor | TBD | TBD | TBD |
-| sim, 4k / 1k trajectories | TBD | TBD | TBD |
+| sim + real, co-trained from scratch (v4) | 43-55 / 124-138 | 49-122 | 4.7-5.0 |
+| v4 with real weight 2.0 (1 seed) | 67 / 157 | 79 | 5.5 |
+| sim, matched sensor (1 seed) | 40 / 136 | 45 | 7.0 |
+| sim, deployment scenes only (spheres between rails) | TBD | TBD | TBD |
+| sim, 4k trajectories (1 seed) | 56 / 147 | 34 | 4.5 |
+| sim, 1k trajectories (1 seed) | TBD | TBD | TBD |
 
-*(Filled in as the runs finish.)*
+**v4 is not promoted.** The rule was set before training: a better real test median than v3, with
+the paired bootstrap interval below zero, and a synthetic score at most 5 % worse. v4 fails both:
+- median 43-55 against 38-42 mm, significantly worse for two of three seeds;
+- synthetic score 10-17 % worse.
+
+What the comparison shows:
+
+- **Unlabelled real data from one session buys the tail, not the median.** Every arm that trains on
+  real takes (real only, fine-tuned, co-trained) has a better p90 than v3 (112-138 against
+  139-151 mm). Every one has a median no better than v3, and a worse transfer out of session.
+  The self-supervised objective rewards learning the session's uncertainty: hand pushes, stalls,
+  fruit that stops.
+- **More weight on real data, worse median.** Co-training weight 0.5 gives 43-55 mm, weight 2.0
+  gives 67 mm.
+- **Real-only models learn a session prior, fast, and it does not depend on the amount of data.**
+  - With 5 or 11 takes, the chosen checkpoint comes after only 250-750 steps.
+  - The same-session median is as good as v3's (36-44 mm), and 5 takes do as well as 11.
+  - The simulated physics is absent (73-103 mm on the synthetic benchmark), and out of session
+    they are 1.5-2.5 times worse than v3.
+
+  A same-session real test cannot tell a physical model from a session prior; only transfer can.
+- **Simulation teaches what transfers.** v3, trained only on world v1, is the best on the median,
+  and the best by far out of session (26-40 against 45-122 mm for every real-data arm). The
+  simulator's fidelity matters: the same architecture trained on world v0 (no rotation, no rails)
+  gets 57-69 mm.
+- **The amount of synthetic data matters more than the synthetic benchmark shows.** One seed
+  trained on a quarter of the trajectories (4k) scores like v3 on both synthetic benchmarks
+  (4.5 and 11.2 mm), but 56 mm on real takes. This is a single seed, so it needs confirming, but
+  it points to a blind spot in synthetic validation: data diversity.
+- **A realistic sensor model in training is neutral** (1 seed): 40 against 38 mm, the interval
+  spanning zero.
 
 ## Limits
 

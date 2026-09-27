@@ -238,11 +238,19 @@ def spearman(a, b) -> float:
     return float(np.corrcoef(ra, rb)[0, 1])
 
 
-SUBSETS = {
-    "all": lambda n, r: True,
-    "learned, not diverged": lambda n, r: n != "constant velocity" and r["standard_v1_mm"] < 30,
-    "sim-trained only": lambda n, r: arm_of(n).startswith("sim") and "then" not in arm_of(n)
-                                     and "co-trained" not in arm_of(n),
+def no_real(n: str, r: dict | None = None) -> bool:
+    """A model that never trained on real takes (the population a synthetic benchmark can judge)."""
+    arm = arm_of(n)
+    if arm == "other":
+        raise ValueError(f"no arm for model {n!r}: add it to ARMS")
+    return ARMS_BY_NAME[arm] in ("baseline", "sim")
+
+
+SUBSETS = {                                     # all within the models not trained on real data
+    "not trained on real data": lambda n, r: no_real(n),
+    "without the baseline and diverged models": lambda n, r: no_real(n) and n != "constant velocity"
+                                                              and r["standard_v1_mm"] < 30,
+    "simulation-trained, world v1 only": lambda n, r: no_real(n) and arm_of(n).startswith("sim v1"),
 }
 
 
@@ -285,8 +293,14 @@ ARMS = [("constant velocity", "baseline", lambda n: n == "constant velocity"),
         ("sim v1, matched sensor", "sim", lambda n: "sensor" in n),
         ("sim, then real (fine-tuned)", "sim+real", lambda n: "real_selfsup" in n and "motion" not in n),
         ("sim, then real (motion only)", "sim+real", lambda n: "real_selfsup_motion" in n),
+        ("sim v1, deployment scenes", "sim", lambda n: "scenes" in n),
         ("sim + real (v4, co-trained)", "sim+real", lambda n: "/v4_s" in n),
-        ("real only", "real", lambda n: "real_only" in n)]
+        ("sim + real (v4, real weight 2)", "sim+real", lambda n: "/v4_w2" in n),
+        ("real only", "real", lambda n: "real_only" in n and "real5" not in n),
+        ("real only, 5 takes", "real", lambda n: "real5_only" in n)]
+
+
+ARMS_BY_NAME = {a: g for a, g, _ in ARMS}
 
 
 def arm_of(name: str) -> str:
@@ -317,21 +331,24 @@ def report(rep: dict, md_path: Path, png_path: Path) -> None:
                  f"{r['real_p50_mm']:.1f} | {r['real_p90_mm']:.1f} | "
                  + ("-" if n == "v3/v3_s0" else f"[{ci[0]:+.1f}, {ci[1]:+.1f}]") + " |"
                  + (f" {r[extra]['p50_mm']:.1f} |" if extra else ""))
-    c = correlations(rows)
-    L += ["", "**Rank correlation with the real test p50 (Spearman, 95 % bootstrap over models):**", ""]
-    for k, lab in (("standard_v1_mm", "standard synthetic, world v1"),
-                   ("standard_v0_mm", "standard synthetic, world v0"),
-                   ("matched_p50_mm", "protocol-matched synthetic")):
-        L.append(f"- {lab}: rho {c[k]['rho']:+.2f} [{c[k]['ci'][0]:+.2f}, {c[k]['ci'][1]:+.2f}] "
-                 f"({c[k]['models']} models)")
+    c = correlations(rows, keep=lambda n, r: no_real(n))
+    for title, cc in (("models not trained on real data", c), ("all models", correlations(rows))):
+        L += ["", f"**Rank correlation with the real test p50, {title}** (Spearman, 95 % bootstrap over "
+              "models):", ""]
+        for k, lab in (("standard_v1_mm", "standard synthetic, world v1"),
+                       ("standard_v0_mm", "standard synthetic, world v0"),
+                       ("matched_p50_mm", "protocol-matched synthetic")):
+            L.append(f"- {lab}: rho {cc[k]['rho']:+.2f} [{cc[k]['ci'][0]:+.2f}, {cc[k]['ci'][1]:+.2f}] "
+                     f"({cc[k]['models']} models)")
     if rep.get("ablation"):
         abl = rep["ablation"]
-        ns = [n for n in abl if n in rows and n in correlations(rows)["_names"]]
+        ns = [n for n in abl if n in rows and n in c["_names"]]
         real = np.array([rows[n]["real_p50_mm"] for n in ns])
         std = np.array([rows[n]["standard_v1_mm"] for n in ns])
         rng = np.random.default_rng(0)
         idx = [rng.choice(len(ns), len(ns)) for _ in range(2000)]
-        L += ["", f"**Which part of the matched protocol matters** ({len(ns)} models; each variant's "
+        L += ["", f"**Which part of the matched protocol matters** ({len(ns)} models not trained on real "
+              "data; each variant's "
               "noise scale tuned on its own simulated set; interval: 95 % bootstrap over models; the "
               "last column: the variant's rho minus the standard benchmark's, same resamples):", "",
               "| synthetic benchmark | rho | 95 % interval | gain over standard |", "|---|---|---|---|"]
@@ -344,17 +361,17 @@ def report(rep: dict, md_path: Path, png_path: Path) -> None:
             d = np.array(rv) - np.array(rs)
             L.append(f"| {v} | {spearman(x, real):+.2f} | [{np.quantile(rv, 0.025):+.2f}, "
                      f"{np.quantile(rv, 0.975):+.2f}] | [{np.quantile(d, 0.025):+.2f}, {np.quantile(d, 0.975):+.2f}] |")
-    L += ["", "**Robustness** (rho for standard v1 / matched):", ""]
+    L += ["", "**Robustness**, models not trained on real data (rho for standard v1 / matched):", ""]
     for lab, keep in SUBSETS.items():
         cs = correlations(rows, keep=keep)
         L.append(f"- {lab} ({cs['matched_p50_mm']['models']} models): standard v1 "
                  f"{cs['standard_v1_mm']['rho']:+.2f} [{cs['standard_v1_mm']['ci'][0]:+.2f}, "
                  f"{cs['standard_v1_mm']['ci'][1]:+.2f}], matched {cs['matched_p50_mm']['rho']:+.2f} "
                  f"[{cs['matched_p50_mm']['ci'][0]:+.2f}, {cs['matched_p50_mm']['ci'][1]:+.2f}]")
-    fams = sorted({family(n) for n in rows if n != "constant velocity"})
+    fams = sorted({family(n) for n in rows if n != "constant velocity" and no_real(n)})
     lo = {k: [] for k in ("standard_v1_mm", "matched_p50_mm")}
     for f in fams:
-        cs = correlations(rows, keep=lambda n, r, f=f: family(n) != f)
+        cs = correlations(rows, keep=lambda n, r, f=f: no_real(n) and family(n) != f)
         for k in lo:
             lo[k].append(cs[k]["rho"])
     L.append(f"- leave one family out ({len(fams)} families): standard v1 rho "
@@ -374,7 +391,7 @@ def report(rep: dict, md_path: Path, png_path: Path) -> None:
             col, mk = fam[f]
             ax.scatter(r[k], r["real_p50_mm"], color=col, marker=mk, s=34, edgecolor="white", linewidth=0.8)
         ax.set_xlabel(lab)
-        ax.set_title(f"Spearman rho {c[k]['rho']:+.2f}", fontsize=10)
+        ax.set_title(f"Spearman rho {c[k]['rho']:+.2f} (models not trained on real data)", fontsize=9)
         ax.grid(alpha=0.25)
     axes[0].set_xscale("log")
     axes[0].set_ylabel("real test, 0.5 s forecast p50 (mm)")

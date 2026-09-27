@@ -15,6 +15,7 @@ import json
 import math
 import time
 
+import numpy as np
 import torch
 
 from . import sim
@@ -47,7 +48,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2,
           world: str = "v0", shape_blind: bool = False, real: str | None = None,
           real_weight: float = 0.5, real_batch: int = 64, sim_weight: float = 1.0,
-          sensor: str = "ideal") -> dict:
+          sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None) -> dict:
     """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
     self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
     the checkpoint kept is the best on the real validation takes among those within 5 % of the best
@@ -60,8 +61,15 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     t0 = time.time()
     # train_kicks > 0: that fraction of training trajectories receives one unphysical push, so the
     # model learns that the unexpected happens (the validation and test sets are unchanged)
-    tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8),
-                                 world=world), dev, sensor=sensor)
+    if scenes == "all":
+        ep_tr = sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8), world=world)
+    else:                                      # the deployment's scenes: spheres between guide rails
+        ep_tr = sim.simulate(5 * n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8), world=world)
+        keep = np.flatnonzero((ep_tr.scene[:, sim.S["shape"]] == 1) & (ep_tr.scene[:, sim.S["rail_w"]] > 0))
+        keep = keep[:n_train]
+        ep_tr = sim.Episodes(**{k: (v[keep] if isinstance(v, np.ndarray) else v) for k, v in vars(ep_tr).items()})
+        print(f"training scenes: {len(keep)} spheres between rails", flush=True)
+    tr = EpisodeSet(ep_tr, dev, sensor=sensor)
     vs = EpisodeSet(sim.simulate(n_val, seed=1, world=world), dev, noise_seed=101)
     world_v1 = world != "v0"                   # the model reads v1's geometry: shape and rails
     t_sim = time.time() - t0
@@ -69,7 +77,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     if real:
         from .selfsup import _sampler, loop_obs_nll, rollout_obs_nll
         from .tracklets import RealData
-        rd = RealData(real)
+        rd = RealData(real, n_fit=real_takes)
         print(rd, flush=True)
 
     gen = torch.Generator().manual_seed(seed)
@@ -158,7 +166,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
               "train_kicks": train_kicks, "actions": actions, "init": init,
               "mu_min": mu_min, "world": world, "real": real and str(rd),
               "real_weight": real_weight if real else None, "sim_weight": sim_weight,
-              "sensor": sensor,
+              "sensor": sensor, "scenes": scenes,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -203,9 +211,12 @@ def main() -> None:
                          "(the ablation; rails still given)")
     ap.add_argument("--real", help="a directory of recorded takes: also train on its training takes (no truth)")
     ap.add_argument("--real-weight", type=float, default=0.5)
+    ap.add_argument("--real-takes", type=int, help="use only the first n real fit takes (learning curve)")
     ap.add_argument("--sim-weight", type=float, default=1.0, help="0: train on the real takes only")
     ap.add_argument("--sensor", default="ideal", choices=("ideal", "matched"),
                     help="matched: train on the real rig's sensor statistics (drift, 30 fps, 10 mm R)")
+    ap.add_argument("--scenes", default="all", choices=("all", "spheres-rails"),
+                    help="spheres-rails: train only on the deployment's scenes (spheres between rails)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -215,7 +226,8 @@ def main() -> None:
               fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks,
               actions=a.actions, latent=a.latent, init=a.init,
               mu_min=a.mu_min, world=a.world, shape_blind=a.shape_blind, real=a.real,
-              real_weight=a.real_weight, sim_weight=a.sim_weight, sensor=a.sensor)
+              real_weight=a.real_weight, sim_weight=a.sim_weight, sensor=a.sensor,
+              scenes=a.scenes, real_takes=a.real_takes)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 
