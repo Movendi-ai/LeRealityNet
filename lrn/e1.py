@@ -178,6 +178,14 @@ def evaluate(net, sets: dict) -> dict:
     return out
 
 
+def finished(arm: str, path: Path) -> bool:
+    """A trained model is scored only once its run has ended: train() saves its best checkpoint as it
+    goes and writes the report (.json) at the end; fine_tune() saves once, at the end."""
+    if arm in ("self", "oracle"):
+        return path.with_suffix(".json").exists()
+    return path.exists()
+
+
 def evaluate_all() -> dict:
     rep = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": {}}
     torch.set_grad_enabled(False)
@@ -186,7 +194,7 @@ def evaluate_all() -> dict:
         for arm in ARMS:
             for seed in SEEDS:
                 key, path = tag(arm, st, seed), model_path(arm, st, seed)
-                if key in rep["rows"] or not path.exists():
+                if key in rep["rows"] or not finished(arm, path):
                     continue
                 sets = sets or test_sets(st)
                 rep["rows"][key] = {"arm": arm, "strength": st, "seed": seed,
@@ -205,7 +213,7 @@ def queue() -> list[str]:
     for arm in ("oracle", "self", "anchored"):
         for st in STRENGTHS:
             for seed in SEEDS:
-                if not model_path(arm, st, seed).exists():
+                if not finished(arm, model_path(arm, st, seed)):
                     jobs.append(f"python -m lrn.e1 train --arm {arm} --strength {st:g} --seed {seed}")
     return jobs
 
@@ -218,6 +226,23 @@ def summary(rep: dict) -> dict:
         d["same"].append(r["same system"]["truth_p50_mm"])
         d["new"].append(r["new system"]["truth_p50_mm"])
     return out
+
+
+def paired(rep: dict, arm: str, ref: str, strength: float, test: str, n: int = 2000):
+    """(median, low, high) of the per-track difference arm - ref (mean over seeds), bootstrap over
+    tracks; the same trajectories are scored for every arm at a given strength."""
+    def per(a):
+        rows = [rep["rows"].get(tag(a, strength, s)) for s in SEEDS]
+        if any(r is None for r in rows):
+            return None
+        return np.mean([r[test]["per_track_mm"] for r in rows], axis=0)
+    x, y = per(arm), per(ref)
+    if x is None or y is None:
+        return None
+    d = (x - y)[np.isfinite(x - y)]
+    rng = np.random.default_rng(0)
+    boots = [np.median(d[rng.integers(0, len(d), len(d))]) for _ in range(n)]
+    return float(np.median(d)), float(np.quantile(boots, 0.025)), float(np.quantile(boots, 0.975))
 
 
 def report(rep: dict, md: Path, png: Path) -> None:
@@ -234,6 +259,18 @@ def report(rep: dict, md: Path, png: Path) -> None:
     for st in STRENGTHS:
         cells = [fmt(sm.get(a, {}).get(st, {}).get(k, [])) for k in ("same", "new") for a in ARMS]
         L.append(f"| {st:g} | " + " | ".join(cells) + " |")
+    L += ["", "**Against the twin** (paired over the same test trajectories: each arm's per-track median minus "
+          "the twin's, mean over seeds; the median over tracks and its 95 % bootstrap interval, mm; "
+          "negative: better than the twin):", "",
+          "| strength | self: same system | anchored: same system | self: new system | anchored: new system |",
+          "|---|---|---|---|---|"]
+    for st in STRENGTHS:
+        cells = []
+        for k in ("same system", "new system"):
+            for a in ("self", "anchored"):
+                d = paired(rep, a, "twin", st, k)
+                cells.append("-" if d is None else f"{d[0]:+.1f} [{d[1]:+.1f}, {d[2]:+.1f}]")
+        L.append(f"| {st:g} | {cells[0]} | {cells[1]} | {cells[2]} | {cells[3]} |")
     md.write_text("\n".join(L) + "\n")
     import matplotlib
     matplotlib.use("Agg")
@@ -244,7 +281,7 @@ def report(rep: dict, md: Path, png: Path) -> None:
         for a in ARMS:
             xs = [st for st in STRENGTHS if sm.get(a, {}).get(st)]
             if xs:
-                ax.plot(xs, [np.mean(sm[a][st][k]) for st in xs], "o-", color=col[a], label=a,
+                ax.plot(xs, [np.mean(sm[a][st][k]) for st in xs], marker="o", color=col[a], label=a,
                         linestyle="--" if a == "oracle" else "-")
         ax.set_title(title, fontsize=10)
         ax.set_xlabel("strength of the effects the twin does not model")

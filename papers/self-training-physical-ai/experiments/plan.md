@@ -67,6 +67,21 @@ while the models only ever see what a real deployment would give them.
 - **Budget:** 4 complexity levels x 4 arms x 2 seeds, about 2-3 CPU hours per run on a laptop.
   About 3 days on a laptop, or under a day on the 4-GPU workstation.
 
+- **Outcome (27 Sep 2026):** see `../notes/evidence.md` ("E1") and `docs/results_e1.md`. Rules 1
+  and 3 failed, rule 4 held, and there was no crossover because self-training won on its own system
+  at every strength, its lead growing with complexity (2.2 to 7.3 mm). System-trained models do not
+  transfer; anchored self-training beats the twin everywhere.
+
+## E1b. How much observation does self-training need?
+
+- **Why:** in E1, self-training on 4,000 observed trajectories beats the twin on its own system; on
+  the real rig, 71 tracks did not beat the simulation-trained model.
+- **Design:** E1's strength 1, with the observation budget per installation swept (30, 100, 300,
+  1,000 trajectories), for the self and anchored arms, 2 seeds.
+- **Decision rule:** the budget where self-training's same-system error first beats the twin's with
+  a paired interval below zero; if it beats it at 30 trajectories, the real rig's result is not
+  explained by the budget, and the gap between E1's reality and the real rig must be looked at.
+
 ## E2. Structured self-training: what should a model be allowed to learn about itself?
 
 LeRealityNet showed that naive self-training on one session hurts the median, while tuning one

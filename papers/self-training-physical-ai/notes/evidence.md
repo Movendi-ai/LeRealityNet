@@ -53,3 +53,62 @@ observation (no ground truth). Another session: 1 recording, 1 track (an indicat
 - So step 5 has to say *how* a model trains itself: the universal physics held fixed or strongly
   anchored, and a separate, small, system-specific part learned from self-supervision. Experiments
   E2 and E3 test this.
+
+## E1 (27 Sep 2026): twin against self-training, with ground truth
+
+Source: [`docs/results_e1.md`](../../../docs/results_e1.md), [`results/e1.json`](../../../results/e1.json),
+`lrn/e1.py`, `lrn/reality.py`. Reality: complexity 3 (belt surges and stalls, friction patches,
+out-of-round spheres, an operator's hand) at 4 strengths; 4 training installations with 1,000
+observed trajectories each; tests on held-out trajectories of the same installations ("same system")
+and on 4 new installations ("new system"). The loop at 30 fps on noisy observations, 0.5 s forecast
+error against the truth, median, mean of 2 seeds (mm):
+
+| strength | twin, same | self, same | anchored, same | oracle, same | twin, new | self, new | anchored, new | oracle, new |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 15.9 | 12.3 | 13.5 | 9.2 | 12.1 | 60.2 | 12.0 | 55.2 |
+| 0.5 | 29.5 | 24.7 | 27.0 | 19.6 | 27.4 | 56.4 | 26.7 | 52.5 |
+| 1 | 39.9 | 35.2 | 37.3 | 27.2 | 39.1 | 53.6 | 35.3 | 55.0 |
+| 1.5 | 47.4 | 41.6 | 43.5 | 32.2 | 47.7 | 65.5 | 42.3 | 54.6 |
+
+Paired against the twin (per-track differences, 95 % bootstrap over tracks): self on the same
+system -2.2 [-2.9, -1.6] mm at strength 0, growing to -7.3 [-8.3, -5.7] at 1.5; anchored on a new
+system -0.1 [-0.2, +0.0] at 0, growing to -5.1 [-6.1, -4.4] at 1.5.
+
+**The decision rules, as fixed before the runs:**
+
+1. At strength 0 the twin is at least as good as self-training: **fails.** Self-training wins on its
+   own system even with no hidden effects.
+2. Self-training overtakes the twin as complexity grows (a crossover): **no crossover**, because it
+   is ahead from the start; its lead grows from 2.2 to 7.3 mm.
+3. The anchored arm is at least as good as the better of twin and self on the same system:
+   **fails** at strengths 0-1 (0.9-3.0 mm behind self; tied at 1.5).
+4. The anchored arm transfers to a new system at least as well as the twin: **holds**, and better
+   with complexity (1.2, 3.6 and 5.1 mm better at strengths 0.5, 1 and 1.5).
+
+**What it means for the thesis:**
+
+- **Learning the system from the system pays at every complexity, not only past a threshold.**
+  Even when the twin's physics is complete (strength 0), the twin must identify each installation
+  (its gravity, belt speed, friction) online from a second of observations, while a model trained
+  on the installation has it built in. The prediction of a crossover was wrong in the direction
+  that strengthens the thesis's step 4.
+- **The value of learning from the system grows with complexity.** The twin's error triples
+  (16 to 47 mm). The headroom that ground truth on the system would give (oracle against twin) grows
+  from 6.7 to 15.2 mm. Self-training from observations alone harvests about half of it at low
+  complexity and about 40 % at the highest.
+- **A system-trained model is a specialist.** Self-training and even the oracle (truth, same data)
+  are much worse than the twin on new installations (53-66 mm). With 4 installations to learn from,
+  more labels do not buy generality; diversity would.
+- **Anchored self-training is the only arm never worse than the twin anywhere.** It improves on the
+  twin on its own system (1.4-5.5 mm) and, increasingly with complexity, on systems it never saw
+  (up to 5.1 mm): it learned something general about the unmodelled effects. The free specialist is
+  better on its own system by 0.5-3 mm.
+- **So the ideal model is structured:** anchored to simulated physics for generality, specialized by
+  self-training for its own system. E2 and E3 test how to have both.
+
+**The tension with the real rig, and the next axis.** On the real rig, self-training on real data
+did not beat the simulation-trained model's median; in E1 it beats the twin on its own system. The
+obvious difference is the observation budget: E1 gives self-training 4,000 trajectories (about 3.3
+hours of observed motion), the real rig gave 71 tracks (about 4.5 minutes). E1b sweeps the budget
+(30 to 1,000 trajectories per installation) to find where self-training starts to pay, and so how
+much real observation a deployment needs.
