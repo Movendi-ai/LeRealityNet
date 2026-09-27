@@ -3,6 +3,8 @@
 *Working draft, 27 Sep 2026. Numbers from LeRealityNet (see `../notes/evidence.md`). Sections
 marked [E1], [E2] or [E3] wait on the experiments in `../experiments/plan.md`.*
 
+*Citations are keys into `refs.md`.*
+
 ## Abstract
 
 Physical AI is increasingly trained on synthetic data, and complex installations are increasingly
@@ -40,12 +42,13 @@ this rail's worn spot. The first kind is universal and compact. The second is pa
 and changes over time.
 
 The field's two main sources of training data map onto these two kinds unevenly. Simulation is
-excellent at the laws. We understand them well, they have few parameters, and we can generate them
+excellent at the laws, and training on it, widened by randomization, is how much of robotics now
+crosses the reality gap [Tobin2017, Peng2018, NVIDIA2025]. We understand them well, they have few parameters, and we can generate them
 one at a time, with exact labels, in any quantity and any configuration we choose. Real data is
 expensive and unlabelled, but it is the only source that contains the system as it actually is.
 
 The prevailing strategy for complex installations is to extend simulation to the whole system: to
-build a digital twin. We argue that this strategy fails in a predictable way. A twin is a designed
+build a digital twin [Grieves2017]. We argue that this strategy fails in a predictable way. A twin is a designed
 artefact. Its fidelity to the laws it models can be high, but its fidelity to the system is limited
 by what its designers modelled, and that limit tightens as the system grows. The resulting errors
 are systematic. More twin data does not average them out; it teaches them.
@@ -83,7 +86,8 @@ them: they infer them from the last half second of motion. Three properties make
   A training set can give each law the coverage it needs: every friction value, every bounce
   angle, far more rolling than a real belt would ever show.
 - **They are compact.** A few parameters span the whole family, so randomizing them covers every
-  installation the model will meet.
+  installation the model will meet. People appear to carry such a simulator of them, run with
+  noisy parameters, for their own intuitive physics [Battaglia2013].
 
 The system is everything else. A belt surges when its motor is loaded and stalls when a crate
 catches. A spill leaves a sticky patch in one place, wear a slippery one in another. A batch of
@@ -121,7 +125,8 @@ benchmark sees the loss.
 
 Validation is the opposite case. Over 25 models never trained on real data, the standard synthetic
 benchmark ranks models only weakly the way the real test does (Spearman +0.48). A benchmark cut to
-the deployment's objects ranks them well (+0.83); spheres alone give +0.74. Hence **validate
+the deployment's objects ranks them well (+0.83); spheres alone give +0.74. The measure is Kadian
+et al.'s sim-to-real correlation, applied here to learned dynamics [Kadian2020]. Hence **validate
 narrow, train broad.**
 
 ## 4. The limits of synthetic data: complexity and the digital twin
@@ -146,6 +151,12 @@ real system its error has a floor set, roughly, by what the twin got wrong:
   them requires the very observations of the system that a twin was meant to replace.
 - **The errors are systematic.** A missing effect is missing in every trajectory the twin
   generates. More twin data does not average it out; it teaches it.
+
+Validating a twin against the system it stands for is itself recognized as an open problem
+[Hua2022]. Randomizing the twin's parameters widens what it covers [Tobin2017, Peng2018], but only
+along the axes its designers wrote down; it cannot randomize an effect that is not in the model.
+The reality gap was first described as exactly this: a simulator's missing detail, which noise can
+mask but not supply [Jakobi1995].
 
 The floor is a bias. It does not shrink with data, so the twin-trained model's error stays flat in
 the amount of synthetic data and grows with the unmodelled part of the system.
@@ -196,6 +207,11 @@ sees.
 The observation it learns from is consistent with the system by construction: nobody designed it.
 Its failures are of another kind than the twin's. They come from variance, not bias.
 
+Learning a process model through the filter it runs in has precedents [Haarnoja2016,
+Revach2022], as does learning physics from a robot's own interaction [Agrawal2016] and updating a
+model on unlabelled data at deployment through a self-supervised task [Sun2020]. What the loop adds
+is that the self-supervised task is the deployment's own: forecasting the next observation.
+
 ### 5.2 Why unstructured self-training learns the session
 
 A model that self-trains from scratch must learn `f_L` and `f_S` from the same few observations,
@@ -238,6 +254,12 @@ Put each kind of knowledge where its data source is strong:
 - **The boundary is enforced by the architecture, not left to the optimizer.** An unstructured
   objective cannot tell laws from session; the structure has to.
 
+Hybrid models that keep known physics and learn only its remainder already exist
+[Ajay2018, Zeng2020, Yin2021, Heiden2021, Rackauckas2020]. APHYNITY [Yin2021] makes the physical
+part explain as much as it can before the network takes the rest, which is the principle above
+stated as an objective. What this paper adds is where the remainder is learned from: the system
+itself, online, without labels.
+
 In the terms of section 4.1: the structured model inherits the twin's zero variance on `f_L` and
 the self-trained model's zero bias on `f_S`. Its remaining error is the variance of estimating a
 small `f_S` from the observations available, which falls as the system keeps running.
@@ -247,13 +269,14 @@ small `f_S` from the observations available, which falls as the system keeps run
 From smallest to largest, the parts a model might be allowed to learn about its system:
 
 1. **Its noise scales:** how much to trust its own predictions and its sensor, on this system.
-   This is the adaptation that worked in LeRealityNet.
+   This is the adaptation that worked in LeRealityNet. Adapting only a small set of parameters at
+   deployment is also what makes test-time adaptation stable in vision [Wang2021].
 2. **Its measurement model:** the sensor's bias and drift on this rig.
 3. **A system latent:** a few numbers inferred online and carried in the loop's state, such as the
    belt's current speed or the patch map.
 4. **A residual head** on the frozen physics, fed by the system latent.
 5. **All weights, anchored** to the simulation-trained ones (a quadratic or Fisher-weighted
-   penalty).
+   penalty [Kirkpatrick2017]).
 6. **All weights, free.** This is what hurt in LeRealityNet.
 
 The prediction is that the best choice is small and structured (1-4), and that the free arm is the
@@ -271,7 +294,33 @@ analysis:
   predicted distribution (a hand, a collision) is a signal to flag, and at most a slow update to the
   system part, never a gradient on the laws.
 
-## 7. Limits and open questions
+## 7. Related work
+
+- **Crossing the reality gap.** Domain randomization [Tobin2017] and dynamics randomization
+  [Peng2018] train on a widened simulator so that reality looks like one more draw. They assume the
+  simulator's parameters span reality; our argument is that for the system part of a complex
+  installation they do not, and cannot be made to by randomization alone.
+- **Does simulation predict reality?** Kadian et al. [Kadian2020] measured the sim-to-real
+  correlation of navigation agents and made the simulator more predictive by tuning it. We measure
+  it for learned dynamics and find what makes a synthetic benchmark predictive: the deployment's
+  objects, far more than its sensor.
+- **Digital twins.** Twins were proposed to anticipate the emergent behaviour of complex systems
+  [Grieves2017]; their validation is an open problem [Hua2022, NASEM2024]. We add a learning view:
+  a twin used as training data transmits its errors as bias.
+- **Learned simulators and world models.** Interaction networks [Battaglia2016], graph network
+  simulators [SanchezGonzalez2020] and world models [Ha2018, Hafner2020, Bardes2024, NVIDIA2025]
+  learn dynamics from simulation or from video. They do not separate the laws from the system, and
+  that is the separation we argue a deployed model needs.
+- **Hybrid physics.** Residual physics [Zeng2020], simulators augmented with learned components
+  [Ajay2018, Heiden2021], APHYNITY [Yin2021] and universal differential equations
+  [Rackauckas2020] anchor known physics and learn the remainder, usually offline from labelled data.
+  We learn the remainder from the system's own observations, online.
+- **Adaptation at deployment.** Test-time training [Sun2020] and Tent [Wang2021] adapt a model on
+  unlabelled test data; continual learning guards against forgetting [Kirkpatrick2017]. The loop
+  gives physical AI a natural self-supervised task, and the laws-system split says which part may
+  adapt.
+
+## 8. Limits and open questions
 
 - **One task, one rig, one training session.** The real evidence comes from 24 recordings of one
   day, and the other-session check is a single track. The 243 recordings of 16-23 September would
@@ -283,14 +332,15 @@ analysis:
 - **No ground truth on real data.** The real score is against the next observation, so it includes
   measurement drift, and separating the two needs a tracked marker or a second sensor.
 - **Small models.** The process models have about 45k parameters. Whether large world models
-  trained on video blur the laws-system boundary, or learn it implicitly, is open.
+  trained on video [Bardes2024, NVIDIA2025] blur the laws-system boundary, or learn it implicitly,
+  is open.
 - **Where the boundary sits is our choice.** We drew it where physics is textbook and invariant.
   A system whose "laws" are themselves poorly understood (deformable, granular or fluid materials)
   moves the boundary, and with it the case for simulation.
 - **Safety.** A self-training system changes after deployment. It needs a record of what it
   learned, a way to roll back, and a surprise signal it does not train away.
 
-## 8. Conclusion
+## 9. Conclusion
 
 Synthetic data is the right teacher for what is universal: the laws have few parameters, are well
 understood, and can be simulated one at a time in the setup that suits training best. It is the
