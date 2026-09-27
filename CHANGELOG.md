@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Synthetic validation against real performance** (`lrn/sim2real.py`, `docs/sim2real.md`,
+  `docs/results_sim2real.md`, `docs/paper_proposal.md`). Every model is scored on the standard
+  synthetic benchmark, on a protocol-matched synthetic benchmark and on the real test takes. Over 24
+  models never trained on real data, the rank correlation with real is +0.47 for the standard
+  benchmark and +0.83 for the matched one; the deployment's objects carry most of it (ablation).
+  Training on real takes (`train --real`, `--sim-weight`, `--real-takes`) buys the tail, not the
+  median, and transfers worse out of session. **v4** (simulation and real takes, co-trained from
+  scratch) is not promoted: median 43-55 against 38-42 mm for v3. New training options:
+  `--sensor matched` (the real rig's noise, drift and rate) and `--scenes spheres-rails` (the
+  deployment's scenes only); neither beats v3.
 - **`python -m lrn.tracklets TAKE --save run.rrd`: every object of a take in Rerun**, with v3
   predicting on every frame. A view linking (`tracklets.VIEW`) keeps an object tracked where it is
   not a clean single cluster (merged, occluded, missed for up to 1.5 s): the track coasts

@@ -1,8 +1,32 @@
 # Paper proposal: does synthetic validation predict real performance for learned physical models?
 
-*Working title: **"Validating the simulator, not just the model: synthetic benchmarks, real
-recordings and learned dynamics for physical AI."** Draft, 27 Sep 2026. The numbers are in
+*Working title: **"Validate narrow, train broad: when synthetic benchmarks predict real performance
+for learned physical models."** Draft, 27 Sep 2026. The numbers are in
 [results_sim2real.md](results_sim2real.md) and the summary in [sim2real.md](sim2real.md).*
+
+## Draft abstract
+
+Physical AI is increasingly trained and selected on synthetic data, on the assumption that a
+model's synthetic score predicts its real one. We test that assumption on a small, fully open
+testbed: learned process models that forecast objects on a conveyor inside a Kalman loop. The
+models are trained in simulation, on unlabelled real recordings, or on both, and evaluated on
+held-out real recordings from a four-camera rig.
+
+Across 24 models never trained on real data, the standard synthetic benchmark ranks them only
+weakly the way the real test does (Spearman rho 0.47 [0.05, 0.74]), and it inverts whole
+architecture families. A benchmark matched to deployment ranks them well (0.83 [0.60, 0.93]). An ablation shows
+that the gain comes mostly from evaluating on the deployment's objects, not from matching the
+sensor, the camera rate or the closed loop, and that ground truth is not needed.
+
+Training tells the opposite story. Restricting training to the deployment's scenes does not help,
+and less synthetic data hurts on real recordings, a loss both synthetic benchmarks miss. Unlabelled
+real data from a single session, whether used alone, for fine-tuning or co-trained from scratch,
+improves the error tail but never the median, and transfers worse to another session. A real-only
+model learns a session prior within a few hundred steps, as well from 5 recordings as from 11.
+
+We conclude: validate narrow, train broad, and use the little real data you have to check the
+synthetic benchmark and tune a handful of numbers rather than to train. Code, simulator, models
+and harnesses are open.
 
 ## Motivation
 
@@ -21,6 +45,27 @@ LeRealityNet is a small enough testbed to answer both questions with controlled 
 laptop: one task (tracking and forecasting objects on a conveyor from fused stereo point clouds),
 a transparent simulator, a family of learned process models trained inside a Kalman loop, and real
 recordings from a four-camera rig with a held-out test split fixed before any training.
+
+## Findings so far (27 Sep 2026)
+
+1. **The standard synthetic benchmark ranks models only weakly the way reality does; a matched
+   one ranks them well.** Over 24 models never trained on real data: Spearman rho +0.47 [+0.05,
+   +0.74] for the standard benchmark, +0.83 [+0.60, +0.93] for the protocol-matched one. The standard benchmark
+   ranks whole architecture families backwards.
+2. **What makes a synthetic benchmark predictive is the deployment's objects.** Cutting the
+   standard benchmark to spheres alone (the real objects are round fruit) gives +0.74. The scene,
+   the sensor model, the camera rate and the closed loop add little on top, and ground truth is not
+   needed (scoring against observations ranks the same).
+3. **Validate narrow, train broad.** Training on the deployment's scenes only does not help. A
+   quarter of the synthetic data hurts on real takes (significantly for 2 of 3 seeds; a sixteenth
+   hurts too), although both synthetic benchmarks miss it. Synthetic validation is blind to training-data diversity.
+4. **Unlabelled real data from one session teaches that session.** Every way of training on real
+   takes (real only, fine-tuning, co-training from scratch) improves the tail (p90) and none the
+   median. All transfer worse to another session. Real-only models reach their best within a few
+   hundred steps, with 5 takes as well as 11: a session prior, not physics. Only the simulation-
+   trained model transfers (26-40 mm out of session, against 45-122 mm for every real-data arm).
+5. **The adaptation that works with little real data is one number:** the filter's noise scale,
+   tuned on real training takes.
 
 ## Research questions
 
@@ -59,7 +104,9 @@ recordings from a four-camera rig with a held-out test split fixed before any tr
   | sim, matched sensor | 16k, observed with the real rig's noise, drift and rate | - |
   | real only | - | 11 training takes, self-supervised |
   | sim, then real | 16k | fine-tuned on the training takes |
-  | sim + real (co-trained, from scratch) | 16k | self-supervised, weight 0.5 |
+  | sim + real (co-trained, from scratch) | 16k | self-supervised, weight 0.5 and 2 |
+  | sim, deployment scenes only | 16k spheres between rails | - |
+  | real only, fewer takes | - | 5 training takes |
 
   Checkpoints trained with real data are selected on 5 real validation takes (never the test
   takes), among those within 5 % of the best synthetic validation score.

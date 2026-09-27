@@ -19,47 +19,61 @@
     with the real centroid's measured noise and drift, run through the same loop, and scored against
     observations the way the real test is.
 
-## 1. The standard synthetic benchmark does not predict real performance; a matched one does
+## 1. The standard synthetic benchmark predicts real performance weakly; a matched one predicts it well
 
-Across 22 distinct models (7 families, 3 seeds each where available), Spearman's rank correlation
-with the real test median:
+The population is the 24 distinct models never trained on real data: 10 families, several seeds
+each, including the constant-velocity baseline. Spearman's rank correlation with the real test
+median:
 
 | synthetic benchmark | rho | 95 % interval (bootstrap over models) |
 |---|---|---|
-| standard, world v0 | +0.01 | [-0.43, +0.54] |
-| standard, world v1 | +0.38 | [-0.10, +0.74] |
-| **protocol-matched** | **+0.87** | **[+0.67, +0.94]** |
+| standard, world v0 | -0.11 | [-0.52, +0.36] |
+| standard, world v1 | +0.47 | [+0.05, +0.74] |
+| **protocol-matched** | **+0.83** | **[+0.60, +0.93]** |
 
 - **The standard benchmark ranks whole families backwards.** The recurrent models v2 and v2.1 beat
   the window MLPs v1 and v1.1 on it (7.6-9.9 against 11.0-14.5 mm), and are clearly worse on the
   real takes (57-89 against 44-50 mm). The matched benchmark gets them in the right order.
 - **The result is robust:**
-  - without the constant-velocity baseline and the diverged models: matched +0.88, standard +0.37;
-  - simulation-trained models only: matched +0.91, standard +0.32;
-  - leaving any one family out: matched +0.80 to +0.90, standard +0.05 to +0.55.
+  - without the constant-velocity baseline: matched +0.82, standard +0.48;
+  - leaving any one family out: matched +0.76 to +0.88, standard +0.23 to +0.58.
+- **What neither benchmark resolves:** differences inside one family of near-identical models (the
+  11 world v1 simulation models: matched +0.31, standard +0.40, intervals spanning zero). The
+  clearest case is less synthetic data (section 3): it scores like v3 on both benchmarks and is
+  worse on real takes.
+- **Models trained on real takes are outside what any synthetic benchmark can judge.** A real-only
+  model is the worst on every synthetic score and among the best on the same-session real test.
+  With them included (39 models), no synthetic score correlates (matched +0.17, standard -0.02).
 
 ## 2. What makes it predictive: the objects and scenes, more than the sensor
 
-Each ingredient of the matched benchmark was switched on one at a time:
+Each ingredient of the matched benchmark was switched on one at a time (same 24 models; the gain is
+the variant's rho minus the standard benchmark's, on the same bootstrap resamples):
 
 | synthetic benchmark | rho | gain over the standard benchmark (95 %) |
 |---|---|---|
-| standard (all scenes, open loop, 60 Hz, truth) | +0.38 | - |
-| standard, belt regime only (boxes and spheres) | +0.22 | [-0.46, +0.04] |
-| standard, spheres only (all regimes) | +0.72 | [+0.05, +0.70] |
-| matched scenes (spheres between rails), open loop, 60 Hz, truth | +0.80 | [+0.06, +0.82] |
-| + the loop, the 30 fps camera, the drift sensor (full matched) | +0.87 | [+0.17, +0.88] |
-| full matched, scored against ground truth | +0.86 | [+0.16, +0.87] |
+| standard (all scenes, open loop, 60 Hz, truth) | +0.47 | - |
+| standard, belt regime only (boxes and spheres) | +0.19 | [-0.65, -0.02] |
+| standard, spheres only (all regimes) | +0.74 | [+0.05, +0.55] |
+| matched scenes (spheres between rails), open loop, 60 Hz, truth | +0.79 | [-0.01, +0.69] |
+| + the loop, the 30 fps camera, the drift sensor (full matched) | +0.83 | [+0.05, +0.73] |
+| full matched, scored against ground truth | +0.84 | [+0.06, +0.74] |
 
-- **Most of the predictivity comes from evaluating on the deployment's objects and scenes.** The
-  real objects are round fruit rolling between rails. Validating on boxes, free flight and belt ends
-  (the standard mix) is what misleads.
-- **Matching the sensor and protocol adds a little on top** (+0.80 to +0.87).
+- **Most of the predictivity comes from evaluating on the deployment's objects.** The real objects
+  are round fruit. Restricting the standard benchmark to spheres alone takes rho from +0.47 to
+  +0.74. Restricting it to the belt regime (boxes included) makes it worse.
+- **Matching the scene, the sensor and the protocol adds a little on top** (+0.74 to +0.83).
 - **Ground truth is not the issue:** scoring against observations or against truth gives the same
   ranking.
 - **Practical rule:** before trusting a synthetic benchmark to choose a model, cut it to the
   deployment's object and scene distribution, and check its rank correlation on a handful of real
   recordings.
+
+![Synthetic scores against the real test](img/sim2real.png)
+
+*Each point is a model (blue: simulation only; purple: simulation and real takes; orange: real
+takes only; grey: constant velocity). Left: the standard synthetic benchmark. Right: the
+protocol-matched one. The rho in each title is for the models not trained on real data.*
 
 ## 3. Training on real takes against training on simulation
 
@@ -77,9 +91,14 @@ Checkpoints trained with real data are chosen on 5 real validation takes, never 
 | sim + real, co-trained from scratch (v4) | 43-55 / 124-138 | 49-122 | 4.7-5.0 |
 | v4 with real weight 2.0 (1 seed) | 67 / 157 | 79 | 5.5 |
 | sim, matched sensor (1 seed) | 40 / 136 | 45 | 7.0 |
-| sim, deployment scenes only (spheres between rails) | TBD | TBD | TBD |
-| sim, 4k trajectories (1 seed) | 56 / 147 | 34 | 4.5 |
-| sim, 1k trajectories (1 seed) | TBD | TBD | TBD |
+| sim, deployment scenes only (spheres between rails, 2 seeds) | 43-45 / 145-147 | 30-37 | 8.7-8.8 |
+| sim, 4k trajectories (3 seeds) | 41-56 / 147-167 | 29-34 | 4.5-4.9 |
+| sim, 1k trajectories | 50 / 138 | 28 | 4.8 |
+
+![Same session against another session, by training arm](img/sim2real_arms.png)
+
+*Each point is a model; the band is v3's three seeds. Arms trained on real takes (purple, orange) sit
+in or near the band on the same session, and move away from it on another session.*
 
 **v4 is not promoted.** The rule was set before training: a better real test median than v3, with
 the paired bootstrap interval below zero, and a synthetic score at most 5 % worse. v4 fails both:
@@ -106,12 +125,18 @@ What the comparison shows:
   and the best by far out of session (26-40 against 45-122 mm for every real-data arm). The
   simulator's fidelity matters: the same architecture trained on world v0 (no rotation, no rails)
   gets 57-69 mm.
-- **The amount of synthetic data matters more than the synthetic benchmark shows.** One seed
-  trained on a quarter of the trajectories (4k) scores like v3 on both synthetic benchmarks
-  (4.5 and 11.2 mm), but 56 mm on real takes. This is a single seed, so it needs confirming, but
-  it points to a blind spot in synthetic validation: data diversity.
+- **The amount of synthetic data matters more than the synthetic benchmark shows.** With a quarter
+  of the trajectories (4k, 3 seeds), the real median is 41-56 mm against 38-42 for v3, significantly
+  worse for two of the three seeds. With 1k trajectories it is 50 mm. On both synthetic benchmarks
+  these models score like v3 (standard 4.5-4.9 against 4.2-4.3 mm, matched 10.8-11.3 against
+  10.8-11.2 mm). This is a blind spot of synthetic validation: data diversity. Transfer out of
+  session is not clearly hurt (28-34 mm).
 - **A realistic sensor model in training is neutral** (1 seed): 40 against 38 mm, the interval
   spanning zero.
+- **Validate on the deployment's scenes; train on broad synthetic data.** Training only on the
+  deployment's scenes (spheres between rails, the same 16k trajectories) is no better than v3: 43-45
+  against 38-42 mm, both intervals spanning zero but leaning worse, and 30-37 mm out of session. What
+  makes a synthetic set predictive for validation does not make it better for training.
 
 ## Limits
 

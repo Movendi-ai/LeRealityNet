@@ -286,8 +286,8 @@ def correlations(rows: dict, real_key: str = "real_p50_mm", keep=None) -> dict:
 
 ARMS = [("constant velocity", "baseline", lambda n: n == "constant velocity"),
         ("sim v0 (v1-v2.1)", "sim", lambda n: n.split("/")[0] in ("v1", "v1.1", "v2", "v2.1")),
-        ("sim v1 (v3)", "sim", lambda n: n.startswith("v3/v3_s")),
         ("sim v1, shape-blind", "sim", lambda n: "shape_blind" in n),
+        ("sim v1 (v3)", "sim", lambda n: n.startswith("v3/v3_s")),
         ("sim v1, 4k trajectories", "sim", lambda n: "sim4k" in n),
         ("sim v1, 1k trajectories", "sim", lambda n: "sim1k" in n),
         ("sim v1, matched sensor", "sim", lambda n: "sensor" in n),
@@ -403,6 +403,34 @@ def report(rep: dict, md_path: Path, png_path: Path) -> None:
     fig.savefig(png_path, dpi=110)
 
 
+def arms_figure(rows: dict, png_path: Path) -> None:
+    """Per training arm, each model's real test p50 (same session) and out-of-session p50: the
+    session prior against transfer."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    extra = next((k for k in next(iter(rows.values())) if k.startswith("extra_")), None)
+    show = [a for a, _, _ in ARMS if any(arm_of(n) == a for n in rows)]
+    fam = {"baseline": "0.45", "sim": "#2a78d6", "sim+real": "#8a4fbf", "real": "#d6602a"}
+    fig, axes = plt.subplots(1, 2, figsize=(10, 0.42 * len(show) + 1.2), sharey=True)
+    for ax, key, title in ((axes[0], "real_p50_mm", "real test, same session: 0.5 s p50 (mm)"),
+                           (axes[1], extra, "another session (1 track): 0.5 s p50 (mm)")):
+        for y, a in enumerate(show):
+            vals = [(r[key]["p50_mm"] if isinstance(r[key], dict) else r[key]) for n, r in rows.items()
+                    if arm_of(n) == a and key in r]
+            ax.scatter(vals, [y] * len(vals), color=fam[ARMS_BY_NAME[a]], s=30, edgecolor="white", zorder=3)
+        v3 = [r[key]["p50_mm"] if isinstance(r[key], dict) else r[key] for n, r in rows.items()
+              if arm_of(n) == "sim v1 (v3)"]
+        ax.axvspan(min(v3), max(v3), color="#2a78d6", alpha=0.10, zorder=1)
+        ax.set_title(title, fontsize=10)
+        ax.grid(axis="x", alpha=0.25)
+    axes[0].set_yticks(range(len(show)))
+    axes[0].set_yticklabels(show, fontsize=9)
+    axes[0].invert_yaxis()
+    fig.tight_layout()
+    fig.savefig(png_path, dpi=110)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("takes")
@@ -425,7 +453,8 @@ def main() -> None:
         md = root / "docs" / "results_sim2real.md" if a.publish else OUT / "results" / "results_sim2real.md"
         png = root / "docs" / "img" / "sim2real.png" if a.publish else OUT / "results" / "sim2real.png"
         report(rep, md, png)
-        print(f"-> {md}, {png}")
+        arms_figure(rep["rows"], png.with_name("sim2real_arms.png"))
+        print(f"-> {md}, {png}, {png.with_name('sim2real_arms.png')}")
         return
     torch.set_grad_enabled(False)
     out = Path(a.out)
