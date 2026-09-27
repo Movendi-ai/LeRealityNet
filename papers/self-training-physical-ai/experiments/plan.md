@@ -22,6 +22,29 @@ while the models only ever see what a real deployment would give them.
   5. out-of-round objects that wobble and veer.
 
   c = 0 is world v1 itself. Each level adds effects.
+- **Built (27 Sep 2026): `lrn/reality.py`.** A session is one installation: belt, floor, gravity,
+  rails and friction are shared by all its trajectories, as on a real rig, and the hidden effects'
+  parameters are drawn per session. Complexity levels, each adding to the one before:
+  - c = 1, the machine: belt speed surges and stalls; friction patches along the belt;
+  - c = 2, the objects: out-of-round spheres wobble and veer as they roll;
+  - c = 3, people: an operator pushes objects back or holds them still, with a per-session habit.
+
+  A **strength** multiplier (0 to 1.5) scales every effect continuously, for a smooth sweep; at
+  strength 0 each level is exactly the installation's world v1 (tested). Object-object contact
+  (effect 4) needs several bodies per trajectory and waits for a later version.
+- **Calibration:** v3, trained on world v1, is the twin-trained model. Its ground-truth 0.5 s
+  forecast error (median over 3 sessions; constant velocity in brackets):
+
+  | strength | c = 1 | c = 2 | c = 3 |
+  |---|---|---|---|
+  | 0 | 6.2 (37) | 6.2 (37) | 6.2 (37) |
+  | 0.25 | 10.1 (44) | 10.8 (45) | 11.6 (51) |
+  | 0.5 | 14.6 (49) | 16.4 (51) | 18.2 (62) |
+  | 1 | 21.3 (60) | 25.9 (65) | 29.4 (79) |
+  | 1.5 | 26.1 (69) | 33.8 (76) | 37.5 (88) |
+
+  The twin-trained model degrades smoothly, up to 6 times, as the unmodelled part grows. E1 sweeps
+  strength at c = 3.
 - **The twin:** world v1 with domain randomization over its own parameters. It is the careful
   designer's best effort, blind to the extra effects. A "partial twin" variant models some effects
   with misspecified parameters, to vary twin fidelity separately from system complexity.

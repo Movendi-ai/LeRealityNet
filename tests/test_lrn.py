@@ -616,3 +616,23 @@ def test_matched_benchmark_and_sensor():
     err = (es.obs - es.pos).numpy()
     lag = np.corrcoef(err[:, 1:, 0].ravel(), err[:, :-1, 0].ravel())[0, 1]
     assert es.every == 2 and lag > 0.9
+
+
+def test_reality_effects_and_zero_strength():
+    """E1's reality: at strength 0 every hidden effect vanishes (complexity 3 gives exactly the
+    installation's world v1, complexity 0); at the reference strength the belt surges and stalls,
+    out-of-round spheres wander sideways more, and a held object stays still while the belt moves."""
+    from lrn import reality
+    base = reality.simulate(200, 0, session=1, seed=3)
+    none = reality.simulate(200, 3, session=1, seed=3, strength=0.0)
+    assert np.array_equal(base.pos, none.pos)
+    assert (base.scene[:, sim.S["vb"]] == base.scene[0, sim.S["vb"]]).all()     # one installation
+    c1 = reality.simulate(200, 1, session=1, seed=3)
+    assert c1.extras["belt_speed"].std() > 0.05 * c1.extras["belt_speed"].mean()
+    c2 = reality.simulate(200, 2, session=1, seed=3)
+    lat = lambda ep: np.median(np.abs(np.diff(ep.pos[:, :, 1], axis=1)).sum(1))   # noqa: E731
+    assert lat(c2) > 1.2 * lat(c1)
+    c3 = reality.simulate(400, 3, session=1, seed=3)
+    held = c3.extras["held"]
+    i, f = np.argwhere(held[:, 1:] & held[:, :-1])[0]
+    assert np.allclose(c3.pos[i, f + 1, :2], c3.pos[i, f, :2])
