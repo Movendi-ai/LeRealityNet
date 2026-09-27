@@ -68,6 +68,17 @@ This paper makes that argument precise and tests it.
 4. We give a recipe for structured self-training and test which parts of a model should learn from
    its own observations [E2, E3].
 
+![Figure 1](figures/fig1_schematic.png)
+
+*Figure 1 (schematic, not data). Forecast error on the real system against the part of the system
+a twin does not model. A model trained on the twin (blue) knows the laws exactly and inherits the
+twin's bias, which grows with what the twin leaves out and does not shrink with more twin data. A
+model self-trained on the system (orange) has no such bias, but learns the laws and the system from
+few observations, and its variance falls as observations accumulate (dashed), moving the crossover
+c\* toward simpler systems. A structured model (purple) takes the laws from simulation and learns
+only a small system part from the system, and is below both. Section 4 argues the twin's curve,
+section 5 the self-trained one, section 6 the structured one; E1 measures them (section 4.3).*
+
 ## 2. Two kinds of physical knowledge
 
 We call a piece of physical knowledge a **law** if its form holds across installations, with a
