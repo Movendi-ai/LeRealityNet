@@ -1,0 +1,108 @@
+# Paper proposal: does synthetic validation predict real performance for learned physical models?
+
+*Working title: **"Validating the simulator, not just the model: synthetic benchmarks, real
+recordings and learned dynamics for physical AI."** Draft, 27 Sep 2026. The numbers are in
+[results_sim2real.md](results_sim2real.md) and the summary in [sim2real.md](sim2real.md).*
+
+## Motivation
+
+Physical AI systems (robots, warehouse perception, world models) are increasingly trained on
+synthetic data, because real data with ground truth is expensive or impossible to get. Two questions
+decide whether that works, and they are usually answered by assumption:
+
+1. **Does a model's score on the synthetic benchmark predict its score in the real world?** If it
+   does not, every design decision taken on the synthetic benchmark (architecture, training recipe,
+   checkpoint) is taken blind.
+2. **What does real data add, and in what form?** Real recordings rarely come with ground truth.
+   They can be used to train (self-supervised), to adapt a synthetic model, to tune a few numbers,
+   or only to test.
+
+LeRealityNet is a small enough testbed to answer both questions with controlled experiments on a
+laptop: one task (tracking and forecasting objects on a conveyor from fused stereo point clouds),
+a transparent simulator, a family of learned process models trained inside a Kalman loop, and real
+recordings from a four-camera rig with a held-out test split fixed before any training.
+
+## Research questions
+
+- **RQ1 (predictivity).** Across many models, how well does the standard synthetic benchmark rank
+  them the way the real test does (Spearman's rank correlation, as in Kadian et al.'s sim-to-real
+  correlation coefficient)?
+- **RQ2 (what makes a synthetic benchmark predictive).** Does a synthetic benchmark that copies the
+  deployment protocol (the camera rate, a sensor model fitted to measured real statistics, the
+  closed loop, scoring against observations rather than truth) predict better than the standard
+  open-loop, ground-truth one?
+- **RQ3 (where real data helps).** Holding the architecture fixed, how do these compare on held-out
+  real recordings: synthetic only; real only (self-supervised, no labels); synthetic then real
+  (fine-tuning); synthetic and real together (co-training); synthetic with a realistic sensor
+  model; synthetic with one number tuned on real data?
+- **RQ4 (how much synthetic data).** How does real performance scale with the amount of synthetic
+  training data?
+
+## Experimental design (fixed before the results)
+
+- **Task and metric.** 0.5 s forecast of an object's centre, from the loop's state at every settled
+  frame, compared with the observation that then arrives (no ground truth on real data). The real
+  test set is 8 of the 24 recorded takes (every third by name, fixed before any training), 25 clean
+  single-object tracks; an out-of-session recording (another day, a moved rig) is reported
+  separately.
+- **Models.** One architecture family (a recurrent latent process model, about 60k parameters)
+  trained in the loop by a Gaussian likelihood, plus earlier architectures (window MLP, residual on
+  a parabola) and baselines (constant velocity). Every model gets its noise scale tuned the same way
+  on training data.
+- **Arms (RQ3, RQ4):**
+
+  | arm | synthetic data | real data |
+  |---|---|---|
+  | sim only (world v0, older simulator) | 16k trajectories | - |
+  | sim only (world v1: rotation, rails) | 16k | - |
+  | sim only, less data | 1k / 4k | - |
+  | sim, matched sensor | 16k, observed with the real rig's noise, drift and rate | - |
+  | real only | - | 11 training takes, self-supervised |
+  | sim, then real | 16k | fine-tuned on the training takes |
+  | sim + real (co-trained, from scratch) | 16k | self-supervised, weight 0.5 |
+
+  Checkpoints trained with real data are selected on 5 real validation takes (never the test
+  takes), among those within 5 % of the best synthetic validation score.
+- **Decision rules.** A new model replaces the current one only if its real test median is better
+  with a paired bootstrap interval (over tracks) excluding zero, and its synthetic benchmark score
+  is no more than 5 % worse.
+
+## Expected contributions
+
+1. A measured answer, on a real task, to "does the synthetic benchmark rank models the way reality
+   does", and which properties of the benchmark make it predictive.
+2. A controlled comparison of the ways to use unlabelled real recordings with a synthetic training
+   pipeline, including the negative results (what did not help, and why).
+3. An open, laptop-scale testbed (simulator, loop, models, real recording format, harnesses) that
+   university labs can extend: new models, new simulators, new real data in the same format.
+
+## Related work (to expand)
+
+- **Reality gap and domain randomization:** Jakobi et al. 1995 (noise and the reality gap in
+  evolutionary robotics); Tobin et al. 2017 (domain randomization); system identification versus
+  randomization for sim-to-real transfer.
+- **Sim-to-real predictivity:** Kadian et al. 2020 ("Sim2Real predictivity", the sim-to-real
+  correlation coefficient in embodied navigation), the closest methodological precedent; this work
+  applies the question to learned dynamics and asks what makes a benchmark predictive.
+- **Learned physical simulators:** interaction networks (Battaglia et al. 2016); graph network
+  simulators (Sanchez-Gonzalez et al. 2020); world foundation models for physical AI.
+- **Learning inside a filter:** backprop Kalman filters (Haarnoja et al. 2016); KalmanNet (Revach
+  et al. 2022). Here the process model is trained through the filter it runs in, on synthetic
+  truth and on real observations alone.
+
+## Limits to state up front
+
+- One task, one rig, one site; 24 + 1 real takes; objects are round fruit.
+- No real ground truth: the real score uses the next observation, so measurement drift is part of
+  the error. A marker or a second sensor would separate the two.
+- The protocol-matched benchmark's sensor model is fitted on the same session's training takes (no
+  test takes), which is legitimate but favours this session.
+
+## Plan to submission
+
+1. More real data (the 16-23 Sep takes, 243 clean single-object recordings) to tighten the
+   intervals and test RQ3 at 10x the real data.
+2. Ground truth on a subset (a tracked marker), to split forecast error from measurement drift.
+3. A second simulator (a physics engine, same scenes) to test RQ1 across simulators, not only
+   across models.
+4. Target venue: a robot learning or physical AI venue (CoRL, RA-L, or an ICRA workshop first).

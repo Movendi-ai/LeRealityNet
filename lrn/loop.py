@@ -155,7 +155,8 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
     with settle:                                               # settle on observed frames
         for k in range(1, WARMUP + 1):
             trk.predict(act(t0 + k))
-            trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool, device=hist.device))
+            trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool, device=hist.device),
+                        None if getattr(es, "R", None) is None else torch.full_like(hist[:, 0], es.R))
     b = len(traj)
     seen = torch.ones(b, SEG, dtype=torch.bool)
     ks = torch.arange(SEG)[None]
@@ -164,7 +165,10 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
         start = torch.randint(0, SEG, (b,), generator=gen)
         length = torch.randint(1, MAX_GAP + 1, (b,), generator=gen)
         seen &= ~(has[:, None] & (ks >= start[:, None]) & (ks < (start + length)[:, None]))
+    if getattr(es, "every", 1) > 1:                            # a slower camera: every other frame
+        seen &= (ks + t0[:, None].cpu() + WARMUP + 1) % es.every == 0
     seen = seen.to(hist.device)
+    R = None if getattr(es, "R", None) is None else torch.full_like(hist[:, 0], es.R)
     loss = 0.0
     for k in range(SEG):
         f = t0 + WARMUP + 1 + k
@@ -172,7 +176,7 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
         var = trk.P00 + 1e-8
         e = es.pos[traj, f] - trk.p
         loss = loss + (e * e / (2 * var) + 0.5 * torch.log(var)).mean()
-        trk.correct(es.obs_at(traj, f), seen[:, k])
+        trk.correct(es.obs_at(traj, f), seen[:, k], R)
     return loss / SEG
 
 

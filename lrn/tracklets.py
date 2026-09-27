@@ -62,6 +62,7 @@ class Linking:
 
 BENCHMARK = Linking()
 VIEW = Linking(max_miss=45, gate_max=0.15, min_frames=15, path_travel=True, max_top=0.30, leave_box=True)
+TRAIN = Linking(max_miss=45, gate_max=0.15, min_frames=15, path_travel=True, leave_box=True)  # VIEW, no hands
 
 
 @dataclass
@@ -458,6 +459,41 @@ def main() -> None:
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))
     print(f"-> {js.relative_to(OUT.parent)}")
+
+
+class RealData:
+    """Real training data for a process model, from the training takes only (the test takes and any
+    out-of-session take are never read): the fit takes' tracks as self-supervised sequences, and a
+    validation score on the other training takes (every third, as in the fine-tuning runs)."""
+
+    def __init__(self, takes: str | Path, shape: str = "sphere", q_scale: float = 8.0):
+        root = Path(takes)
+        names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
+        train, _ = split(names)
+        fit, val = split(train)
+        self.frames_of, tracks = {}, {}
+        for n in train:
+            tk = Take(root / n)
+            self.frames_of[n] = len(tk)
+            tracks[n] = extract(tk, n, link=TRAIN)
+            if n == names[0] or not hasattr(self, "geom"):
+                self.geom = (tk.belt_half if tk.rails else 0.0, tk.rail_h, tk.fps)
+        self.shape = 1.0 if shape == "sphere" else 0.0
+        self.fit_tracks = [t for n in fit for t in tracks[n]]
+        self.val_tracks = [t for n in val for t in tracks[n]]
+        self.seqs = sequences(self.fit_tracks, self.shape, *self.geom)
+        self.q_scale = q_scale
+        self.fit, self.val = fit, val
+
+    def __repr__(self) -> str:
+        return (f"real data: {len(self.fit_tracks)} fit tracks ({int(self.seqs.seen.sum())} observations, "
+                f"{len(self.fit)} takes), {len(self.val_tracks)} validation tracks ({len(self.val)} takes)")
+
+    def validate(self, net) -> float:
+        """The 0.5 s forecast p50 (mm) on the validation tracks, at a fixed noise scale."""
+        e = track_errors(self.val_tracks, self.frames_of, net, noise_kw("q_scale", self.q_scale),
+                         self.shape, *self.geom)
+        return summary(e)["p50_mm"]
 
 
 COLOURS = [(42, 120, 214), (230, 110, 40), (40, 170, 90), (200, 60, 160), (150, 110, 40), (90, 90, 220)]

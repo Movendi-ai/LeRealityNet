@@ -598,3 +598,21 @@ def test_view_linking_bridges_a_gap_and_predicts_every_frame(tmp_path, monkeypat
     run = tracklets.follow(kept[0], tk, load(CHECKPOINTS / "v3_s0.pt", torch.device("cpu")))
     span = range(int(kept[0].frames[0]) + 1, int(kept[0].frames[-1]) + 1)
     assert all(f in run["belief"] for f in span) and not any(run["observed"][f] for f in range(25, 35))
+
+
+def test_matched_benchmark_and_sensor():
+    """The protocol-matched synthetic set: spheres between rails on the belt, 30 fps; constant
+    velocity's 0.5 s errors against the observations are finite and a few mm to cm. The matched
+    sensor's observations drift slowly (their error is correlated from frame to frame) and the loop
+    sees every other frame."""
+    from lrn import sim2real
+    from lrn.tracklets import noise_kw
+    d = sim2real.matched_set(400, seed=3)
+    assert len(d["obs"]) > 10 and d["obs"].shape[1] == 60
+    assert (d["scene"][:, sim.S["shape"]] == 1).all() and (d["scene"][:, sim.S["rail_w"]] > 0).all()
+    e = sim2real.matched_errors(ConstantVelocity(), d, noise_kw("sigma_a", 3.0))
+    assert 0.002 < np.nanmedian(e) < 0.05
+    es = EpisodeSet(sim.simulate(50, seed=4, world="v1"), CPU, sensor="matched")
+    err = (es.obs - es.pos).numpy()
+    lag = np.corrcoef(err[:, 1:, 0].ravel(), err[:, :-1, 0].ravel())[0, 1]
+    assert es.every == 2 and lag > 0.9

@@ -29,7 +29,12 @@ class Batch:
 
 
 class EpisodeSet:
-    def __init__(self, ep: Episodes, device: torch.device, noise_seed: int | None = None):
+    def __init__(self, ep: Episodes, device: torch.device, noise_seed: int | None = None,
+                 sensor: str = "ideal"):
+        """sensor "matched": the real rig's measured statistics instead of the ideal sensor (white
+        noise, every frame): 1 mm white noise plus a slow drift (Ornstein-Uhlenbeck, 4 mm, 1 s), one
+        fixed draw; the loop sees every other frame (30 fps) and its filter assumes a 10 mm std, as on
+        real takes (lrn.sim2real's protocol-matched benchmark)."""
         self.device = device
         self.pos = torch.from_numpy(ep.pos).to(device)
         self.contact = torch.from_numpy(ep.contact).to(device)
@@ -41,7 +46,18 @@ class EpisodeSet:
         self.kick_dv = torch.from_numpy(np.asarray(kdv, np.float32)).to(device)
         # a fixed noise draw (val/test: every run scores the same observations); None = redraw per batch
         self.obs = None
-        if noise_seed is not None:
+        self.every, self.R = 1, None
+        if sensor == "matched":
+            rng = np.random.default_rng(0 if noise_seed is None else noise_seed)
+            a = np.exp(-1.0 / 60.0)
+            drift = np.empty_like(ep.pos)
+            drift[:, 0] = rng.normal(0, 0.004, drift[:, 0].shape)
+            for f in range(1, self.frames):
+                drift[:, f] = a * drift[:, f - 1] + np.sqrt(1 - a * a) * rng.normal(0, 0.004, drift[:, f].shape)
+            noisy = ep.pos + drift + rng.normal(0, 0.001, ep.pos.shape)
+            self.obs = torch.from_numpy(noisy.astype(np.float32)).to(device)
+            self.every, self.R = 2, 0.01 ** 2
+        elif noise_seed is not None:
             rng = np.random.default_rng(noise_seed)
             self.obs = self.pos + torch.from_numpy(
                 rng.normal(0, SIGMA_OBS, ep.pos.shape).astype(np.float32)).to(device)

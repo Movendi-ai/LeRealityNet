@@ -45,7 +45,14 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           hist_len: int = 32, loop_weight: float | None = None, fit_inputs: bool = False,
           residual: bool = True, arch: str = "latent", train_kicks: float = 0.0,
           actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2,
-          world: str = "v0", shape_blind: bool = False) -> dict:
+          world: str = "v0", shape_blind: bool = False, real: str | None = None,
+          real_weight: float = 0.5, real_batch: int = 64, sim_weight: float = 1.0,
+          sensor: str = "ideal") -> dict:
+    """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
+    self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
+    the checkpoint kept is the best on the real validation takes among those within 5 % of the best
+    simulated validation score. sim_weight 0: real data only (the simulated set is still built, for
+    its validation score, but not trained on; the checkpoint is the best on the real validation)."""
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -54,10 +61,16 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     # train_kicks > 0: that fraction of training trajectories receives one unphysical push, so the
     # model learns that the unexpected happens (the validation and test sets are unchanged)
     tr = EpisodeSet(sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8),
-                                 world=world), dev)
+                                 world=world), dev, sensor=sensor)
     vs = EpisodeSet(sim.simulate(n_val, seed=1, world=world), dev, noise_seed=101)
     world_v1 = world != "v0"                   # the model reads v1's geometry: shape and rails
     t_sim = time.time() - t0
+    rd = draw_real = None
+    if real:
+        from .selfsup import _sampler, loop_obs_nll, rollout_obs_nll
+        from .tracklets import RealData
+        rd = RealData(real)
+        print(rd, flush=True)
 
     gen = torch.Generator().manual_seed(seed)
     vgen = torch.Generator().manual_seed(12345)
@@ -76,25 +89,34 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: 1e-5 / lr + (1 - 1e-5 / lr) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
 
+    if rd is not None:
+        draw_real = _sampler(rd.seqs, torch.Generator().manual_seed(seed + 1000), real_batch)
     loop_batch = max(64, batch // 4)
     name = tag or f"{net.name}_s{seed}"
-    best, best_step, curve = float("inf"), -1, []
+    best, best_step, curve, states = float("inf"), -1, [], {}
     ckpt = OUT / "models" / f"{name}.pt"
     ckpt.parent.mkdir(parents=True, exist_ok=True)
     t1 = time.time()
     for step in range(1, steps + 1):
-        traj, t = tr.sample_index(batch, gen)
-        b = tr.batch(traj, t, horizon)
-        if actions:
-            mean, sig = rollout(net, b.hist, b.scene, horizon, b.act_hist, b.act_future)
-        else:
-            mean, sig = rollout(net, b.hist, b.scene, horizon)
-        loss = gaussian_nll(mean, sig, b.future)
-        if loop_weight > 0:
+        loss = torch.zeros((), device=dev)
+        if sim_weight > 0:
+            traj, t = tr.sample_index(batch, gen)
+            b = tr.batch(traj, t, horizon)
+            if actions:
+                mean, sig = rollout(net, b.hist, b.scene, horizon, b.act_hist, b.act_future)
+            else:
+                mean, sig = rollout(net, b.hist, b.scene, horizon)
+            loss = sim_weight * gaussian_nll(mean, sig, b.future)
+        if loop_weight > 0 and sim_weight > 0:
             lo, hi = tr.t_range
             lt = torch.randint(lo, tr.frames - 1 - WARMUP - SEG + 1, (loop_batch,), generator=gen)
             ltraj = torch.randint(0, tr.n, (loop_batch,), generator=gen)
-            loss = loss + loop_weight * loop_nll(net, tr, ltraj, lt, gen, actions=actions)
+            lt, ltraj = lt.to(dev), ltraj.to(dev)
+            loss = loss + sim_weight * loop_weight * loop_nll(net, tr, ltraj, lt, gen, actions=actions)
+        if draw_real is not None:
+            i, t, li, lt = draw_real()
+            loss = loss + real_weight * (rollout_obs_nll(net, rd.seqs, i, t)
+                                         + loop_obs_nll(net, rd.seqs, li, lt))
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -103,22 +125,40 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
         if step % eval_every == 0 or step == steps:
             p8, p30 = val_p50(net, vs, v_traj, v_t)
             score = math.sqrt(p8 * p30)
-            curve.append({"step": step, "loss": loss.item(), "val_h8_p50_mm": p8 * 1e3,
-                          "val_h30_p50_mm": p30 * 1e3})
+            point = {"step": step, "loss": loss.item(), "val_h8_p50_mm": p8 * 1e3,
+                     "val_h30_p50_mm": p30 * 1e3}
+            if rd is not None:
+                net.eval()
+                with torch.no_grad():
+                    point["real_val_p50_mm"] = rd.validate(net)
+                net.train()
+            curve.append(point)
             print(f"[{name}] step {step:6d} loss {loss.item():8.3f} val p50 h8 {p8 * 1e3:6.2f} "
-                  f"h30 {p30 * 1e3:6.2f} mm ({time.time() - t1:.0f} s)", flush=True)
-            if score < best:
+                  f"h30 {p30 * 1e3:6.2f} mm" + (f", real {point['real_val_p50_mm']:.1f} mm" if rd else "")
+                  + f" ({time.time() - t1:.0f} s)", flush=True)
+            meta = {"g_given": g_given, "width": width, "arch": arch, "actions": actions, "latent": latent,
+                    "world_v1": world_v1, "shape_blind": shape_blind, "hist_len": hist_len,
+                    "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual}
+            if rd is not None:                 # chosen at the end: every evaluated state is kept
+                states[step] = {k: v.detach().clone() for k, v in net.state_dict().items()}
+            elif score < best:
                 best, best_step = score, step
-                torch.save({"state": net.state_dict(), "g_given": g_given, "width": width, "arch": arch,
-                            "actions": actions, "latent": latent, "world_v1": world_v1,
-                            "shape_blind": shape_blind,
-                            "hist_len": hist_len, "fit_inputs": getattr(net, "fit_inputs", False),
-                            "residual": residual}, ckpt)
+                torch.save({"state": net.state_dict(), **meta}, ckpt)
+    if rd is not None:                         # best real score among states within 5 % of the best sim
+        sim_score = {c["step"]: math.sqrt(c["val_h8_p50_mm"] * c["val_h30_p50_mm"]) / 1e3 for c in curve}
+        ok = [c for c in curve if sim_weight == 0 or sim_score[c["step"]] <= 1.05 * min(sim_score.values())]
+        best_step = min(ok, key=lambda c: c["real_val_p50_mm"])["step"]
+        best = sim_score[best_step]
+        torch.save({"state": states[best_step], **meta}, ckpt)
+        print(f"[{name}] kept step {best_step}: sim {best * 1e3:.2f} mm, real "
+              f"{next(c for c in curve if c['step'] == best_step)['real_val_p50_mm']:.1f} mm", flush=True)
     report = {"name": name, "seed": seed, "g_given": g_given, "params": n_params(net),
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
               "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
               "train_kicks": train_kicks, "actions": actions, "init": init,
-              "mu_min": mu_min, "world": world,
+              "mu_min": mu_min, "world": world, "real": real and str(rd),
+              "real_weight": real_weight if real else None, "sim_weight": sim_weight,
+              "sensor": sensor,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,
@@ -161,6 +201,11 @@ def main() -> None:
     ap.add_argument("--shape-blind", action="store_true",
                     help="world v1 without telling the model each body's shape "
                          "(the ablation; rails still given)")
+    ap.add_argument("--real", help="a directory of recorded takes: also train on its training takes (no truth)")
+    ap.add_argument("--real-weight", type=float, default=0.5)
+    ap.add_argument("--sim-weight", type=float, default=1.0, help="0: train on the real takes only")
+    ap.add_argument("--sensor", default="ideal", choices=("ideal", "matched"),
+                    help="matched: train on the real rig's sensor statistics (drift, 30 fps, 10 mm R)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -169,7 +214,8 @@ def main() -> None:
               a.n_train, tag=a.tag, width=a.width, hist_len=a.hist, loop_weight=a.loop_weight,
               fit_inputs=a.fit_inputs, residual=a.residual, arch=a.arch, train_kicks=a.train_kicks,
               actions=a.actions, latent=a.latent, init=a.init,
-              mu_min=a.mu_min, world=a.world, shape_blind=a.shape_blind)
+              mu_min=a.mu_min, world=a.world, shape_blind=a.shape_blind, real=a.real,
+              real_weight=a.real_weight, sim_weight=a.sim_weight, sensor=a.sensor)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 
