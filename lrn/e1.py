@@ -1,0 +1,283 @@
+"""Experiment E1 (papers/self-training-physical-ai): when does a digital twin lose to self-training?
+
+    python -m lrn.e1 queue                                # the training jobs, one command per line
+    python -m lrn.e1 train --arm self --strength 1 --seed 0
+    python -m lrn.e1 eval                                 # every trained model -> out/results/e1.json
+    python -m lrn.e1 report [--publish]                   # the table and the figure
+
+Reality is lrn.reality at complexity 3, swept over the strength of its hidden effects; the twin is
+world v1 (lrn.sim), randomized. Four arms, one architecture (v3's):
+
+- A, twin: v3 as it is, trained on world v1 with truth. Nothing to train.
+- B, self: trained from scratch on reality's observations only (30 fps, the real rig's noise and
+  drift, no truth), by the self-supervised likelihood of the observations (lrn.selfsup).
+- C, anchored: v3 fine-tuned on reality's observations while still training on the twin's
+  (simulated observations mixed into every batch), early-stopped on held-out observations.
+- D, oracle: trained from scratch on reality with truth (the ceiling nobody has in practice).
+
+Data: 4 training sessions (installations), 1,000 observed trajectories each. Models are chosen on
+held-out observations of those sessions (never truth, except the oracle). Tests use ground truth:
+held-out trajectories of the training sessions ("same system") and 4 sessions never seen ("new
+system"). The score is the deployment's: the loop at 30 fps on noisy observations, the noise scale
+tuned on held-out observations, the 0.5 s forecast compared with the true position.
+
+Decision rules, fixed before the runs (experiments/plan.md, E1):
+- at strength 0, A is at least as good as B;
+- A's error grows faster with strength than B's, and B beats A somewhere in 0 < strength <= 1.5
+  (the crossover); if it never does, the claim is not supported in this form;
+- C is at least as good as the better of A and B at every strength, on the same system, and
+  transfers to a new system at least as well as A.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from . import reality, sim
+from .model import OUT, load
+from .selfsup import Sequences, _fill
+from .sim import S, Episodes
+from .sim2real import matched_errors
+from .tracklets import noise_kw
+
+STRENGTHS = (0.0, 0.5, 1.0, 1.5)
+COMPLEXITY = 3
+TRAIN_SESSIONS = (0, 1, 2, 3)
+NEW_SESSIONS = (100, 101, 102, 103)
+N_TRAIN, N_VAL, N_TEST = 1000, 150, 300            # trajectories per session
+SEEDS = (0, 1)
+ARMS = ("twin", "self", "anchored", "oracle")
+WHITE, DRIFT, TAU, SIGMA_R = 0.001, 0.004, 1.0, 0.01
+RESULTS = OUT / "results" / "e1.json"
+Q_GRID = (0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)     # wider than the real takes' grid: reality's effects
+                                                      # can call for far more process noise
+
+
+def concat(eps: list[Episodes]) -> Episodes:
+    keys = ("pos", "contact", "scene", "kick_frame", "kick_dv", "yaw", "omega")
+    return Episodes(**{k: np.concatenate([getattr(e, k) for e in eps]) for k in keys})
+
+
+def world(sessions, n: int, strength: float, split: str) -> Episodes:
+    """Reality's trajectories for these sessions; split picks the trajectories (disjoint seeds)."""
+    base = {"train": 1000, "val": 2000, "test": 3000}[split]
+    return concat([reality.simulate(n, COMPLEXITY, s, seed=base + s, strength=strength)
+                   for s in sessions])
+
+
+def geometry(scene: np.ndarray) -> np.ndarray:
+    """The scene columns a model may read (the physics hidden)."""
+    out = np.zeros_like(scene)
+    for k in sim.GEOMETRY:
+        out[:, S[k]] = scene[:, S[k]]
+    return out
+
+
+def observe(ep: Episodes, seed: int) -> dict:
+    """The rig's view of reality: every other 60 Hz frame (30 fps), 1 mm white noise plus a slow drift
+    (Ornstein-Uhlenbeck, 4 mm, 1 s). -> the loop's inputs at 30 fps (obs, truth, scene, sub) and the
+    self-supervised sequences on the 60 Hz grid (seqs)."""
+    rng = np.random.default_rng(seed)
+    truth = ep.pos[:, ::2].astype(np.float32)
+    a = np.exp(-1.0 / (30 * TAU))
+    drift = np.empty_like(truth)
+    drift[:, 0] = rng.normal(0, DRIFT, drift[:, 0].shape)
+    for f in range(1, truth.shape[1]):
+        drift[:, f] = a * drift[:, f - 1] + np.sqrt(1 - a * a) * rng.normal(0, DRIFT, drift[:, f].shape)
+    obs = (truth + drift + rng.normal(0, WHITE, truth.shape)).astype(np.float32)
+    scene = geometry(ep.scene).astype(np.float32)
+    n, f60 = ep.pos.shape[:2]
+    z = np.zeros((n, f60, 3), np.float32)
+    seen = np.zeros(f60, bool)
+    seen[::2] = True
+    z[:, ::2] = obs
+    z = _fill(z, seen)
+    seqs = Sequences(torch.from_numpy(z), torch.full(z.shape, SIGMA_R ** 2),
+                     torch.from_numpy(np.broadcast_to(seen, (n, f60)).copy()), torch.from_numpy(scene), 2)
+    return {"obs": obs, "truth": truth, "scene": scene, "sub": 2, "seqs": seqs}
+
+
+class RealityObs:
+    """Reality's training sessions as a self-supervised dataset (the interface of tracklets.RealData):
+    observation sequences to train on, and a validation score from held-out observations only."""
+
+    def __init__(self, strength: float, q_scale: float = 4.0):
+        self.strength = strength
+        self.fit = observe(world(TRAIN_SESSIONS, N_TRAIN, strength, "train"), seed=11)
+        self.val = observe(world(TRAIN_SESSIONS, N_VAL, strength, "val"), seed=12)
+        self.seqs = self.fit["seqs"]
+        self.q_scale = q_scale
+
+    def __repr__(self) -> str:
+        return (f"reality observations: strength {self.strength}, {len(TRAIN_SESSIONS)} sessions, "
+                f"{len(self.seqs)} trajectories")
+
+    def validate(self, net) -> float:
+        """The 0.5 s forecast p50 (mm) against held-out observations (no truth)."""
+        e = matched_errors(net, self.val, noise_kw("q_scale", self.q_scale), SIGMA_R)
+        return float(np.nanmedian(e)) * 1e3
+
+
+def tag(arm: str, strength: float, seed: int) -> str:
+    return f"e1_{arm}_st{strength:g}_s{seed}"
+
+
+def model_path(arm: str, strength: float, seed: int) -> Path:
+    if arm == "twin":
+        return Path("checkpoints/v3") / f"v3_s{seed}.pt"
+    return OUT / "models" / f"{tag(arm, strength, seed)}.pt"
+
+
+def train_arm(arm: str, strength: float, seed: int, steps: int | None = None) -> Path:
+    """steps: override the arm's number of steps (smoke tests)."""
+    from .train import train
+    name = tag(arm, strength, seed)
+    ev = 500 if steps is None else max(1, steps // 2)
+    if arm == "self":
+        train(seed=seed, steps=steps or 10000, world="v1", n_train=500, eval_every=ev,
+              real_data=RealityObs(strength), sim_weight=0.0, real_weight=1.0, real_batch=512, tag=name)
+    elif arm == "oracle":
+        train(seed=seed, steps=steps or 10000, world="v1", eval_every=ev,
+              train_episodes=world(TRAIN_SESSIONS, N_TRAIN, strength, "train"),
+              val_episodes=world(TRAIN_SESSIONS, N_VAL, strength, "val"), sensor="matched", tag=name)
+    elif arm == "anchored":
+        from .selfsup import fine_tune, from_sim
+        data = RealityObs(strength)
+        mix = from_sim(sim.simulate(2000, seed=0, world="v1"), noise=0.003, every=2)
+        fine_tune(str(model_path("twin", strength, seed)), data.seqs, steps=steps or 3000, batch=256, lr=3e-4,
+                  seed=seed, tag=name, validate=data.validate, every=250 if steps is None else ev, mix=mix,
+                  mix_weight=1.0)
+    else:
+        raise ValueError(f"nothing to train for arm {arm!r}")
+    return model_path(arm, strength, seed)
+
+
+def test_sets(strength: float) -> dict:
+    return {"val": observe(world(TRAIN_SESSIONS, N_VAL, strength, "val"), seed=12),
+            "same system": observe(world(TRAIN_SESSIONS, N_TEST, strength, "test"), seed=13),
+            "new system": observe(world(NEW_SESSIONS, N_TEST, strength, "test"), seed=14)}
+
+
+def evaluate(net, sets: dict) -> dict:
+    """The noise scale tuned on held-out observations; then, on each test set, the 0.5 s forecast
+    error against the truth (p50, p90) and against the observations (what a deployment can see)."""
+    scores = {g: float(np.nanmedian(matched_errors(net, sets["val"], noise_kw("q_scale", g), SIGMA_R)))
+              for g in Q_GRID}
+    q = min(scores, key=scores.get)
+    out = {"q_scale": q}
+    for name in ("same system", "new system"):
+        e = matched_errors(net, sets[name], noise_kw("q_scale", q), SIGMA_R, against="truth")
+        o = matched_errors(net, sets[name], noise_kw("q_scale", q), SIGMA_R, against="obs")
+        out[name] = {"truth_p50_mm": float(np.nanmedian(e)) * 1e3,
+                     "truth_p90_mm": float(np.nanquantile(e, 0.9)) * 1e3, "obs_p50_mm": float(np.nanmedian(o)) * 1e3,
+                     "per_track_mm": (np.nanmedian(e, axis=1) * 1e3).tolist()}
+    return out
+
+
+def evaluate_all() -> dict:
+    rep = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": {}}
+    torch.set_grad_enabled(False)
+    for st in STRENGTHS:
+        sets = None
+        for arm in ARMS:
+            for seed in SEEDS:
+                key, path = tag(arm, st, seed), model_path(arm, st, seed)
+                if key in rep["rows"] or not path.exists():
+                    continue
+                sets = sets or test_sets(st)
+                rep["rows"][key] = {"arm": arm, "strength": st, "seed": seed,
+                                    **evaluate(load(str(path), torch.device("cpu")), sets)}
+                r = rep["rows"][key]
+                print(f"{key:>28s}: same {r['same system']['truth_p50_mm']:6.1f} mm, "
+                      f"new {r['new system']['truth_p50_mm']:6.1f} mm (q {r['q_scale']})", flush=True)
+                RESULTS.parent.mkdir(parents=True, exist_ok=True)
+                RESULTS.write_text(json.dumps(rep))
+    return rep
+
+
+def queue() -> list[str]:
+    """Every training job not done yet (the longest first)."""
+    jobs = []
+    for arm in ("oracle", "self", "anchored"):
+        for st in STRENGTHS:
+            for seed in SEEDS:
+                if not model_path(arm, st, seed).exists():
+                    jobs.append(f"python -m lrn.e1 train --arm {arm} --strength {st:g} --seed {seed}")
+    return jobs
+
+
+def summary(rep: dict) -> dict:
+    """Per arm and strength: the mean over seeds of each test set's truth p50."""
+    out = {}
+    for r in rep["rows"].values():
+        d = out.setdefault(r["arm"], {}).setdefault(r["strength"], {"same": [], "new": []})
+        d["same"].append(r["same system"]["truth_p50_mm"])
+        d["new"].append(r["new system"]["truth_p50_mm"])
+    return out
+
+
+def report(rep: dict, md: Path, png: Path) -> None:
+    sm = summary(rep)
+    L = ["# E1: when does a digital twin lose to self-training?", "",
+         "Generated by `python -m lrn.e1 report` (see the module for the design and the decision rules). "
+         "Reality: `lrn.reality`, complexity 3, at each strength of its hidden effects. 0.5 s forecast "
+         "median error against the truth, in mm, in the loop at 30 fps on noisy observations; the mean "
+         "over seeds (the seeds' range in brackets).", "",
+         "| strength | " + " | ".join(f"{a}: same system" for a in ARMS) + " | "
+         + " | ".join(f"{a}: new system" for a in ARMS) + " |",
+         "|---|" + "---|" * (2 * len(ARMS))]
+    fmt = lambda xs: f"{np.mean(xs):.1f} [{min(xs):.1f}-{max(xs):.1f}]" if xs else "-"   # noqa: E731
+    for st in STRENGTHS:
+        cells = [fmt(sm.get(a, {}).get(st, {}).get(k, [])) for k in ("same", "new") for a in ARMS]
+        L.append(f"| {st:g} | " + " | ".join(cells) + " |")
+    md.write_text("\n".join(L) + "\n")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    col = {"twin": "#2a78d6", "self": "#d6602a", "anchored": "#8a4fbf", "oracle": "0.35"}
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    for ax, k, title in ((axes[0], "same", "the system it trained on"), (axes[1], "new", "a new system")):
+        for a in ARMS:
+            xs = [st for st in STRENGTHS if sm.get(a, {}).get(st)]
+            if xs:
+                ax.plot(xs, [np.mean(sm[a][st][k]) for st in xs], "o-", color=col[a], label=a,
+                        linestyle="--" if a == "oracle" else "-")
+        ax.set_title(title, fontsize=10)
+        ax.set_xlabel("strength of the effects the twin does not model")
+        ax.grid(alpha=0.25)
+    axes[0].set_ylabel("0.5 s forecast error vs truth, p50 (mm)")
+    axes[1].legend(frameon=False, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(png, dpi=110)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=("queue", "train", "eval", "report"))
+    ap.add_argument("--arm", choices=ARMS)
+    ap.add_argument("--strength", type=float)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--steps", type=int, help="override the arm's steps (smoke tests)")
+    a = ap.parse_args()
+    if a.cmd == "queue":
+        print("\n".join(queue()))
+    elif a.cmd == "train":
+        print(f"-> {train_arm(a.arm, a.strength, a.seed, a.steps)}")
+    elif a.cmd == "eval":
+        evaluate_all()
+    else:
+        rep = json.loads(RESULTS.read_text())
+        root = Path(__file__).resolve().parent.parent
+        md = root / "docs" / "results_e1.md" if a.publish else OUT / "results" / "results_e1.md"
+        png = root / "docs" / "img" / "e1.png" if a.publish else OUT / "results" / "e1.png"
+        report(rep, md, png)
+        print(f"-> {md}, {png}")
+
+
+if __name__ == "__main__":
+    main()

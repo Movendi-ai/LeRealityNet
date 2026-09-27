@@ -636,3 +636,17 @@ def test_reality_effects_and_zero_strength():
     held = c3.extras["held"]
     i, f = np.argwhere(held[:, 1:] & held[:, :-1])[0]
     assert np.allclose(c3.pos[i, f + 1, :2], c3.pos[i, f, :2])
+
+
+def test_e1_observation_and_evaluation():
+    """E1: reality seen by the rig (30 fps, drift) gives self-supervised sequences observed every other
+    60 Hz frame, and the twin's evaluation returns truth errors for both test sets."""
+    from lrn import e1, reality
+    from lrn.model import load
+    ep = e1.concat([reality.simulate(40, 3, s, seed=s, strength=1.0) for s in (0, 1)])
+    d = e1.observe(ep, seed=0)
+    assert d["obs"].shape == (80, 90, 3) and d["seqs"].seen[:, ::2].all() and not d["seqs"].seen[:, 1::2].any()
+    assert (d["scene"][:, sim.S["g"]] == 0).all()                   # the physics stays hidden
+    sets = {"val": d, "same system": d, "new system": d}
+    r = e1.evaluate(load("checkpoints/v3/v3_s0.pt", CPU), sets)
+    assert r["q_scale"] in e1.Q_GRID and 0 < r["same system"]["truth_p50_mm"] < 200

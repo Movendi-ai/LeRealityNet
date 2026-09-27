@@ -48,12 +48,15 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           actions: bool = False, latent: int = 64, init: str | None = None, mu_min: float = 0.2,
           world: str = "v0", shape_blind: bool = False, real: str | None = None,
           real_weight: float = 0.5, real_batch: int = 64, sim_weight: float = 1.0,
-          sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None) -> dict:
+          sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None,
+          train_episodes=None, val_episodes=None, real_data=None) -> dict:
     """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
     self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
     the checkpoint kept is the best on the real validation takes among those within 5 % of the best
     simulated validation score. sim_weight 0: real data only (the simulated set is still built, for
-    its validation score, but not trained on; the checkpoint is the best on the real validation)."""
+    its validation score, but not trained on; the checkpoint is the best on the real validation).
+    train_episodes, val_episodes, real_data: given datasets instead of the simulator's (lrn.e1:
+    another world's episodes with truth, and observation sequences with a validate(net) score)."""
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -61,7 +64,9 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     t0 = time.time()
     # train_kicks > 0: that fraction of training trajectories receives one unphysical push, so the
     # model learns that the unexpected happens (the validation and test sets are unchanged)
-    if scenes == "all":
+    if train_episodes is not None:
+        ep_tr = train_episodes
+    elif scenes == "all":
         ep_tr = sim.simulate(n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8), world=world)
     else:                                      # the deployment's scenes: spheres between guide rails
         ep_tr = sim.simulate(5 * n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8), world=world)
@@ -70,11 +75,16 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
         ep_tr = sim.Episodes(**{k: (v[keep] if isinstance(v, np.ndarray) else v) for k, v in vars(ep_tr).items()})
         print(f"training scenes: {len(keep)} spheres between rails", flush=True)
     tr = EpisodeSet(ep_tr, dev, sensor=sensor)
-    vs = EpisodeSet(sim.simulate(n_val, seed=1, world=world), dev, noise_seed=101)
+    vs = EpisodeSet(val_episodes if val_episodes is not None else sim.simulate(n_val, seed=1, world=world),
+                    dev, noise_seed=101)
     world_v1 = world != "v0"                   # the model reads v1's geometry: shape and rails
     t_sim = time.time() - t0
     rd = draw_real = None
-    if real:
+    if real_data is not None:
+        from .selfsup import _sampler, loop_obs_nll, rollout_obs_nll
+        rd = real_data
+        print(rd, flush=True)
+    elif real:
         from .selfsup import _sampler, loop_obs_nll, rollout_obs_nll
         from .tracklets import RealData
         rd = RealData(real, n_fit=real_takes)
@@ -164,8 +174,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
               "width": width, "hist_len": hist_len, "loop_weight": loop_weight,
               "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual, "arch": arch,
               "train_kicks": train_kicks, "actions": actions, "init": init,
-              "mu_min": mu_min, "world": world, "real": real and str(rd),
-              "real_weight": real_weight if real else None, "sim_weight": sim_weight,
+              "mu_min": mu_min, "world": world, "real": str(rd) if rd is not None else None,
+              "real_weight": real_weight if rd is not None else None, "sim_weight": sim_weight,
               "sensor": sensor, "scenes": scenes,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
