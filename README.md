@@ -247,8 +247,8 @@ point clouds, in a world that rotates, and on real recordings.
 
   The video at the top is made with `python -m lrn.tracklets TAKE --save run.rrd`.
 - **Does synthetic validation predict real performance?** (`lrn/sim2real.py`,
-  [docs/sim2real.md](docs/sim2real.md)). Over 24 models, the standard synthetic benchmark ranks
-  models only weakly like the real test does (Spearman +0.47); one matched to the deployment's
+  [docs/sim2real.md](docs/sim2real.md)). Over 25 models, the standard synthetic benchmark ranks
+  models only weakly like the real test does (Spearman +0.48); one matched to the deployment's
   objects and sensor ranks them well (+0.83). Training on unlabelled real takes improves the tail
   but not the median, and transfers worse to another session. A paper proposal is in
   [docs/paper_proposal.md](docs/paper_proposal.md).

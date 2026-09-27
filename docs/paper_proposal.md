@@ -12,8 +12,8 @@ testbed: learned process models that forecast objects on a conveyor inside a Kal
 models are trained in simulation, on unlabelled real recordings, or on both, and evaluated on
 held-out real recordings from a four-camera rig.
 
-Across 24 models never trained on real data, the standard synthetic benchmark ranks them only
-weakly the way the real test does (Spearman rho 0.47 [0.05, 0.74]), and it inverts whole
+Across 25 models never trained on real data, the standard synthetic benchmark ranks them only
+weakly the way the real test does (Spearman rho 0.48 [0.12, 0.74]), and it inverts whole
 architecture families. A benchmark matched to deployment ranks them well (0.83 [0.60, 0.93]). An ablation shows
 that the gain comes mostly from evaluating on the deployment's objects, not from matching the
 sensor, the camera rate or the closed loop, and that ground truth is not needed.
@@ -49,7 +49,7 @@ recordings from a four-camera rig with a held-out test split fixed before any tr
 ## Findings so far (27 Sep 2026)
 
 1. **The standard synthetic benchmark ranks models only weakly the way reality does; a matched
-   one ranks them well.** Over 24 models never trained on real data: Spearman rho +0.47 [+0.05,
+   one ranks them well.** Over 25 models never trained on real data: Spearman rho +0.48 [+0.12,
    +0.74] for the standard benchmark, +0.83 [+0.60, +0.93] for the protocol-matched one. The standard benchmark
    ranks whole architecture families backwards.
 2. **What makes a synthetic benchmark predictive is the deployment's objects.** Cutting the
@@ -58,7 +58,7 @@ recordings from a four-camera rig with a held-out test split fixed before any tr
    needed (scoring against observations ranks the same).
 3. **Validate narrow, train broad.** Training on the deployment's scenes only does not help. A
    quarter of the synthetic data hurts on real takes (significantly for 2 of 3 seeds; a sixteenth
-   hurts too), although both synthetic benchmarks miss it. Synthetic validation is blind to training-data diversity.
+   hurts in both seeds), although both synthetic benchmarks miss it. Synthetic validation is blind to training-data diversity.
 4. **Unlabelled real data from one session teaches that session.** Every way of training on real
    takes (real only, fine-tuning, co-training from scratch) improves the tail (p90) and none the
    median. All transfer worse to another session. Real-only models reach their best within a few

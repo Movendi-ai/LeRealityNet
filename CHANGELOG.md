@@ -5,7 +5,7 @@
 - **Synthetic validation against real performance** (`lrn/sim2real.py`, `docs/sim2real.md`,
   `docs/results_sim2real.md`, `docs/paper_proposal.md`). Every model is scored on the standard
   synthetic benchmark, on a protocol-matched synthetic benchmark and on the real test takes. Over 24
-  models never trained on real data, the rank correlation with real is +0.47 for the standard
+  models never trained on real data, the rank correlation with real is +0.48 for the standard
   benchmark and +0.83 for the matched one; the deployment's objects carry most of it (ablation).
   Training on real takes (`train --real`, `--sim-weight`, `--real-takes`) buys the tail, not the
   median, and transfers worse out of session. **v4** (simulation and real takes, co-trained from
