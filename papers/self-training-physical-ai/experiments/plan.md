@@ -99,18 +99,33 @@ while the models only ever see what a real deployment would give them.
 ## E2. Structured self-training: what should a model be allowed to learn about itself?
 
 LeRealityNet showed that naive self-training on one session hurts the median, while tuning one
-noise scale helps. E2 maps the space between the two.
+noise scale helps; E1 showed that self-training anchored to the twin's data is never worse than the
+twin. E2 maps the space between "adapt nothing" and "adapt everything".
 
-- **Adaptable parts, from smallest to largest:** the filter's noise scale; the measurement
-  noise; a per-system latent (a few numbers inferred online, like the belt speed); a residual head
-  on top of frozen physics; all weights with an anchor to the simulation-trained ones (L2 or
-  Fisher-weighted); all weights, free.
-- **Settings:** the real LeRealityNet recordings (same split as the paper's real test), and E1's
-  reality at c = 2.
-- **Decision rule:** the smallest part whose adaptation beats the frozen model on the median (with
-  a bootstrap interval below zero) and does not hurt transfer to a new session. The prediction is
-  that the answer is "small and structured", and that the free-weights arm is the worst on
-  transfer.
+- **Start and data:** every arm starts from the twin-trained model (v3) and adapts on observations
+  only (no truth), with early stopping on held-out observations. The noise scale is tuned on
+  held-out observations for every arm, as in E1, so "frozen" means weights frozen, noise tuned.
+- **Arms, from the smallest adaptable part to the largest:**
+  1. frozen (E1's twin);
+  2. + the measurement noise (tuned jointly with the noise scale on held-out observations);
+  3. output bias: the six biases of the output layer (a constant offset on the acceleration and its
+     log sigma), everything else frozen;
+  4. acceleration head: the output layer's acceleration rows, everything else frozen;
+  5. all weights with an L2 anchor to the twin's weights (strength 1 or 100, chosen on held-out
+     observations);
+  6. all weights with a data anchor: the twin's simulated observations mixed into every batch
+     (E1's anchored arm);
+  7. all weights, free.
+- **Settings:**
+  - E1's reality at complexity 3, strength 1 (the middle of E1's range; the plan said complexity 2,
+    changed before any E2 run to stay on E1's axis), 4 installations x 1,000 observed trajectories,
+    2 seeds; tests on the same system and on new systems, against the truth;
+  - the real LeRealityNet recordings (the fixed split; the other session as the transfer check).
+    Arms already run on real data are reused (noise scale, measurement noise, acceleration head,
+    free fine-tuning, co-training); arms 3 and 5 are new there.
+- **Decision rule:** the smallest arm that beats the frozen model on the same system (paired interval
+  below zero) and is not worse on new systems (paired interval not above zero). The prediction:
+  small and structured, and the free arm the worst on transfer.
 
 ## E3. Continual self-training across sessions
 
