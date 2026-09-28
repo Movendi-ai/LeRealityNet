@@ -235,6 +235,18 @@ E2c tests both at once.
   than v3 on the real test takes; identification kept the defaults (seed 0) or found implausible values
   and got worse (seed 1). See `../notes/evidence.md` ("E2c on the real recordings").
 
+### E2c on the real recordings with the parameters estimated directly (set before scoring)
+
+- **Estimates, from the training takes only, never fitted through the model:** gravity 9.81 m/s^2
+  (known); belt speed 0.165 m/s (the median of the tracks' median forward speed); restitution 0.22
+  (the median ratio of lateral speed after and before 30 rail contacts, on takes whose rails are
+  plausibly measured); rolling resistance 0.022 (the median deceleration of the speed relative to the
+  belt, divided by g, over 29 relaxations). Sliding friction cannot be estimated at 30 fps (a slip
+  resolves within one frame) and stays at the default 0.5.
+- **Arm:** the physics-given model (both seeds) reading these values, nothing identified.
+- **Prediction:** it beats v3 on the real test takes (paired interval below zero). The objects are
+  irregular plastic balls (not fruit, as earlier notes said).
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not
