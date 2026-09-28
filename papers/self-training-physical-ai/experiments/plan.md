@@ -278,15 +278,32 @@ seen yet, without forgetting the simulated physics.
   synthetic score is stable at 60-95 % above the twin's. Continual free self-training forgets
   progressively. See `../notes/evidence.md` ("E3").
 
-## E4. Real data at scale, and ground truth (replication)
+## E4. Real data from other days, and a new shape: eggs (set before the runs)
 
-- **More sessions:** the 243 clean single-object recordings of 16-23 September (several days,
-  one rig). Rerun the LeRealityNet comparison with a split by day, so "another session" is a real
-  test set rather than one track.
-- **Ground truth:** a tracked marker on a subset of objects, to separate forecast error from the
-  measured centre's drift, and to check E1's conclusions on the real rig.
-- **Decision rule:** the paper's real-data claims (tail, not median; worse transfer) are kept only
-  if they hold on the day-split test with intervals excluding zero.
+The 25 September session (irregular plastic balls, hand-pushed) gave one session and a single
+other-session track. The shared store holds clean single-object takes from other days, and a search
+by colour and shape found a second kind of object: **brown eggs** (tan brown, about 5 x 7 cm, elongated:
+principal-axis ratio 1.43 against 1.12 for a ball). Eggs are ellipsoids, which the simulator never
+produces (boxes and spheres only), so they test both transfer across days and a shape outside the
+training distribution.
+
+- **Data (fixed before any model is scored):** the clean single-object egg takes (brown, at least 90
+  object frames, horizontal extent at most 8 cm, travel at least 0.2 m): 16 Sep (60 takes), 17 Sep
+  (14), 22 Sep (3), 23 Sep (45). **Split by day:** train on 16 Sep, validate on 17 Sep, test on 23 Sep;
+  22 Sep is too small and is left out.
+- **Protocol:** the real-take benchmark's (benchmark linking, the noise scale tuned on the training
+  day, the 0.5 s forecast against the next observation, paired over tracks). The models are told the
+  object is a sphere (the closest shape they know).
+- **Arms:** constant velocity; v3; v3 fine-tuned on the training day's observations with the twin's
+  simulated observations mixed in (the data anchor); a model self-trained from scratch on the training
+  day's observations only; the physics-given model with gravity 9.81 and each day's belt speed
+  estimated directly from that day's tracks (the median forward speed).
+- **Predictions** (from the paper's conclusions):
+  1. v3 beats constant velocity on the test day (paired interval below zero);
+  2. the model self-trained on another day does not beat v3's median on the test day (interval not
+     below zero);
+  3. the data-anchored fine-tune is not worse than v3 on the test day (interval not above zero);
+  4. the physics-given model with the estimated belt speed ties or beats v3 (interval not above zero).
 
 ## Order
 
