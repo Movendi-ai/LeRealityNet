@@ -158,15 +158,27 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
 
 ## E3. Continual self-training across sessions
 
-A self-training model lives through many sessions. It should get better at the system without
-forgetting the physics or fitting the latest session.
+A self-training model lives through many installations. It should get better at systems it has not
+seen yet, without forgetting the simulated physics.
 
-- **Setup:** sessions arrive one at a time (E1 reality with hidden parameters redrawn per session;
-  later, the real multi-day recordings). After each, the model self-trains on it.
-- **Measures:** error on the next, unseen session (forward transfer); error on the synthetic
-  physics benchmark (forgetting); error on earlier sessions (backward transfer).
-- **Decision rule:** a self-training scheme counts as working if forward transfer improves
-  monotonically over the first 5 sessions and the physics benchmark stays within 5 % of its start.
+- **Setup (fixed before the runs):** 8 new installations (sessions 200-207) of E1's reality at
+  complexity 3, strength 1, arrive one after another; each gives 300 observed trajectories (E1b: enough
+  for self-training to pay), 100 held-out for early stopping and 200 with truth for testing. Early
+  stopping uses the fixed selection (each candidate at its best noise scale). 2 seeds (the twin's
+  seeds 0 and 1).
+- **Arms:** frozen (the twin); continual free (fine-tune the previous model on each new session);
+  continual anchored (the same with the twin's simulated observations mixed in); reset (fine-tune the
+  twin on each session alone, no memory).
+- **Measures after session k,** against the truth, the noise scale tuned on the evaluated session's
+  held-out observations: the same session; the next, unseen session (forward transfer); the earlier
+  sessions (backward transfer); the standard synthetic benchmark (forgetting the physics).
+- **Decision rule** (sharpened before the runs from "forward transfer improves monotonically", which
+  cannot be tested across different test sets): a continual scheme works if
+  1. its forward error on the next session beats the frozen twin's (paired interval below zero) from
+     the fourth session on;
+  2. its forward gain over the twin, averaged over sessions 5-7, is larger than over sessions 1-3;
+  3. its standard synthetic score stays within 5 % of the twin's.
+  The prediction: the continual anchored arm meets all three; the continual free arm fails 3.
 
 ## E4. Real data at scale, and ground truth (replication)
 
