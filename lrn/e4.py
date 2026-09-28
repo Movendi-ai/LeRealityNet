@@ -3,7 +3,8 @@
     python -m lrn.e4 TAKES_DIR --object eggs|balls     # -> out/results/e4_<object>.json
 
 Clean single-object takes of one kind, split by day (the takes' names carry the date): eggs train on
-16 Sep, validate on 17 Sep, test on 23 Sep; balls train on 22 Sep, validate on 16 Sep, test on 23 Sep. The real-take benchmark's protocol (lrn.tracklets: benchmark linking, the
+16 Sep, validate on 17 Sep, test on 23 Sep; balls train on 22 Sep, validate on 16 Sep, test on 23 Sep.
+The real-take benchmark's protocol (lrn.tracklets: benchmark linking, the
 noise scale tuned on the training day, the 0.5 s forecast against the next observation, paired over
 tracks); the models are told the object is a sphere. Arms: constant velocity; v3; v3 fine-tuned on the
 training day with simulated observations mixed in (data anchor, 2 seeds); a model self-trained from
@@ -124,7 +125,8 @@ def main() -> None:
     for seed in SEEDS:
         torch.set_grad_enabled(True)
         net, _ = fine_tune(str(CHECKPOINTS / f"v3_s{seed}.pt"), obs.seqs, steps=2000, batch=64, lr=1e-4, seed=seed,
-                           tag=f"e4_{a.object}_anchored_s{seed}", validate=obs.validate, every=250, mix=mix, mix_weight=1.0)
+                           tag=f"e4_{a.object}_anchored_s{seed}", validate=obs.validate, every=250, mix=mix,
+                           mix_weight=1.0)
         rep["rows"][f"v3, data-anchored fine-tune, s{seed}"] = score(net)
         torch.set_grad_enabled(True)
         train(seed=seed, steps=6000, world="v1", n_train=500, eval_every=250, real_data=obs, sim_weight=0.0,
