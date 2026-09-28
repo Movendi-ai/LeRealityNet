@@ -157,7 +157,8 @@ def _sampler(d: Sequences, gen: torch.Generator, batch: int):
 
 def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
               seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250,
-              mix: Sequences | None = None, mix_weight: float = 1.0, motion_only: bool = False) -> tuple:
+              mix: Sequences | None = None, mix_weight: float = 1.0, motion_only: bool = False,
+              mode: str = "all", anchor_l2: float = 0.0) -> tuple:
     """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
     validate: a function of the model -> a score (lower is better), evaluated before training and
     every `every` steps; the best state is kept (early stopping), the untouched model included.
@@ -165,20 +166,27 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
     (co-training: small real data does not make the model forget its physics).
     motion_only: train only the output rows that give the acceleration (a LatentNet's head); the
     memory, the hidden layers and the sigma rows stay frozen, so the model can change where it
-    predicts an object goes but not how sure it is."""
+    predicts an object goes but not how sure it is.
+    mode (E2): "all" (every weight), "motion" (as motion_only) or "bias" (only the output layer's six
+    biases: a constant offset on the acceleration and its log sigma). anchor_l2 > 0 adds
+    anchor_l2 * sum((w - w_start)^2) over the trained weights (an L2 anchor to the starting model)."""
+    if motion_only:
+        mode = "motion"
     torch.manual_seed(seed)
     net = load(init, torch.device("cpu")).train()
     ck = torch.load(init, map_location="cpu")
     params = list(net.parameters())
-    if motion_only:
+    if mode in ("motion", "bias"):
         last = net.head[-1]
         for p_ in net.parameters():
             p_.requires_grad_(False)
-        params = [last.weight, last.bias]
+        params = [last.weight, last.bias] if mode == "motion" else [last.bias]
         for p_ in params:
             p_.requires_grad_(True)
-            p_.register_hook(lambda g: torch.cat([g[:3], torch.zeros_like(g[3:])]))   # rows 3: sigma
-    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0 if motion_only else 1e-4)
+            if mode == "motion":
+                p_.register_hook(lambda g: torch.cat([g[:3], torch.zeros_like(g[3:])]))   # rows 3: sigma
+    start = [p_.detach().clone() for p_ in params] if anchor_l2 > 0 else None
+    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0 if mode != "all" or anchor_l2 > 0 else 1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: 0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
     gen = torch.Generator().manual_seed(seed)
@@ -198,6 +206,8 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         if draw_mix is not None:
             i, t, li, lt = draw_mix()
             loss = loss + mix_weight * (rollout_obs_nll(net, mix, i, t) + loop_obs_nll(net, mix, li, lt))
+        if start is not None:
+            loss = loss + anchor_l2 * sum(((p_ - s_) ** 2).sum() for p_, s_ in zip(params, start, strict=True))
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(params, 1.0)

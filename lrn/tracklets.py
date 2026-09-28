@@ -315,6 +315,9 @@ def main() -> None:
     ap.add_argument("--extra", nargs="*", help="out-of-session takes, scored with the same settings")
     ap.add_argument("--motion-only", action="store_true",
                     help="fine-tune only the acceleration output (sigma and memory frozen)")
+    ap.add_argument("--mode", choices=("all", "motion", "bias"), default="all",
+                    help="which weights fine-tuning may change (E2): all, the acceleration rows, the output biases")
+    ap.add_argument("--anchor-l2", type=float, default=0.0, help="L2 anchor to v3's weights (E2)")
     ap.add_argument("--load", nargs="*", help="already fine-tuned checkpoints to score (no training)")
     ap.add_argument("--cotrain", type=float, default=0.0,
                     help="also train on simulated world-v1 sequences, with this weight (0: real only)")
@@ -379,12 +382,14 @@ def main() -> None:
             mix = from_sim(sim.simulate(2000, seed=0, world="v1"), noise=0.003, every=round(60 / fps))
             print(f"co-training with {len(mix)} simulated world-v1 trajectories (weight {a.cotrain})",
                   flush=True)
+        suffix = ("_motion" if a.motion_only else "") + ("" if a.mode == "all" else f"_{a.mode}") + \
+            (f"_l2x{a.anchor_l2:g}" if a.anchor_l2 else "")
         for seed in range(a.seeds):
             torch.set_grad_enabled(True)
             _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=a.lr,
-                                seed=seed, tag=f"v3_real_selfsup{'_motion' if a.motion_only else ''}_s{seed}",
+                                seed=seed, tag=f"v3_real_selfsup{suffix}_s{seed}",
                                 validate=validate, mix=mix, mix_weight=a.cotrain or 1.0,
-                                motion_only=a.motion_only)
+                                motion_only=a.motion_only, mode=a.mode, anchor_l2=a.anchor_l2)
             models[f"v3 self-sup s{seed}"] = load(path, torch.device("cpu"))
     for path in a.load or []:                                  # fine-tuned earlier: score only
         models[Path(path).stem] = load(path, torch.device("cpu"))
@@ -452,7 +457,8 @@ def main() -> None:
            "tracks_train": len(train_tracks), "tracks_test": len(test_tracks),
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
            "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain,
-           "motion_only": a.motion_only, "filter_noise": a.filter_noise,
+           "motion_only": a.motion_only, "mode": a.mode, "anchor_l2": a.anchor_l2,
+           "filter_noise": a.filter_noise,
            "centroid_noise_estimate_mm": est * 1e3, "result": res,
            "extra": extra}
     js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
