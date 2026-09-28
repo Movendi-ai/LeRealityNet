@@ -146,4 +146,12 @@ rest, through a structure that keeps the laws intact.
   drifts to 1.6-2 times the twin's; free forgets progressively (23 to 48 mm); reset carries nothing
   forward. Caveat: the installations share little unmodelled structure. Paper: mixing simulation
   into adaptation slows forgetting but does not stop it; the laws need a harder boundary.
+- **E2c (prediction held; now the lead result of section 6):** v3's architecture trained in simulation
+  with the 5 physical parameters as inputs. With the parameters identified from observations (weights
+  frozen): -5.0 mm on the installations learned, -4.5 on new ones, better on both at once than any
+  other self-training. With the true parameters it matches the oracle on its own installations
+  (27.7 vs 27.2 mm) and keeps it on new ones (27.2 vs the oracle's 55.0). Reading: in this reality
+  what the twin lacked was mostly identification, not missing physics; the bias term of eq. (2) is
+  untested by a reality whose unmodelled effects are mostly random. E2c on the real recordings:
+  prediction fixed, pending.
 
