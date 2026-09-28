@@ -147,6 +147,21 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
 - **Possible extension (not committed):** a per-installation latent arm (a few numbers per
   installation, learned from its observations), which the analysis points to as the missing rung.
 
+## E1d. Does diversity, not labels, give system-trained models their generality?
+
+E1 found that models trained on 4 installations, the oracle with truth included, are much worse
+than the twin on new installations, and the paper says generality comes from diversity, not labels.
+That is an inference; E1d tests it.
+
+- **Design (fixed before the runs):** E1's self-trained and oracle arms at strength 1, trained on 16
+  installations (sessions 0-15) with 250 observed trajectories each: the same total as E1's 4 x
+  1,000. Tested on E1's 4 new installations (100-103) and on held-out trajectories of the training
+  installations (75 each). 2 seeds.
+- **Prediction:** both arms' new-system error falls by at least a third of its gap to the twin (E1:
+  self 53.6, oracle 55.0, twin 39.1 mm at strength 1), with paired intervals against the E1 versions
+  below zero. If it does not, the claim "generality comes from diversity" is not supported in this
+  form.
+
 ## E1c. Is the twin-trained model confidently wrong at runtime? (claim 4.3; no training)
 
 - **Measure:** for every E1 model at its tuned noise scale, the loop's normalized innovation squared
