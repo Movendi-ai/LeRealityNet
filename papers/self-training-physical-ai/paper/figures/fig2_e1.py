@@ -28,9 +28,9 @@ rows = json.loads((ROOT / "results" / "e1.json").read_text())["rows"].values()
 strengths = sorted({r["strength"] for r in rows})
 
 plt.rcParams.update({"font.family": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"],
-                     "font.size": 10, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
+                     "font.size": 8.5, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
                      "xtick.color": MUTED, "ytick.color": MUTED})
-fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.5), sharey=True)
+fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.0), sharey=True)
 for ax, key, title in ((axes[0], "same system", "(a) on the installations it learned from"),
                        (axes[1], "new system", "(b) on new installations")):
     for arm, label, col, ls in ARMS:
@@ -39,9 +39,9 @@ for ax, key, title in ((axes[0], "same system", "(a) on the installations it lea
         mean = np.array([np.mean(v) for v in vals])
         lo = mean - np.array([min(v) for v in vals])
         hi = np.array([max(v) for v in vals]) - mean
-        ax.errorbar(strengths, mean, yerr=[lo, hi], color=col, ls=ls, lw=2.0, marker="o", ms=6,
+        ax.errorbar(strengths, mean, yerr=[lo, hi], color=col, ls=ls, lw=1.6, marker="o", ms=4.5,
                     mfc=col, mec="white", mew=1.2, capsize=0, elinewidth=1.2, label=label)
-    ax.set_title(title, fontsize=10, color=INK, loc="left")
+    ax.set_title(title, fontsize=8.5, color=INK, loc="left")
     ax.set_xlabel("strength of the effects the twin does not model")
     ax.set_xticks(strengths)
     ax.grid(axis="y", color=GRID, lw=0.8)
@@ -50,8 +50,8 @@ for ax, key, title in ((axes[0], "same system", "(a) on the installations it lea
         ax.spines[side].set_visible(False)
 axes[0].set_ylabel("0.5 s forecast error against the truth, p50 (mm)")
 axes[0].set_ylim(0, 72)
-fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False, fontsize=8.5,
-           bbox_to_anchor=(0.5, -0.08), handlelength=2.6, columnspacing=1.6)
+fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False, fontsize=7.5,
+           bbox_to_anchor=(0.5, -0.15), handlelength=2.6, columnspacing=1.6)
 fig.tight_layout()
 out = Path(__file__).with_suffix("")
 for ext in ("png", "pdf"):

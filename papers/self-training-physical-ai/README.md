@@ -30,8 +30,9 @@ against real performance: [`docs/sim2real.md`](../../docs/sim2real.md); the numb
 
 - `paper/outline.md`: the paper's structure, claim by claim, with the evidence each claim has and
   the evidence it still needs.
-- `paper/main.tex`: the paper (LaTeX, natbib author-year). Build with `make` in `paper/` (latexmk)
-  or `make tectonic`; it also compiles as-is on Overleaf. Text still waiting on an experiment is
+- `paper/main.tex`: the paper (LaTeX, natbib author-year), and `paper/main.pdf`, the last build.
+  Build with `make` in `paper/` (Tectonic: `brew install tectonic`) or `make latexmk`; `make figures`
+  redraws the figures from the repository's results. It also compiles as-is on Overleaf. Text still waiting on an experiment is
   marked `\pending{...}` and renders in orange.
 - `paper/refs.bib`: the references, checked against publisher pages and arXiv; `% CHECK` comments
   name what is still to confirm.

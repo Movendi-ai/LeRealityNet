@@ -28,26 +28,26 @@ REAL_RIG = 90                                # about 4.5 minutes of one installa
 
 rep = json.loads((ROOT / "results" / "e1b.json").read_text())
 plt.rcParams.update({"font.family": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"],
-                     "font.size": 10, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
+                     "font.size": 8.5, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
                      "xtick.color": MUTED, "ytick.color": MUTED})
-fig, ax = plt.subplots(figsize=(7.2, 4.4))
+fig, ax = plt.subplots(figsize=(5.2, 3.35))
 ax.axhline(0, color=TWIN, lw=1.6)
-ax.text(1150, 0.35, "the twin", color=INK, fontsize=8.5, va="bottom", ha="right")
-ax.text(24, 2.9, "the twin is better", color=MUTED, fontsize=8.5, va="center")
-ax.text(1150, -9.9, "self-training is better", color=MUTED, fontsize=8.5, va="center", ha="right")
+ax.text(1150, 0.35, "the twin", color=INK, fontsize=7.5, va="bottom", ha="right")
+ax.text(24, 2.9, "the twin is better", color=MUTED, fontsize=7.5, va="center")
+ax.text(1150, -9.9, "self-training is better", color=MUTED, fontsize=7.5, va="center", ha="right")
 for st, col, mk, label in ((0.0, LOW, "o", "no hidden effects (strength 0)"),
                            (1.5, HIGH, "s", "the strongest hidden effects (strength 1.5)")):
     d = np.array([e1b_paired(rep, st, b) for b in E1B_BUDGETS])
-    ax.errorbar(E1B_BUDGETS, d[:, 0], yerr=[d[:, 0] - d[:, 1], d[:, 2] - d[:, 0]], color=col, lw=2.0,
-                marker=mk, ms=6.5, mfc=col, mec="white", mew=1.2, capsize=0, elinewidth=1.4, label=label)
+    ax.errorbar(E1B_BUDGETS, d[:, 0], yerr=[d[:, 0] - d[:, 1], d[:, 2] - d[:, 0]], color=col, lw=1.6,
+                marker=mk, ms=5, mfc=col, mec="white", mew=1.2, capsize=0, elinewidth=1.4, label=label)
     cross = next(b for b, row in zip(E1B_BUDGETS, d, strict=True) if row[2] < 0)
     y = d[list(E1B_BUDGETS).index(cross), 0]
-    ax.annotate(f"crossover: {cross} trajectories\n({cross * 3 / 60:g} min of motion)", (cross, y),
-                xytext=(cross * 1.25, y + 1.6) if st == 0 else (33, -8.6), color=INK,
-                fontsize=8.5, va="center", arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
+    ax.annotate(f"crossover:\n{cross} trajectories\n({cross * 3 / 60:g} min of motion)", (cross, y),
+                xytext=(cross * 1.1, y - 2.0) if st == 0 else (34, -8.2), color=INK,
+                fontsize=7.5, va="center", arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
 ax.axvline(REAL_RIG, color=MUTED, lw=0.8, ls=":")
 ax.text(REAL_RIG * 1.04, 3.3, "the real rig's budget: one\ninstallation, about 4.5 min\n(an indication, not a test)",
-        color=MUTED, fontsize=8, va="top")
+        color=MUTED, fontsize=7, va="top")
 ax.set_xscale("log")
 ax.set_xticks(list(E1B_BUDGETS))
 ax.set_xticklabels([f"{b}\n{b * 3 / 60:g} min" for b in E1B_BUDGETS])
@@ -59,7 +59,7 @@ ax.grid(axis="y", color=GRID, lw=0.8)
 ax.set_axisbelow(True)
 for side in ("top", "right"):
     ax.spines[side].set_visible(False)
-ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.36), ncol=2, frameon=False, fontsize=8.5)
+ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.38), ncol=2, frameon=False, fontsize=7.5)
 fig.tight_layout()
 out = Path(__file__).with_suffix("")
 for ext in ("png", "pdf"):
