@@ -55,7 +55,10 @@ We then test the second half with ground truth, in a controlled setting where a 
 plays reality and the simulator our models train on plays the twin. Contrary to the crossover we
 predicted, self-training on a system's observations beats the twin on that system at every level of
 unmodelled complexity, even at none, because the twin must identify each installation online; its
-lead grows with complexity, as the twin's bias does. It fails on other installations, and so does
+lead grows with complexity, as the twin's bias does. The crossover lives in the amount of
+observation instead: the budget at which self-training passes the twin falls with complexity, from
+about 15 minutes of motion per installation with no hidden effects to 1.5 minutes or less with the
+strongest. Self-training fails on other installations, and so does
 training on the system with ground truth: learning from one system makes a specialist. Only a
 twin-anchored model that self-trains on its system is never worse than the twin, and it is
 increasingly better on systems it never saw. We conclude that an ideal physical AI model trains
@@ -96,7 +99,8 @@ This paper makes that argument precise and tests it:
         recordings.
   \item We test the complex-system claims in a controlled study with ground truth, where we can dial
         the system's complexity. Its first result contradicts the crossover we predicted, and
-        sharpens the thesis (section~\ref{sec:crossover}).
+        sharpens the thesis (section~\ref{sec:crossover}); a sweep of the observation budget finds
+        where a crossover does happen (section~\ref{sec:budget}).
   \item We give a recipe for structured self-training and test which parts of a model should learn
         from its own observations \pending{E2, E3}.
 \end{enumerate}
@@ -109,7 +113,8 @@ This paper makes that argument precise and tests it:
   from. A model trained on the twin (blue) pays for identifying each installation online even when
   the twin is exact, then a bias that grows with what the twin leaves out. A model self-trained on
   the system (orange) has the installation built in and no bias; with many observations it is below
-  the twin everywhere, and only with few (dashed) is there a crossover $c^*$. (b)~On a new system, the
+  the twin everywhere, and only with few (dashed) is there a crossover $c^*$; figure~\ref{fig:e1b}
+  measures where it lies. (b)~On a new system, the
   self-trained model is a specialist. A structured model (purple, the aim) keeps the laws anchored to
   simulation and learns the system from the system: close to the specialist on its own system, at or
   below the twin elsewhere. Section~\ref{sec:limits} argues the twin's curves,
@@ -414,7 +419,7 @@ session. Two more obstacles appear on real data:
         improved the p90 and none the median.
 \end{itemize}
 
-\subsection{The observation budget}
+\subsection{The observation budget}\label{sec:budget}
 
 The controlled study gives self-training 4,000 observed trajectories, about 3.3 hours of motion over
 four installations. On the real rig it had 71 tracks, about 4.5 minutes of one installation, and it
@@ -428,7 +433,37 @@ fixed as a decision rule before testing it. Sweep the self-trained arm's budget 
 the smallest at which self-training's error is below the twin's, with a paired interval below zero.
 Both halves must hold: the twin wins at small budgets and self-training takes over at some budget;
 and the crossover budget is smaller at strength 1.5 than at strength 0.
-\pending{E1b: the observation budget}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{fig3_e1b.pdf}
+  \caption{The observation budget (data). Self-training's 0.5\,s forecast error minus the twin's, on
+  the installations it learned from, by the number of observed trajectories per installation (each
+  3\,s of motion), with no hidden effects and with the strongest. Paired over tracks (mean of 2
+  seeds), the median and its 95\,\% bootstrap interval; negative: self-training is better. The
+  pooled median over all forecasts disagrees at one point: with the strongest effects and 30
+  trajectories, self-training is 48.1\,mm against the twin's 47.4. The dotted line is the real
+  rig's budget, for orientation only.}
+  \label{fig:e1b}
+\end{figure}
+
+\paragraph{Half of the prediction holds.} With no hidden effects, the twin wins with 30 trajectories
+per installation (by 1.6\,mm [1.2, 2.1]), the two tie at 100, and self-training wins from 300, that
+is 15 minutes of motion per installation (figure~\ref{fig:e1b}). With the strongest effects,
+self-training already wins at 30 trajectories, the smallest budget we tested (by 3.0\,mm [2.0, 4.5]),
+so the twin never wins there and the first half fails as written. The second half holds: the
+crossover budget falls from 300 trajectories to 30 or fewer. At that last point the pooled median
+over all forecasts disagrees (48.1 against 47.4\,mm): self-training improves most tracks and fails
+badly on a few, so the crossover with the strongest effects sits around 30 trajectories rather than
+clearly below. Self-training also saturates sooner there: its error is flat from 100 trajectories on.
+
+\paragraph{What it means.} The essential part of the explanation survives: how much a model must
+observe of its system before learning from it pays falls with how much the system's twin leaves
+out, from about 15 minutes of motion per installation to 1.5 minutes or less. The real rig's budget,
+about 4.5 minutes of one installation, sits where the curve without hidden effects meets the twin,
+which would explain its tie. But the rig has an operator's hand in most recordings, so its
+unmodelled part is not small, and one installation instead of four, short tracks and real rather
+than simulated sensing may matter as much. Reconciling the two needs more real sessions.
 
 \section{Structured self-training}\label{sec:structured}
 
@@ -536,9 +571,11 @@ laws-system split says which part may adapt.
         16--23 September would turn that check into a day-split test set.
   \item \textbf{The controlled study went against our prediction, and our explanation is post hoc.}
         That the twin pays for identifying each installation online, and that the crossover lives in
-        the observation budget, came after the result. The budget sweep tests it
-        \pending{E1b}. The study also has only four installations to learn from, so whether
-        diversity buys a system-trained model its generality is untested.
+        the observation budget, came after the result. We then tested the second with a rule fixed
+        in advance: half held (the crossover budget falls with complexity), and half failed as
+        written (with the strongest effects the twin never won at the budgets we tested). The study
+        also has only four installations to learn from, so whether diversity buys a system-trained
+        model its generality is untested.
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
         richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
         with the unmodelled part, against a variance that falls with data), and it lets us dial the
@@ -563,7 +600,8 @@ teacher for what is particular, because a designed twin's errors are systematic 
 system, and because even an exact twin leaves each installation to be identified online. The
 particular is best learned from the system itself, through the loop the model already runs. In our
 controlled study, learning from a system's observations beat the twin on that system at every level
-of complexity; alone, it made a specialist, and only a model anchored to the laws while it learned its
+of complexity, and the observation it needed to do so fell as the twin's gaps grew; alone, it made a
+specialist, and only a model anchored to the laws while it learned its
 system was never worse than the twin anywhere.
 
 Validate narrow, train broad, anchor the laws, and let the system teach the rest: an ideal physical

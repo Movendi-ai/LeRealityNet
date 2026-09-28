@@ -89,7 +89,10 @@ itself, and keeps the two apart.
   at none (2.2 mm at strength 0, 7.3 mm at 1.5). Post-hoc explanation: the twin must identify each
   installation's values online (section 2 now counts those values as system knowledge). Revised
   claim: the crossover lives in the observation budget (the real rig's 71 tracks tied; E1's 4,000
-  trajectories won). Evidence needed: E1b.
+  trajectories won). E1b tested it with a rule fixed in advance: the crossover budget falls with
+  complexity (300 trajectories, 15 min of motion per installation, at strength 0; 30 or fewer at
+  1.5): holds. The twin wins at small budgets: holds at strength 0, fails at 1.5 (self-training
+  already wins at 30, the smallest budget; the pooled median disagrees there, 48.1 against 47.4 mm).
 - **Claim 5.5 (E1):** a system-trained model is a specialist. Self-trained and even oracle models
   are 53-66 mm on new installations against the twin's 12-48 mm.
 
