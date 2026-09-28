@@ -290,3 +290,26 @@ score 44-48 mm on the validation takes and remain worse on the test takes (free 
 session 96-113 mm; L2 41-46, 83-88; bias 40-41, 31-38). **So the flaw was not what misled early stopping
 on real data:** with 5 validation takes and 8 test takes from one session, fitting the validation takes
 does not carry over to the test takes. E2's conclusions stand; they are no longer provisional.
+
+## E1d (27-28 Sep 2026): does diversity, not labels, give system-trained models their generality?
+
+Source: [`docs/results_e1d.md`](../../../docs/results_e1d.md), [`results/e1d.json`](../../../results/e1d.json).
+E1's self-trained and oracle arms at strength 1 on 16 installations (250 observed trajectories each;
+the same total as E1's 4 x 1,000), on E1's new-system test set (paired with E1's models):
+
+| arm | new systems, 4 inst. | new systems, 16 inst. | paired 16 - 4 (mm) | own systems, 4 / 16 inst. |
+|---|---|---|---|---|
+| twin | 39.1 | - | - | 39.9 |
+| oracle | 55.0 | 41.4 | -10.5 [-12.4, -9.0] | 27.2 / 34.0 |
+| self-trained | 53.6 | 46.6 | -2.4 [-3.9, -1.2] | 35.2 / 42.7 |
+
+**The prediction, as set before the runs** (both arms' new-system error falls by at least a third of
+its gap to the twin, paired interval below zero): **holds.** The oracle closes almost all of its gap
+to the twin (13.6 of 15.9 mm); the self-trained arm closes half of its gap (7.1 of 14.5 mm), with one
+seed gaining 7.4 mm and the other not significantly.
+
+**What it means:** generality comes from the number of systems seen, not from labels: with truth
+and 16 installations, the model is nearly as general as the twin, which has seen thousands of
+randomized ones. Observation-only self-training gains less from the same diversity, and less
+reliably. The price is specialization: the same observation spread over more installations gives a
+worse model of each (own-system error 27 to 34 mm for the oracle, 35 to 43 mm self-trained).

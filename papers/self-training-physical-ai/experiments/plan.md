@@ -162,6 +162,9 @@ That is an inference; E1d tests it.
   below zero. If it does not, the claim "generality comes from diversity" is not supported in this
   form.
 
+- **Outcome (28 Sep 2026):** holds for both arms (oracle -10.5 mm, self-trained -2.4 mm on new
+  systems, paired). See `../notes/evidence.md` ("E1d").
+
 ## E1c. Is the twin-trained model confidently wrong at runtime? (claim 4.3; no training)
 
 - **Measure:** for every E1 model at its tuned noise scale, the loop's normalized innovation squared
