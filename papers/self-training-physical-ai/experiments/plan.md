@@ -221,6 +221,16 @@ E2c tests both at once.
   -4.5 on new ones; true physics -9.2 and -7.9, matching the oracle on its own systems). See
   `../notes/evidence.md` ("E2c").
 
+### E2c on the real recordings (set before the run)
+
+- **Arms:** the physics-given model (both seeds) with default parameters, and with its 5 parameters
+  identified from the real training takes' observations (the fit takes; early stopping on the
+  validation takes at each candidate's best noise scale; the weights frozen). v3 as the reference.
+  Scored like every real result: the fixed split's 8 test takes, the noise scale tuned on the training
+  takes, paired over tracks against v3; the other session (1 track) as an indication.
+- **Prediction:** identified beats v3 on the test takes (paired interval below zero) and is not worse
+  on the other session. If it does not, the controlled result does not carry over to this rig.
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not
