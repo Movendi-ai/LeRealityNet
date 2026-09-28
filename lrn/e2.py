@@ -42,8 +42,9 @@ STRENGTH = 1.0
 SEEDS = (0, 1)
 TRAINED = {"bias": dict(mode="bias", lr=3e-3), "head": dict(mode="motion", lr=1e-3),
            "l2_1": dict(mode="all", lr=3e-4, anchor_l2=1.0),
-           "l2_100": dict(mode="all", lr=3e-4, anchor_l2=100.0), "free": dict(mode="all", lr=3e-4)}
-LADDER = ("frozen", "+R", "bias", "head", "l2", "data anchor", "free")
+           "l2_100": dict(mode="all", lr=3e-4, anchor_l2=100.0), "free": dict(mode="all", lr=3e-4),
+           "memory": dict(mode="h0", lr=3e-3)}
+LADDER = ("frozen", "+R", "bias", "memory", "head", "l2", "data anchor", "free")
 SIGMA_GRID = (0.0025, 0.005, 0.01, 0.02, 0.04)
 RESULTS = OUT / "results" / "e2.json"
 RESULTS_FIXED = OUT / "results" / "e2f.json"
@@ -120,13 +121,33 @@ def evaluate_all() -> dict:
                 continue
             sets = sets or e1.test_sets(STRENGTH)
             net = load(str(path(arm, seed)), torch.device("cpu"))
-            rep["rows"][k] = {**e1.evaluate(net, sets), "val_obs_mm": e1_val(net, sets)}
+            rep["rows"][k] = ({**evaluate_memory(net, sets)} if arm == "memory"
+                              else {**e1.evaluate(net, sets), "val_obs_mm": e1_val(net, sets)})
             print(f"{k:>16s}: same {rep['rows'][k]['same system']['truth_p50_mm']:6.1f} mm, "
                   f"new {rep['rows'][k]['new system']['truth_p50_mm']:6.1f} mm", flush=True)
             results_path().parent.mkdir(parents=True, exist_ok=True)
             results_path().write_text(json.dumps(rep))
     results_path().write_text(json.dumps(rep))
     return rep
+
+
+def evaluate_memory(net, sets: dict) -> dict:
+    """E1's evaluation for E2b: on the training installations each track starts from its
+    installation's memory (the test sets hold the 4 installations in order); on new installations
+    from zero (the twin)."""
+    from .tracklets import noise_kw as nk
+    groups = {"val": torch.arange(len(e1.TRAIN_SESSIONS)).repeat_interleave(e1.N_VAL),
+              "same system": torch.arange(len(e1.TRAIN_SESSIONS)).repeat_interleave(e1.N_TEST), "new system": None}
+    net.h0_group = groups["val"]
+    scores = {g: float(np.nanmedian(matched_errors(net, sets["val"], nk("q_scale", g), e1.SIGMA_R))) for g in e1.Q_GRID}
+    q = min(scores, key=scores.get)
+    out = {"q_scale": q}
+    for name in ("same system", "new system"):
+        net.h0_group = groups[name]
+        e = matched_errors(net, sets[name], nk("q_scale", q), e1.SIGMA_R, against="truth")
+        out[name] = {"truth_p50_mm": float(np.nanmedian(e)) * 1e3, "truth_p90_mm": float(np.nanquantile(e, 0.9)) * 1e3,
+                     "per_track_mm": (np.nanmedian(e, axis=1) * 1e3).tolist()}
+    return out
 
 
 def e1_val(net, sets) -> float:

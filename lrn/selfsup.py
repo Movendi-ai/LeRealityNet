@@ -45,6 +45,7 @@ class Sequences:
     seen: torch.Tensor       # (N, F) bool
     scene: torch.Tensor      # (N, n_scene) geometry (the hidden physics columns are not used)
     every: int = 1           # observed every n-th frame (windows start on an observed frame)
+    group: torch.Tensor | None = None   # (N,) installation of each sequence (E2b's per-installation memory)
 
     def __len__(self) -> int:
         return len(self.z)
@@ -155,6 +156,14 @@ def _sampler(d: Sequences, gen: torch.Generator, batch: int):
     return draw
 
 
+def snapshot(net) -> dict:
+    """The model's state for early stopping, with E2b's starting memories when it has them."""
+    out = {k: v.clone() for k, v in net.state_dict().items()}
+    if getattr(net, "h0_table", None) is not None:
+        out["__h0"] = net.h0_table.detach().clone()
+    return out
+
+
 def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
               seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250,
               mix: Sequences | None = None, mix_weight: float = 1.0, motion_only: bool = False,
@@ -169,7 +178,8 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
     predicts an object goes but not how sure it is.
     mode (E2): "all" (every weight), "motion" (as motion_only) or "bias" (only the output layer's six
     biases: a constant offset on the acceleration and its log sigma). anchor_l2 > 0 adds
-    anchor_l2 * sum((w - w_start)^2) over the trained weights (an L2 anchor to the starting model)."""
+    anchor_l2 * sum((w - w_start)^2) over the trained weights (an L2 anchor to the starting model).
+    mode "h0" (E2b): every weight frozen; one starting memory per installation (d.group) is trained."""
     if motion_only:
         mode = "motion"
     torch.manual_seed(seed)
@@ -185,6 +195,12 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
             p_.requires_grad_(True)
             if mode == "motion":
                 p_.register_hook(lambda g: torch.cat([g[:3], torch.zeros_like(g[3:])]))   # rows 3: sigma
+    if mode == "h0":
+        for p_ in net.parameters():
+            p_.requires_grad_(False)
+        # a plain attribute, not a registered parameter: kept out of the state dict on purpose
+        object.__setattr__(net, "h0_table", torch.nn.Parameter(torch.zeros(int(d.group.max()) + 1, net.latent)))
+        params = [net.h0_table]
     start = [p_.detach().clone() for p_ in params] if anchor_l2 > 0 else None
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0 if mode != "all" or anchor_l2 > 0 else 1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(
@@ -197,12 +213,18 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
     if validate is not None:
         net.eval()
         with torch.no_grad():
-            best = (validate(net), 0, {k: v.clone() for k, v in net.state_dict().items()})
+            best = (validate(net), 0, snapshot(net))
         net.train()
         print(f"[{tag}] step     0 validation {best[0]:.2f}", flush=True)
     for step in range(1, steps + 1):
         i, t, li, lt = draw()
-        loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
+        if mode == "h0":
+            net.h0_group = d.group[i]
+            loss = rollout_obs_nll(net, d, i, t)
+            net.h0_group = d.group[li]
+            loss = loss + loop_obs_nll(net, d, li, lt)
+        else:
+            loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
         if draw_mix is not None:
             i, t, li, lt = draw_mix()
             loss = loss + mix_weight * (rollout_obs_nll(net, mix, i, t) + loop_obs_nll(net, mix, li, lt))
@@ -222,13 +244,16 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
             net.train()
             print(f"[{tag}] step {step:5d} validation {score:.2f}", flush=True)
             if score < best[0]:
-                best = (score, step, {k: v.clone() for k, v in net.state_dict().items()})
+                best = (score, step, snapshot(net))
     if validate is not None:
         print(f"[{tag}] kept step {best[1]} (validation {best[0]:.2f})", flush=True)
-        net.load_state_dict(best[2])
+        net.load_state_dict({k: v for k, v in best[2].items() if k != "__h0"})
+        if "__h0" in best[2]:
+            net.h0_table = best[2]["__h0"]
     path = OUT / "models" / f"{tag}.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({**{k: v for k, v in ck.items() if k != "state"}, "state": net.state_dict()}, path)
+    extra = {"h0_table": net.h0_table.detach().clone()} if mode == "h0" else {}
+    torch.save({**{k: v for k, v in ck.items() if k != "state"}, "state": net.state_dict(), **extra}, path)
     return net.eval(), path
 
 

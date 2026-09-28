@@ -114,6 +114,8 @@ class RealityObs:
         self.sessions = sessions
         self.fit = observe(world(sessions, budget, strength, "train"), seed=11)
         self.val = observe(world(sessions, n_val, strength, "val"), seed=12)
+        self.fit["seqs"].group = torch.arange(len(sessions)).repeat_interleave(budget)   # E2b
+        self.val_group = torch.arange(len(sessions)).repeat_interleave(n_val)
         self.seqs = self.fit["seqs"]
         self.q_scale = q_scale
 
@@ -123,6 +125,8 @@ class RealityObs:
 
     def validate(self, net) -> float:
         """The 0.5 s forecast p50 (mm) against held-out observations (no truth)."""
+        if getattr(net, "h0_table", None) is not None:        # E2b: each track its installation's memory
+            net.h0_group = self.val_group
         qs = Q_GRID if self.tune_q else (self.q_scale,)
         return min(float(np.nanmedian(matched_errors(net, self.val, noise_kw("q_scale", q), SIGMA_R)))
                    for q in qs) * 1e3

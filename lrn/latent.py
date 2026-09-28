@@ -74,7 +74,15 @@ class LatentNet(nn.Module):
     def name(self) -> str:                           # the release model is always "learned"
         return "learned_g" if self.g_given else "learned"
 
+    # E2b: a per-installation starting memory. h0_table (groups, latent) and h0_group (the group of
+    # each row of the next batch) are plain attributes (not in the state dict, so every checkpoint
+    # loads as before); without them a track starts from zero.
+    h0_table = None
+    h0_group = None
+
     def init_latent(self, n: int, device) -> torch.Tensor:
+        if self.h0_table is not None and self.h0_group is not None and len(self.h0_group) == n:
+            return self.h0_table[self.h0_group].to(device) + 0.0
         return torch.zeros(n, self.latent, device=device)
 
     def update_latent(self, h, innov, seen, p, v, scene, action=None):
