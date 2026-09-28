@@ -105,10 +105,11 @@ class RealityObs:
     """Reality's training sessions as a self-supervised dataset (the interface of tracklets.RealData):
     observation sequences to train on, and a validation score from held-out observations only."""
 
-    def __init__(self, strength: float, q_scale: float = 4.0, budget: int = N_TRAIN):
+    def __init__(self, strength: float, q_scale: float = 4.0, budget: int = N_TRAIN, tune_q: bool = False):
         """budget: observed trajectories per training session (E1b sweeps it); the validation set
-        does not change with it."""
-        self.strength = strength
+        does not change with it. tune_q: score each candidate at its best noise scale on the held-out
+        observations (the E2 rerun's fixed selection), instead of at the fixed q_scale (E1, E1b, E2)."""
+        self.strength, self.tune_q = strength, tune_q
         self.fit = observe(world(TRAIN_SESSIONS, budget, strength, "train"), seed=11)
         self.val = observe(world(TRAIN_SESSIONS, N_VAL, strength, "val"), seed=12)
         self.seqs = self.fit["seqs"]
@@ -120,8 +121,9 @@ class RealityObs:
 
     def validate(self, net) -> float:
         """The 0.5 s forecast p50 (mm) against held-out observations (no truth)."""
-        e = matched_errors(net, self.val, noise_kw("q_scale", self.q_scale), SIGMA_R)
-        return float(np.nanmedian(e)) * 1e3
+        qs = Q_GRID if self.tune_q else (self.q_scale,)
+        return min(float(np.nanmedian(matched_errors(net, self.val, noise_kw("q_scale", q), SIGMA_R)))
+                   for q in qs) * 1e3
 
 
 def tag(arm: str, strength: float, seed: int, budget: int = N_TRAIN) -> str:

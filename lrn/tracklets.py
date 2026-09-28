@@ -318,6 +318,9 @@ def main() -> None:
     ap.add_argument("--mode", choices=("all", "motion", "bias"), default="all",
                     help="which weights fine-tuning may change (E2): all, the acceleration rows, the output biases")
     ap.add_argument("--anchor-l2", type=float, default=0.0, help="L2 anchor to v3's weights (E2)")
+    ap.add_argument("--select-tuned", action="store_true",
+                    help="early stopping scores each candidate at its best noise scale (the E2 rerun)")
+    ap.add_argument("--results-name", default=None, help="write out/results/<name>.json instead")
     ap.add_argument("--load", nargs="*", help="already fine-tuned checkpoints to score (no training)")
     ap.add_argument("--cotrain", type=float, default=0.0,
                     help="also train on simulated world-v1 sequences, with this weight (0: real only)")
@@ -371,10 +374,10 @@ def main() -> None:
         print(f"fine-tuning v3 on {len(seqs)} tracks ({int(seqs.seen.sum())} observations), early stopping "
               f"on {len(val_tracks)} validation tracks from {len(val_takes)} training takes", flush=True)
 
-        def validate(net):
-            e = track_errors(val_tracks, frames_of, net, {"q_scale": 4.0, "sigma_a": 1.0},
-                             shape, rail_w, rail_h, fps)
-            return summary(e)["p50_mm"]
+        def validate(net):                             # --select-tuned: each candidate at its best scale
+            qs = Q_SCALE_GRID if a.select_tuned else (4.0,)
+            return min(summary(track_errors(val_tracks, frames_of, net, {"q_scale": q, "sigma_a": 1.0},
+                                            shape, rail_w, rail_h, fps))["p50_mm"] for q in qs)
         mix = None
         if a.cotrain:                                          # simulated world-v1 sequences alongside
             from . import sim
@@ -383,7 +386,7 @@ def main() -> None:
             print(f"co-training with {len(mix)} simulated world-v1 trajectories (weight {a.cotrain})",
                   flush=True)
         suffix = ("_motion" if a.motion_only else "") + ("" if a.mode == "all" else f"_{a.mode}") + \
-            (f"_l2x{a.anchor_l2:g}" if a.anchor_l2 else "")
+            (f"_l2x{a.anchor_l2:g}" if a.anchor_l2 else "") + ("_sel" if a.select_tuned else "")
         for seed in range(a.seeds):
             torch.set_grad_enabled(True)
             _, path = fine_tune(str(CHECKPOINTS / "v3_s0.pt"), seqs, steps=a.steps, batch=64, lr=a.lr,
@@ -458,10 +461,12 @@ def main() -> None:
            "observations_test": int(sum(len(t.frames) for t in test_tracks)), "tuned": tuned,
            "steps": a.steps, "seeds": a.seeds, "lr": a.lr, "cotrain": a.cotrain,
            "motion_only": a.motion_only, "mode": a.mode, "anchor_l2": a.anchor_l2,
+           "select_tuned": a.select_tuned,
            "filter_noise": a.filter_noise,
            "centroid_noise_estimate_mm": est * 1e3, "result": res,
            "extra": extra}
-    js, md = output_paths(a.publish, "real_takes" + ("_objectnet" if obs_net is not None else ""))
+    js, md = output_paths(a.publish, a.results_name or
+                          "real_takes" + ("_objectnet" if obs_net is not None else ""))
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))
     print(f"-> {js.relative_to(OUT.parent)}")
