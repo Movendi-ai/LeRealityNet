@@ -145,6 +145,17 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
 - **Possible extension (not committed):** a per-installation latent arm (a few numbers per
   installation, learned from its observations), which the analysis points to as the missing rung.
 
+## E1c. Is the twin-trained model confidently wrong at runtime? (claim 4.3; no training)
+
+- **Measure:** for every E1 model at its tuned noise scale, the loop's normalized innovation squared
+  (NIS, the runtime surprise signal) on observed frames after settling: the share above the 99 %
+  gate (11.345, 3 degrees of freedom; 1 % when calibrated) and the median (2.37 when calibrated), on
+  the same and on new systems.
+- **Prediction (set before computing):** the twin-trained model's exceedance rises with the
+  strength of the unmodelled effects and exceeds the self-trained and anchored arms' on the same
+  system at strength >= 1. If the twin's exceedance does not rise with strength, claim 4.3 is not
+  supported in this form.
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many sessions. It should get better at the system without
