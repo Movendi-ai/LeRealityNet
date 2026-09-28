@@ -131,8 +131,8 @@ def run() -> dict:
         for arm in ARMS:
             rep["rows"][f"{arm}_s{seed}"] = score(net, s, arm, new_table, train_table)
             r = rep["rows"][f"{arm}_s{seed}"]
-            print(f"{arm}_s{seed}: same {r['same system']['truth_p50_mm']:.1f} new {r['new system']['truth_p50_mm']:.1f}",
-                  flush=True)
+            print(f"{arm}_s{seed}: same {r['same system']['truth_p50_mm']:.1f} "
+                  f"new {r['new system']['truth_p50_mm']:.1f}", flush=True)
         rep["tables"] = rep.get("tables", {})
         rep["tables"][f"s{seed}"] = {"train": train_table.tolist(), "new": new_table.tolist()}
         RESULTS.parent.mkdir(parents=True, exist_ok=True)
