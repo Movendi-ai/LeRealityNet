@@ -141,7 +141,14 @@ mean of 2 seeds (mm); in brackets, self minus the twin, paired over tracks, 95 %
   how long it takes to learn an installation the twin identifies online.
 - With strong hidden effects, the twin's systematic error is so large that even 30 observed
   trajectories per installation are enough for self-training to win; the crossover lies below the
-  budgets we tried. Half 1 failed because of that, not because the twin ever won at 1.5.
+  budgets we tried by the rule's paired statistic (but see the caveat below). Half 1 failed because of
+  that.
+- **A caveat on the statistic at strength 1.5, 30 trajectories.** The rule is defined on the paired
+  per-track difference, which says self-training is better (-3.0 [-4.5, -2.0] mm). The pooled median
+  over all forecasts says it is slightly worse (48.1 against 47.4 mm; the figure shows the pooled
+  median). Self-training improves most tracks there but has heavier bad tracks. So "the twin never
+  wins at 1.5" holds by the rule's statistic and is borderline by the pooled one; the crossover at
+  1.5 sits around 30 trajectories per installation, not clearly below it.
 - Self-training saturates quickly: at strength 1.5 the error is flat from 100 to 1,000 trajectories.
 - For the real rig (one installation, 71 tracks of a few seconds): that sits at the low end of the
   sweep, where the twin wins or ties unless the unmodelled effects are strong. The real result (no
