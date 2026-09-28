@@ -236,3 +236,34 @@ is **none**. (Transfer cannot be tested statistically with one track.)
   do worse on the test takes. Early stopping should tune the noise scale for each candidate, as the
   final evaluation does; the E2 simulated arms used the same fixed-scale validation and should be
   rechecked with it fixed.
+
+## E1c (27 Sep 2026): is the twin-trained model confidently wrong at runtime?
+
+Source: [`results/e1c.json`](../../../results/e1c.json), `python -m lrn.e1 calibration`. The loop's
+normalized innovation squared (NIS, the runtime surprise signal) on observed frames after settling;
+calibrated, 1 % of it exceeds the 99 % gate (11.345) and its median is 2.37.
+
+**The prediction, as set before computing (each model at the noise scale tuned for it on held-out
+observations):** the twin's exceedance rises with strength and exceeds the self-trained and
+anchored arms' at strength >= 1. **It fails.** At their tuned noise scales every model is
+under-confident (median NIS 0.1-0.2, exceedance 0-1.6 % on the same system), and the twin's
+exceedance falls with strength (1.3 % at strength 0, 0 % at 1.5): its tuned noise scale grows with the
+unmodelled effects (8 to 64), and the assumed 10 mm measurement noise is larger than the true
+(about 4 mm). The system-trained models (self, oracle) are over-confident on new systems (3-9 %).
+
+**A secondary measurement (not part of the rule): the twin trusted as designed,** at its simulation
+noise scale (2), seed 0, same system:
+
+| strength | exceedance, 10 mm assumed | exceedance, true 4.1 mm assumed |
+|---|---|---|
+| 0 | 6.0 % (median 0.27) | 6.8 % (median 1.05) |
+| 0.5 | 8.5 % (0.55) | 11.0 % (1.61) |
+| 1 | 10.1 % (0.83) | 14.5 % (2.03) |
+| 1.5 | 11.6 % (1.04) | 16.4 % (2.33) |
+
+**What it means for claim 4.3:** a twin trusted with its own uncertainty is confidently wrong, and
+more so as the unmodelled part grows: 6 to 16 times the calibrated rate. Tuning even one number from
+the system's observations (the noise scale) removes the over-confidence, and overshoots into
+under-confidence, because it is tuned for forecast accuracy, not calibration. The runtime
+consequence of a low-fidelity twin is real, and the smallest self-adaptation already addresses it;
+calibrating the surprise signal itself would need its own objective.

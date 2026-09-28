@@ -156,6 +156,10 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
   system at strength >= 1. If the twin's exceedance does not rise with strength, claim 4.3 is not
   supported in this form.
 
+- **Outcome (27 Sep 2026):** the prediction fails at the tuned noise scales (every model is
+  under-confident; the twin's exceedance falls with strength). Secondary: at its simulation noise
+  scale the twin's exceedance rises from 6 % to 16 % with strength. See `../notes/evidence.md` ("E1c").
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not

@@ -300,6 +300,59 @@ def report(rep: dict, md: Path, png: Path) -> None:
     fig.savefig(png, dpi=110)
 
 
+# E1c: runtime surprise calibration (no training)
+GATE_99 = 11.345                                   # chi-square, 3 degrees of freedom, 99 %
+E1C_RESULTS = OUT / "results" / "e1c.json"
+
+
+def nis_values(net, d: dict, q: float) -> np.ndarray:
+    """The loop's normalized innovation squared on every observed frame after settling (the runtime
+    surprise signal), all tracks at once, at noise scale q."""
+    from .loop import Tracker
+    from .predict import T
+    z = torch.from_numpy(d["obs"])
+    B, F, _ = z.shape
+    sub = d.get("sub", 2)
+    R = torch.full((B, 3), SIGMA_R ** 2)
+    trk = Tracker(net, z[:, :1].expand(B, T, 3).clone(), torch.from_numpy(d["scene"]), **noise_kw("q_scale", q))
+    trk.reset(torch.arange(B), z[:, 0], R)
+    seen = torch.ones(B, dtype=torch.bool)
+    out = []
+    with torch.no_grad():
+        for f in range(1, F):
+            for k in range(sub):
+                trk.predict()
+                if k < sub - 1:
+                    trk.correct(trk.p, ~seen)
+            if f * sub >= 20:
+                out.append(trk.nis(z[:, f], R).numpy())
+            trk.correct(z[:, f], seen, R)
+    return np.concatenate(out)
+
+
+def calibration() -> dict:
+    """For every E1 model, at the noise scale E1 tuned for it: the share of NIS above the 99 % gate and
+    the median NIS, on the same and on new systems."""
+    rep = json.loads(RESULTS.read_text())
+    out = {}
+    torch.set_grad_enabled(False)
+    for st in STRENGTHS:
+        sets = test_sets(st)
+        for arm in ARMS:
+            for seed in SEEDS:
+                k = tag(arm, st, seed)
+                row = rep["rows"][k]
+                net = load(str(model_path(arm, st, seed)), torch.device("cpu"))
+                out[k] = {"arm": arm, "strength": st, "seed": seed, "q_scale": row["q_scale"]}
+                for name in ("same system", "new system"):
+                    v = nis_values(net, sets[name], row["q_scale"])
+                    out[k][name] = {"over_gate": float((v > GATE_99).mean()), "median": float(np.median(v))}
+                print(f"{k:>28s}: over gate same {out[k]['same system']['over_gate']:.3f} "
+                      f"new {out[k]['new system']['over_gate']:.3f}", flush=True)
+    E1C_RESULTS.write_text(json.dumps(out))
+    return out
+
+
 # E1b: the observation budget (papers/self-training-physical-ai/experiments/plan.md)
 E1B_BUDGETS = (30, 100, 300, 1000)
 E1B_STRENGTHS = (0.0, 1.5)
@@ -410,7 +463,8 @@ def e1b_report(rep: dict, md: Path, png: Path) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("queue", "train", "eval", "report", "e1b-queue", "e1b-eval", "e1b-report"))
+    ap.add_argument("cmd", choices=("queue", "train", "eval", "report", "e1b-queue", "e1b-eval", "e1b-report",
+                                    "calibration"))
     ap.add_argument("--arm", choices=ARMS)
     ap.add_argument("--strength", type=float)
     ap.add_argument("--seed", type=int, default=0)
@@ -422,6 +476,8 @@ def main() -> None:
         print("\n".join(queue()))
     elif a.cmd == "train":
         print(f"-> {train_arm(a.arm, a.strength, a.seed, a.steps, a.budget)}")
+    elif a.cmd == "calibration":
+        calibration()
     elif a.cmd == "e1b-queue":
         print("\n".join(e1b_queue()))
     elif a.cmd == "e1b-eval":
