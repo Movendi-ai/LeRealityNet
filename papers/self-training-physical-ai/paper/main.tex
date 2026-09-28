@@ -615,8 +615,10 @@ not identify better values. (The single other-session track favours the physics-
 defaults, 18 to 21 against 26\,mm; one track cannot support it.)
 
 \paragraph{Measuring the belt speed closes most of the gap.} A second variant after the fact
-estimates the one parameter that is easy to get directly: the belt's speed, as the median forward
-speed of the training tracks (0.165\,m/s, where the default was 0.4). With it and gravity fixed, the
+estimates the one parameter that is easy to get directly: the belt's speed, as the median over the 41
+training tracks of each track's median forward speed (0.165\,m/s, quartiles 0.12 to 0.22, where the
+default was 0.4). It uses the training takes only, never the test takes, and it is a proxy: rolling
+and pushed fruit does not move at exactly the belt's speed. With it and gravity fixed, the
 physics-given model goes from about 10\,mm worse than v3 to statistically tied: 43.1 and 41.8\,mm with
 the other three parameters at their defaults (paired against v3, [$-0.1$, $+9.3$] and [$-1.7$, $+7.9$]),
 41.0 and 41.3\,mm with them fitted. The fitted friction comes out negative, which is unphysical: the fit
