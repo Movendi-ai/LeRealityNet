@@ -51,7 +51,7 @@ observations alone, with the laws frozen, recovers about half of that gain, on t
 new ones, better on both at once than any other form of self-training we tried. On our real rig it
 does not carry over as designed: fitted through the model, the parameters are not identified from a
 few short, hand-disturbed tracks, and the model that reads them loses to the one that infers them
-online; with the belt speed estimated directly from the tracks, it ties. Freer self-training
+online; with the parameters estimated directly from the tracks, it ties. Freer self-training
 specializes more, transfers worse, and does not compound over a sequence of installations. An ideal
 physical AI model learns the laws from simulation and identifies its system from its own
 observations, which takes parameters that those observations can pin down, or that can be
@@ -62,7 +62,7 @@ measured.
 
 A physical AI system has to know two kinds of things. It has to know the laws: things fall, roll,
 slide, bounce and stop, in ways that are the same on every conveyor, in every warehouse. And it has to
-know its system: this belt's speed and its surges, this operator's habit of pushing fruit back, this
+know its system: this belt's speed and its surges, this operator's habit of pushing balls back, this
 rail's worn spot. The first kind is universal and compact. The second is particular, sprawling, and
 changes over time.
 
@@ -97,7 +97,7 @@ This paper makes that argument precise and tests it:
         few physical parameters per installation identified from its own observations, improve on the
         simulation-trained model on the installations they were learned on and on new ones in the
         controlled study; on our real rig the fitted parameters are not identified, and only a
-        directly estimated belt speed brings it level (section~\ref{sec:identified}); freer adaptation specializes more and transfers worse
+        directly estimated parameters bring it level (section~\ref{sec:identified}); freer adaptation specializes more and transfers worse
         (sections~\ref{sec:design} and~\ref{sec:sessions}).
 \end{enumerate}
 
@@ -143,8 +143,8 @@ for simulation:
 \end{itemize}
 
 The system is everything else. A belt surges when its motor is loaded and stalls when a crate
-catches. A spill leaves a sticky patch in one place, wear a slippery one in another. A batch of fruit
-is out of round, so each rolls with its own wobble. An operator pushes fruit back into the channel at
+catches. A spill leaves a sticky patch in one place, wear a slippery one in another. A batch of balls
+is out of round, so each rolls with its own wobble. An operator pushes balls back into the channel at
 a rhythm that is that operator's own. None of it is universal, all of it is specific, and much of it
 changes over weeks. Its description is not a few scalars but functions of position, of time and of
 people.
@@ -180,8 +180,9 @@ predicts, either against simulated truth or, on real recordings, against the nex
 The task we score is the 0.5\,s forecast of an object's centre from the loop's state, at every
 settled frame.
 
-The real data are 24 recordings of one session, round fruit rolling between guide rails, often pushed
-by a hand. Eight recordings (every third by name, fixed before any training) are the test set: 25
+The real data are 24 recordings of one session: irregular plastic balls rolling between guide rails,
+often pushed by a hand. Being irregular, the balls wobble as they roll, as the out-of-round objects of
+the controlled study do (section~\ref{sec:crossover}). Eight recordings (every third by name, fixed before any training) are the test set: 25
 clean single-object tracks and 1,389 forecasts. There is no ground truth, so each forecast is scored
 against the observation that arrives 0.5\,s later. One recording from another day, with the rig
 moved, is a transfer check (one track, an indication only). Every model's noise scale is tuned on
@@ -610,23 +611,35 @@ one seed, early stopping kept the defaults; for the other it found implausible v
 3.5\,m/s$^2$, a belt speed of 1.0\,m/s, friction 0.09) and scored 54.2\,mm. Fixing gravity at its known
 value, a variant we added after the fact, gains about 1.5\,mm and leaves the gap. A model that reads
 the physics as inputs depends on them being right, where v3 learned to infer them from each track.
-Hand-pushed fruit measured as noisy centroids is not the physics it expects, and 31 short tracks do
+Hand-pushed balls measured as noisy centroids are not the physics it expects, and 31 short tracks do
 not identify better values. (The single other-session track favours the physics-given model with its
 defaults, 18 to 21 against 26\,mm; one track cannot support it.)
 
-\paragraph{Measuring the belt speed closes most of the gap.} A second variant after the fact
+\paragraph{Estimating the belt speed directly closes most of the gap.} A second variant after the fact
 estimates the one parameter that is easy to get directly: the belt's speed, as the median over the 41
 training tracks of each track's median forward speed (0.165\,m/s, quartiles 0.12 to 0.22, where the
 default was 0.4). It uses the training takes only, never the test takes, and it is a proxy: rolling
-and pushed fruit does not move at exactly the belt's speed. With it and gravity fixed, the
+and pushed balls do not move at exactly the belt's speed. With it and gravity fixed, the
 physics-given model goes from about 10\,mm worse than v3 to statistically tied: 43.1 and 41.8\,mm with
 the other three parameters at their defaults (paired against v3, [$-0.1$, $+9.3$] and [$-1.7$, $+7.9$]),
 41.0 and 41.3\,mm with them fitted. The fitted friction comes out negative, which is unphysical: the fit
 uses the input as a free knob rather than measuring friction, so only the directly estimated belt
 speed is a physical identification. On this rig, a parameter estimated directly from what the
-observations show works, and parameters fitted through the model do not. A laws-plus-parameters model
-needs its parameters measured, or estimated within physical bounds from observations clean enough to
-pin them down.
+observations show works, and parameters fitted through the model do not.
+
+\paragraph{Every parameter the recordings can give only ties.} We then estimated the contact
+parameters directly as well, from the training takes only and never through the model, and fixed the
+prediction before scoring: with them, the physics-given model beats v3. The rails' restitution is 0.22
+(quartiles 0.10 to 0.36), from 30 reversals of the sideways velocity within 15\,mm of a rail; many
+balls nearly stop against it. Five training takes whose rails were mismeasured are excluded. The
+rolling resistance is 0.022 (quartiles 0.012 to 0.039), from the deceleration relative to the belt
+over 29 relaxations. The sliding friction cannot be estimated at 30 frames per second, because a slip
+resolves in about 12\,ms, less than a frame, so it stays at its default. The prediction fails: the model
+ties v3, at 42.8 and 41.2\,mm (paired intervals [$-2.6$, $+11.2$] and [$-6.6$, $+10.2$]), almost exactly
+as with the belt speed alone. On this rig the belt speed is the parameter that matters, and with every
+parameter the recordings can give, a model told its physics ties one that infers it online. A
+laws-plus-parameters model needs its parameters measured, or estimated within physical bounds from
+observations clean enough to pin them down.
 
 \subsection{The design space, tested}\label{sec:design}
 
@@ -851,10 +864,10 @@ laws-system split says which part may adapt.
         effects, so it cannot show whether continual self-training compounds where they do
         (section~\ref{sec:sessions}).
   \item \textbf{The identified-parameters recipe fails on the real rig as designed.} With 31 short
-        tracks of hand-pushed fruit, its five parameters are not identified by fitting them through
+        tracks of hand-pushed balls, its five parameters are not identified by fitting them through
         the model, and a model that depends on them loses to one that infers them online. With the
-        belt speed estimated directly from the tracks it ties v3, a variant we added after the fact
-        (section~\ref{sec:identified}). Whether measured parameters, or more and cleaner
+        belt speed and the contact parameters estimated directly from the tracks it ties v3, and does
+        not beat it (section~\ref{sec:identified}). Whether measured parameters, or more and cleaner
         observation, reproduce the controlled study's gain on a real rig is untested.
   \item \textbf{The controlled study tests identification more than bias.} Its reality does contain
         systematic unmodelled structure (friction patches at fixed positions, an operator with a fixed
@@ -890,8 +903,8 @@ told an installation's five physical parameters matched a model trained on that 
 ground truth, and kept its accuracy on installations it never saw; identifying the five numbers from
 the installation's own observations, with the laws frozen, recovered half of that gain everywhere.
 On our real rig the same recipe failed as designed: fitted through the model, the five numbers were
-not identified from a few short tracks of hand-pushed fruit, and a model that depends on them lost to
-one that infers them; estimating the belt's speed directly from the tracks brought it level. Freer self-training
+not identified from a few short tracks of hand-pushed balls, and a model that depends on them lost to
+one that infers them; estimating them directly from the tracks brought it level, and no further. Freer self-training
 specialized more, transferred worse, and did not compound across installations.
 
 Validate narrow, train broad, keep the laws in simulation and let each system identify itself, where
