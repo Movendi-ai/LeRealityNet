@@ -417,7 +417,7 @@ No pipeline confirmed a track on support clutter.
 (`movendi-cloudtake-1`, `docs/data_format.md`). Each take holds fused clouds from four calibrated
 stereo cameras at 30 fps, in the belt frame, with per-point labels. The first take is 8.6 s long,
 with one green object of about 7 cm crossing the belt in 2.5 s (first taken for a box; it is a
-round fruit, see "World v1 and model v3"). Only label 2 moves, so it is used as
+irregular plastic ball, see "World v1 and model v3"). Only label 2 moves, so it is used as
 "object" (the class names are inferred). A label-free mode (background = voxels occupied in at
 least half the frames) agrees with the labels on 73 of 76 frames, with 6 small spurious blobs and a
 13 mm centroid offset, so the delivered labels are the default.
@@ -480,14 +480,14 @@ reader, the frame rate or the measurement. Closing it needs:
 
 ## World v1 and model v3: rotation, guide rails (25 Sep 2026)
 
-**Why.** The first real take's object is not a box but a round fruit, about 7.5 cm across (seen in
+**Why.** The first real take's object is not a box but an irregular plastic ball, about 7.5 cm across (seen in
 its coloured points). It rolls: a rolling ball does not snap to the belt's speed, it keeps a speed
 of its own relative to the belt. It also bounces between the guide rails of a belt channel about
 18 cm wide between the rails' inner faces (21 cm of visible belt). At its two widest swings its centre stops 4 mm short of a rail and turns back.
 - Fitting the simulator to the track, a rolling sphere with ordinary friction (0.5) and rolling
   resistance 0.02 fits as well as a sliding box needed with an implausible friction of 0.01.
 - Adding the rails cuts the sideways error from 37 to 26 mm.
-- The rest (rail contacts changing the fruit's spin, a fruit that is not a sphere) the simulator
+- The rest (rail contacts changing the ball's spin, a ball that is not a sphere) the simulator
   does not model.
 
 **World v1** (benchmark v1, `docs/benchmark.md`; the v0 sets are bit-identical):
@@ -547,7 +547,7 @@ channel measured from the rails):
   the belt is visible a little way under the rails.
   - Measured from the static structure beside the belt (`Take._belt_from_labels`), the rails' inner
     faces give a half-width of 0.089 m and a height of 6.6 cm.
-  - The fruit turns back where a sphere of 3.7 cm radius would touch those faces, within the
+  - The ball turns back where a sphere of 3.7 cm radius would touch those faces, within the
     centroid's own bias.
   - That is a measurement of the rig, not a fit to the track. (The v3 trained before the rail fix
     scored 41-45 mm here, p90 64-73 mm.)
@@ -574,23 +574,23 @@ channel measured from the rails):
   - ObjectNet's sigma is too small on real points (NIS p50 10-13, gate violations about 50 %), so
     the filter over-trusts it. Its R needs calibrating on real data.
   - Segmentation-noise training (`objects --augment`) cut its jitter (x 3.7 -> 2.7 mm, y 2.2 ->
-    1.2 mm), but its kind head then called the fruit a box (P(sphere) 0.23, against 0.82 without;
+    1.2 mm), but its kind head then called the ball a box (P(sphere) 0.23, against 0.82 without;
     clean simulated accuracy unchanged at 97.8 %). It is kept as an option, not shipped.
 - One take, one object: a diagnosis, not a result. Held-out takes are needed.
 
 ## Real takes as a held-out test set (25 Sep 2026)
 
 **Data.** 24 takes from one session of 25 September (copied from the shared take store; not in the
-repo), each 8-19 s at 30 fps, 9,754 frames in all. Several small objects (balls and fruit, 4-7 cm)
+repo), each 8-19 s at 30 fps, 9,754 frames in all. Several small objects (irregular plastic balls, 4-7 cm)
 move slowly (0.07-0.4 m/s), in both directions, often reversing. It looks like objects rolled by hand
 on a slow or stopped belt, a different regime from the first take. The belt channel is the same
 (rails measured at a half-width of 0.090 m, 4.7 cm high).
 
 **Tracks** (`lrn/tracklets.py`).
 - Per frame, the labelled object points are clustered (2 cm).
-- **Hands are labelled "object" too.** A person pushes the fruit, which explains the back-and-forth
+- **Hands are labelled "object" too.** A person pushes the balls, which explains the back-and-forth
   motion. A cluster reaching more than 10 cm above the belt (a hand or an arm), or wider than 10 cm
-  (two fruit merged), is not a single object and is left out. The rule was set from geometry
+  (two balls merged), is not a single object and is left out. The rule was set from geometry
   before any new scores were seen.
 - Clusters are linked over time: each track predicts its next position at constant velocity,
   clusters are taken greedily by distance inside a gate, an unclaimed cluster starts a track, and a
@@ -632,7 +632,7 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
   - It barely changes where the model predicts the object goes: over 0.5 s it predicts a move of
     86 mm against v3's 89 mm, where the actual median is 90 mm.
   - It nearly doubles the model's own sigma (200 against 116 mm; 94 % of errors fall within 1
-    sigma, against 85 %). On hand-pushed fruit that is a correct lesson ("this motion is
+    sigma, against 85 %). On hand-pushed balls that is a correct lesson ("this motion is
     unpredictable"), and the likelihood rewards it.
   - The hypothesis was: in the filter, that sigma is also the process noise, so the filter trusts
     each noisy observation more, its velocity estimate jitters and the median forecast suffers.
@@ -709,7 +709,7 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
   in simulation). Constant velocity prefers sigma_a 3 over the simulator's 10.
 - **Measured with ObjectNet's centres** instead of the centroid (unfiltered run), v3 beats constant
   velocity by a wider margin (56 against 71 mm). One of the three fine-tuning seeds diverged there.
-- **The objects are round fruit.** An ObjectNet trained on this session's rig reads them as boxes,
+- **The objects are irregular plastic balls** (earlier versions said fruit). An ObjectNet trained on this session's rig reads them as boxes,
   a kind-head sim-to-real miss. The rig was moved or recalibrated between 23 and 25 September.
 - **Limits:**
   - one session and one rig;

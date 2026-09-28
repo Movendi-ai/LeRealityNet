@@ -76,7 +76,7 @@ code { font-family: var(--mono); font-size: .88em; }
   <header>
     <div class="eyebrow">LeRealityNet · research note · 27 Sep 2026 · internal</div>
     <h1>Synthetic data, real takes: what predicts, what helps</h1>
-    <p class="lede">We trained 41 small physics models to forecast fruit on a conveyor, each on simulation, on unlabelled real recordings, or on both. Every model was scored on two synthetic benchmarks and on held-out real recordings. The question: when does synthetic data tell the truth about the real world, and what should real data be used for?</p>
+    <p class="lede">We trained 41 small physics models to forecast irregular plastic balls on a conveyor, each on simulation, on unlabelled real recordings, or on both. Every model was scored on two synthetic benchmarks and on held-out real recordings. The question: when does synthetic data tell the truth about the real world, and what should real data be used for?</p>
   </header>
 
   <section>
@@ -102,7 +102,7 @@ code { font-family: var(--mono); font-size: .88em; }
   <section>
     <h2>The setup</h2>
     <ul>
-      <li><strong>Task.</strong> Forecast an object's centre 0.5 s ahead from the tracking loop's state. The conveyor is seen by four fused stereo cameras at 30 fps; the objects are round fruit rolling between guide rails.</li>
+      <li><strong>Task.</strong> Forecast an object's centre 0.5 s ahead from the tracking loop's state. The conveyor is seen by four fused stereo cameras at 30 fps; the objects are irregular plastic balls rolling between guide rails.</li>
       <li><strong>Real test.</strong> 8 held-out recordings: 25 clean single-object tracks and 1,389 forecasts. The split was fixed by name before any training. There is no ground truth, so each forecast is scored against the observation that arrives 0.5 s later.</li>
       <li><strong>Another session.</strong> One recording from another day, with the rig moved (1 track). It is a transfer check, too small to decide anything alone.</li>
       <li><strong>Two synthetic scores</strong> for every model:
@@ -156,7 +156,7 @@ code { font-family: var(--mono); font-size: .88em; }
       </table>
     </div>
     <ul>
-      <li><strong>Most of the gain comes from testing on the right objects.</strong> The real objects are round fruit; restricting the standard benchmark to spheres takes ρ from <span class="num">0.48</span> to <span class="num">0.74</span>.</li>
+      <li><strong>Most of the gain comes from testing on the right objects.</strong> The real objects are irregular plastic balls; restricting the standard benchmark to spheres takes ρ from <span class="num">0.48</span> to <span class="num">0.74</span>.</li>
       <li><strong>The sensor, frame rate and loop add a little on top</strong> (<span class="num">0.74</span> to <span class="num">0.83</span>).</li>
       <li><strong>Ground truth isn't what's missing.</strong> Scoring against observations ranks the models the same as scoring against truth.</li>
     </ul>

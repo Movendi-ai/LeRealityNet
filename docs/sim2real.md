@@ -60,7 +60,7 @@ the variant's rho minus the standard benchmark's, on the same bootstrap resample
 | full matched, scored against ground truth | +0.84 | [+0.08, +0.68] |
 
 - **Most of the predictivity comes from evaluating on the deployment's objects.** The real objects
-  are round fruit. Restricting the standard benchmark to spheres alone takes rho from +0.48 to
+  are irregular plastic balls. Restricting the standard benchmark to spheres alone takes rho from +0.48 to
   +0.74. Restricting it to the belt regime (boxes included) makes it worse.
 - **Matching the scene, the sensor and the protocol adds a little on top** (+0.74 to +0.83).
 - **Ground truth is not the issue:** scoring against observations or against truth gives the same
@@ -116,7 +116,7 @@ What the comparison shows:
   real takes (real only, fine-tuned, co-trained) has a better p90 than v3 (112-138 against
   139-151 mm). Every one has a median no better than v3, and a worse transfer out of session.
   The self-supervised objective rewards learning the session's uncertainty: hand pushes, stalls,
-  fruit that stops.
+  balls that stop.
 - **More weight on real data, worse median.** Co-training weight 0.5 gives 43-55 mm, weight 2.0
   gives 67 mm.
 - **Real-only models learn a session prior, fast, and it does not depend on the amount of data.**

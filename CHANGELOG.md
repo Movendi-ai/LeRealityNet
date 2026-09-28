@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Correction:** the objects on the real rig are irregular plastic balls, not fruit, as the docs, the
+  README, the summary page and earlier changelog entries said; corrected throughout. **E2c on the real
+  recordings with directly estimated parameters** (`scripts/estimate_contact_params.py`,
+  `lrn/e2c_real.py --set --no-identify`): restitution 0.22 and rolling resistance 0.022 from the training
+  takes (sliding friction is not estimable at 30 fps); with them and the belt speed, the physics-given
+  model ties v3 (41-43 against 38 mm), no better than with the belt speed alone.
 - **E2c** (`train --physics-given`, `lrn/e2c.py`, `docs/results_e2c.md`): v3's architecture trained with
   the physical parameters as inputs. In E1's reality, with each installation's true parameters it
   matches the oracle trained on that reality (27.7 against 27.2 mm) and keeps it on new installations

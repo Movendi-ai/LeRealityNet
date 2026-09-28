@@ -138,7 +138,7 @@ recordings from a four-camera rig with a held-out test split fixed before any tr
 
 ## Limits to state up front
 
-- One task, one rig, one site; 24 + 1 real takes; objects are round fruit-like plastic balls.
+- One task, one rig, one site; 24 + 1 real takes; the objects are irregular plastic balls.
 - No real ground truth: the real score uses the next observation, therefore measurement drift is part of
   the error. A marker or a second sensor would separate the two.
 - The protocol-matched benchmark's sensor model is fitted on the same session's training takes (no
