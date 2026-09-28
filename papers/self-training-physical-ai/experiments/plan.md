@@ -217,6 +217,10 @@ E2c tests both at once.
   better), and beats v3 on new installations (paired interval below zero). If it does not, "a few
   parameters per system" is not what self-training learns in this reality.
 
+- **Outcome (28 Sep 2026):** holds on all three (identified: -5.0 mm on the training installations,
+  -4.5 on new ones; true physics -9.2 and -7.9, matching the oracle on its own systems). See
+  `../notes/evidence.md` ("E2c").
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not

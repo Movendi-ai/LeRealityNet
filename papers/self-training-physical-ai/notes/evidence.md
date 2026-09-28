@@ -368,3 +368,46 @@ and hurts the settled loop's forecasts. And a starting memory has little leverag
 recurrent memory is rewritten by the observations within the settling frames, before any forecast is
 scored. The missing rung, if there is one, is a per-installation input the model reads at every step
 (a small context vector), not a starting state; E2b does not test that.
+
+## E2c (28 Sep 2026): a twin that reads the physics, identified per installation
+
+Source: [`docs/results_e2c.md`](../../../docs/results_e2c.md), [`results/e2c.json`](../../../results/e2c.json),
+`lrn/e2c.py`. The model: v3's architecture trained on world v1 with the physical parameters as inputs
+(gravity, belt speed, friction, restitution, rolling resistance; `train --physics-given`, v3's recipe,
+2 seeds; its synthetic validation score is 1.05-1.08 mm against v3's 2.19). In E1's reality at strength
+1, on E2's test sets; 0.5 s forecast median error against the truth, mean of 2 seeds; the arm minus v3,
+paired over tracks, 95 % bootstrap:
+
+| arm | same system (mm) | vs v3 | new system (mm) | vs v3 |
+|---|---|---|---|---|
+| v3 (the twin) | 39.9 | - | 39.1 | - |
+| physics-given, default parameters | 49.5 | +2.8 [+1.8, +3.9] | 55.3 | +8.0 [+6.7, +9.4] |
+| physics-given, identified from observations | 33.6 | -5.0 [-6.2, -4.0] | 34.3 | -4.5 [-5.6, -3.7] |
+| physics-given, true parameters | 27.7 | -9.2 [-10.2, -8.0] | 27.2 | -7.9 [-9.0, -7.0] |
+| (E2) v3, free fine-tune | 31.7 | -8.1 [-8.9, -7.3] | 43.7 | +0.7 [-0.0, +1.4] |
+| (E1) oracle, trained on reality with truth | 27.2 | | 55.0 | |
+
+"Identified": the 5 values per installation learned from its observations only, the weights frozen; on
+a new installation, identified on arrival from 100 of its observed trajectories.
+
+**The prediction, as set before the runs** (identified beats v3 on the training installations, by -4.0
+mm or better, and beats v3 on new installations): **holds on all three.**
+
+**What it means for the thesis:**
+
+- **The laws from simulation, plus the right handful of numbers, match the oracle.** Given its
+  installation's true parameters, a model trained only in simulation is as good as a model trained on
+  that reality with ground truth (27.7 against 27.2 mm on the same systems), and stays that good on
+  systems it never saw (27.2 mm, where the oracle falls to 55). It beats every self-trained arm on both.
+- **Self-identifying those numbers from observations gets about half of the way** (-5.0 of -9.2 mm on
+  the same systems, -4.5 of -7.9 on new ones), and is the only self-training of any kind that improves
+  both the systems it learned and systems it has not seen. On a new system it needs only its first 100
+  observed trajectories.
+- **The unmodelled effects remain:** reality's belt surges, patches, out-of-round objects and hands
+  are not in the 5 parameters, yet knowing the parameters recovers most of the oracle's accuracy. What
+  the twin lacked in E1 was mostly system identification, not missing physics.
+- **A physics-given model must identify:** with default parameters it is worse than v3 (+2.8 and +8.0
+  mm); it relies on its inputs.
+- This is the structured self-training the paper argues for, in its cleanest form: universal laws
+  learned in simulation, a few physical parameters per system learned from the system's own
+  observations, and a hard boundary between the two (the weights frozen).

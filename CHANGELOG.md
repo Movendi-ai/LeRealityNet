@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **E2c** (`train --physics-given`, `lrn/e2c.py`, `docs/results_e2c.md`): v3's architecture trained with
+  the physical parameters as inputs. In E1's reality, with each installation's true parameters it
+  matches the oracle trained on that reality (27.7 against 27.2 mm) and keeps it on new installations
+  (27.2 mm); with the parameters identified from observations (5 numbers per installation, weights
+  frozen) it beats v3 by 5.0 mm on the training installations and 4.5 mm on new ones. The prediction
+  held. **E2b**: a per-installation starting memory does not help.
 - **E3** (`lrn/e3.py`, `docs/results_e3.md`): continual self-training over 8 installations. Anchored to
   simulation, it is about 4 mm better than the twin on each next, unseen installation from the first
   session on, but the gain does not compound; without an anchor it forgets the simulated physics
