@@ -452,3 +452,21 @@ track. With plausible values for belt speed, friction, restitution and rolling r
 fruit (pushed by hand, measured as noisy centroids) is not the physics the model expects, and 31 short
 tracks do not identify better values. The thesis's recipe needs identifiable parameters: enough clean
 observation of the system, or measured parameters (a belt speed is easy to measure directly).
+
+**Post hoc (not pre-registered): the belt speed measured.** The belt speed estimated from the training
+takes as the median of the tracks' median forward speed (0.165 m/s, quartiles 0.12-0.22; the default had
+been 0.4 m/s), fixed with gravity at 9.81, the other 3 parameters identified
+(`python -m lrn.e2c_real --belt-speed 0.165`, `results/e2c_real_gvb.json`):
+
+| model | test p50 (mm) | vs v3 (mm) | p90 (mm) | other session (mm) |
+|---|---|---|---|---|
+| v3 | 38.2 | - | 144 | 26.3 |
+| physics-given, g and belt speed set, the rest default | 43.1 / 41.8 | [-0.1, +9.3] / [-1.7, +7.9] | 150 / 161 | 17.0 / 17.8 |
+| the same, 3 parameters identified | 41.0 / 41.3 | [-3.3, +7.2] / [-2.3, +6.5] | 142 / 126 | 22.5 / 40.9 |
+
+(two seeds each). **Measuring the one parameter that is easy to measure closes most of the gap:** from
+10 mm worse than v3 to statistically tied (both intervals span zero). The identified friction comes out
+negative (-0.6 and -0.8), which is unphysical: with these observations the fit exploits the input
+rather than measuring friction, so the identified rows are not a physical identification. **On this rig,
+measured parameters work and identified ones do not;** a laws-plus-parameters model needs its
+parameters measured, or observations clean enough to identify them within physical bounds.
