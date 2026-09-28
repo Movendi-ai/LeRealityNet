@@ -277,7 +277,7 @@ can mask but not supply \citep{Jakobi1995}.
 
 Neither term shrinks with twin data. The second is a bias, so the twin-trained model's error stays
 flat in the amount of synthetic data and grows with the unmodelled part of the system. Which term
-dominates depends on the system; in our controlled study it is the first
+dominates depends on the system; in our controlled study, at strength 1, it is the first
 (section~\ref{sec:identified}).
 
 \subsection{The runtime cost: confidently wrong, as designed}\label{sec:runtime}
@@ -372,10 +372,11 @@ from a second of motion, while a model trained on the installation has them buil
 the twin's error triples as the unmodelled effects grow (16 to 47\,mm), and the headroom that ground
 truth on the system would give (the oracle against the twin) grows from 6.7 to 15.2\,mm.
 Self-training from observations alone harvests about half of it at low complexity and 38\,\% at the
-highest. Section~\ref{sec:identified} shows what that headroom is: knowing each installation's five
-physical parameters recovers nearly all of it, so what grows with the unmodelled effects here is
-mostly the cost of identifying an installation online, which those effects make harder, rather than
-a bias a model could learn.
+highest. Section~\ref{sec:identified} shows what that headroom is, at strength 1 where we measured
+it: knowing each installation's five physical parameters recovers about 12 of its 12.7\,mm. So what
+grows with the unmodelled effects here is mostly the cost of identifying an installation online,
+which those effects make harder, rather than a bias a model could learn; at the other strengths
+that reading is an extrapolation.
 
 \paragraph{A system-trained model is a specialist.} On new installations, self-training (54 to
 66\,mm) and even the oracle (53 to 55\,mm) are far worse than the twin (12 to 48\,mm). With four
@@ -574,10 +575,13 @@ installations, at the price of transfer.
 
 \paragraph{Told the true parameters, the simulation-trained model matches the oracle.} It reaches
 27.7\,mm on the installations the oracle was trained on, against the oracle's 27.2, and keeps that
-accuracy on new installations (27.2\,mm, where the oracle falls to 55.0). The unmodelled effects
-(surges, patches, wobble, the hand) are not among its inputs. So in this reality most of what a model
-can learn from a system is the system's identification, not missing physics, and a model that has
-the laws from simulation needs five numbers, not a new set of weights, to have it.
+accuracy on new installations (27.2\,mm, where the oracle falls to 55.0). The unmodelled effects are
+not among its inputs: its friction is the installation's base value, not the patched one, and it
+knows nothing of the operator's reach. Some of those effects are systematic (the patches' positions,
+the operator's zone) and an oracle could learn them, but here they are worth about 0.5\,mm. So in this
+reality most of what a model can learn from a system is the system's identification, not missing
+physics, and a model that has the laws from simulation needs five numbers, not a new set of weights,
+to have it.
 
 \paragraph{Identification is necessary, and self-identification gets half-way.} Left at defaults, the
 same model is worse than v3 (by 2.8 and 8.0\,mm): it relies on its inputs. Identified from
@@ -817,11 +821,13 @@ laws-system split says which part may adapt.
   \item \textbf{The sessions study has little to accumulate.} Its installations share few unmodelled
         effects, so it cannot show whether continual self-training compounds where they do
         (section~\ref{sec:sessions}).
-  \item \textbf{The controlled study tests identification more than bias.} Told each installation's
-        five parameters, a simulation-trained model matches the oracle (section~\ref{sec:identified}),
-        so the learnable part of its unmodelled effects is small; most of them act at random times
-        (surges, stalls, the hand). A reality with systematic unmodelled structure would test the
-        bias term of equation~\eqref{eq:floor}, which our argument predicts grows with complexity.
+  \item \textbf{The controlled study tests identification more than bias.} Its reality does contain
+        systematic unmodelled structure (friction patches at fixed positions, an operator with a fixed
+        reach), but a model given only the installation's base parameters comes within 0.5\,mm of the
+        oracle (section~\ref{sec:identified}), so the learnable bias it offers is small. Testing the
+        bias term of equation~\eqref{eq:floor}, which our argument predicts grows with complexity,
+        needs a reality whose systematic unmodelled structure is large. The comparison with the true
+        parameters was also made at strength 1 only.
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
         richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
         with the unmodelled part, against a variance that falls with data), and it lets us dial the
