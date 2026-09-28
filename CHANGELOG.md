@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Rig measurement protocol** (`docs/rig_measurement_protocol.md`, `docs/rig_templates/`,
+  `scripts/rig_params.py`): drop and tilt tests for the rig's belt speed, restitution (belt and rail),
+  rolling resistance and sliding friction (a held ball on a tilted belt), with templates to fill in and
+  a script that turns them into the physics-given model's parameters.
 - **Correction:** the objects on the real rig are irregular plastic balls, not fruit, as the docs, the
   README, the summary page and earlier changelog entries said; corrected throughout. **E2c on the real
   recordings with directly estimated parameters** (`scripts/estimate_contact_params.py`,

@@ -650,3 +650,21 @@ def test_e1_observation_and_evaluation():
     sets = {"val": d, "same system": d, "new system": d}
     r = e1.evaluate(load("checkpoints/v3/v3_s0.pt", CPU), sets)
     assert r["q_scale"] in e1.Q_GRID and 0 < r["same system"]["truth_p50_mm"] < 200
+
+
+def test_rig_params_from_the_templates(tmp_path):
+    """The drop and tilt tests' analysis: tan of the angles, the square root of the height ratio, the
+    speed ratio, and the model's command line."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rig_params", "scripts/rig_params.py")
+    rp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rp)
+    (tmp_path / "belt_speed.csv").write_text("distance_m,time_s\n1.0,5.0\n1.0,5.0\n")
+    (tmp_path / "drops.csv").write_text("ball,drop_m,rebound_m,sideways\nB1,0.2,0.05,no\nB2,0.2,0.05,no\n")
+    (tmp_path / "rail_impacts.csv").write_text("ball,speed_in_mps,speed_out_mps\nB1,0.4,0.1\nB2,-0.2,0.05\n")
+    (tmp_path / "tilt_rolling.csv").write_text("ball,orientation,angle_deg\nB1,1,1.0\n")
+    (tmp_path / "tilt_sliding.csv").write_text("ball,spot,angle_start_deg,angle_slide_deg\nB1,1,25,20\n")
+    est = rp.estimate(tmp_path)
+    assert abs(est["vb"][0] - 0.2) < 1e-9 and abs(est["e_belt_0.2m"][0] - 0.5) < 1e-9
+    assert abs(est["e"][0] - 0.25) < 1e-9
+    assert abs(est["crr"][0] - np.tan(np.radians(1.0))) < 1e-9 and abs(est["mu"][0] - np.tan(np.radians(20))) < 1e-9

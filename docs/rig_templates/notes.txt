@@ -1,0 +1,5 @@
+date:
+belt setting:
+belt state (clean, dusty, wet):
+operator:
+notes:
