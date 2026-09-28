@@ -49,8 +49,9 @@ five parameters, matches a model trained on that installation with ground truth,
 accuracy on installations it never saw. Identifying the five numbers from the installation's
 observations alone, with the laws frozen, recovers about half of that gain, on the installation and on
 new ones, better on both at once than any other form of self-training we tried. On our real rig it
-does not carry over: the model that reads its physics as inputs loses to the one that infers it
-online, and a few short, hand-disturbed tracks do not identify its parameters. Freer self-training
+does not carry over as designed: fitted through the model, the parameters are not identified from a
+few short, hand-disturbed tracks, and the model that reads them loses to the one that infers them
+online; with the belt speed estimated directly from the tracks, it ties. Freer self-training
 specializes more, transfers worse, and does not compound over a sequence of installations. An ideal
 physical AI model learns the laws from simulation and identifies its system from its own
 observations, which takes parameters that those observations can pin down, or that can be
@@ -95,8 +96,8 @@ This paper makes that argument precise and tests it:
   \item We give a recipe for structured self-training and test it: laws learned in simulation, with a
         few physical parameters per installation identified from its own observations, improve on the
         simulation-trained model on the installations they were learned on and on new ones in the
-        controlled study, but not on our real rig, where the parameters cannot be identified
-        (section~\ref{sec:identified}); freer adaptation specializes more and transfers worse
+        controlled study; on our real rig the fitted parameters are not identified, and only a
+        directly estimated belt speed brings it level (section~\ref{sec:identified}); freer adaptation specializes more and transfers worse
         (sections~\ref{sec:design} and~\ref{sec:sessions}).
 \end{enumerate}
 
@@ -610,10 +611,20 @@ one seed, early stopping kept the defaults; for the other it found implausible v
 value, a variant we added after the fact, gains about 1.5\,mm and leaves the gap. A model that reads
 the physics as inputs depends on them being right, where v3 learned to infer them from each track.
 Hand-pushed fruit measured as noisy centroids is not the physics it expects, and 31 short tracks do
-not identify better values. The recipe needs parameters that can be identified: enough clean
-observation of the system, or parameters measured directly, as a belt's speed easily is. (The single
-other-session track favours the physics-given model with its defaults, 18 to 21 against 26\,mm; one
-track cannot support it.)
+not identify better values. (The single other-session track favours the physics-given model with its
+defaults, 18 to 21 against 26\,mm; one track cannot support it.)
+
+\paragraph{Measuring the belt speed closes most of the gap.} A second variant after the fact
+estimates the one parameter that is easy to get directly: the belt's speed, as the median forward
+speed of the training tracks (0.165\,m/s, where the default was 0.4). With it and gravity fixed, the
+physics-given model goes from about 10\,mm worse than v3 to statistically tied: 43.1 and 41.8\,mm with
+the other three parameters at their defaults (paired against v3, [$-0.1$, $+9.3$] and [$-1.7$, $+7.9$]),
+41.0 and 41.3\,mm with them fitted. The fitted friction comes out negative, which is unphysical: the fit
+uses the input as a free knob rather than measuring friction, so only the directly estimated belt
+speed is a physical identification. On this rig, a parameter estimated directly from what the
+observations show works, and parameters fitted through the model do not. A laws-plus-parameters model
+needs its parameters measured, or estimated within physical bounds from observations clean enough to
+pin them down.
 
 \subsection{The design space, tested}\label{sec:design}
 
@@ -837,10 +848,12 @@ laws-system split says which part may adapt.
   \item \textbf{The sessions study has little to accumulate.} Its installations share few unmodelled
         effects, so it cannot show whether continual self-training compounds where they do
         (section~\ref{sec:sessions}).
-  \item \textbf{The identified-parameters recipe fails on the real rig.} With 31 short tracks of
-        hand-pushed fruit, its five parameters are not identified, and a model that depends on them
-        loses to one that infers them online (section~\ref{sec:identified}). Whether measured
-        parameters, or more and cleaner observation, restore the controlled result is untested.
+  \item \textbf{The identified-parameters recipe fails on the real rig as designed.} With 31 short
+        tracks of hand-pushed fruit, its five parameters are not identified by fitting them through
+        the model, and a model that depends on them loses to one that infers them online. With the
+        belt speed estimated directly from the tracks it ties v3, a variant we added after the fact
+        (section~\ref{sec:identified}). Whether measured parameters, or more and cleaner
+        observation, reproduce the controlled study's gain on a real rig is untested.
   \item \textbf{The controlled study tests identification more than bias.} Its reality does contain
         systematic unmodelled structure (friction patches at fixed positions, an operator with a fixed
         reach), but a model given only the installation's base parameters comes within 0.5\,mm of the
@@ -874,8 +887,9 @@ runs. In our controlled study it was, mostly, identification: a model trained on
 told an installation's five physical parameters matched a model trained on that installation with
 ground truth, and kept its accuracy on installations it never saw; identifying the five numbers from
 the installation's own observations, with the laws frozen, recovered half of that gain everywhere.
-On our real rig the same recipe failed: a few short tracks of hand-pushed fruit could not identify
-the five numbers, and a model that depends on them lost to one that infers them. Freer self-training
+On our real rig the same recipe failed as designed: fitted through the model, the five numbers were
+not identified from a few short tracks of hand-pushed fruit, and a model that depends on them lost to
+one that infers them; estimating the belt's speed directly from the tracks brought it level. Freer self-training
 specialized more, transferred worse, and did not compound across installations.
 
 Validate narrow, train broad, keep the laws in simulation and let each system identify itself, where
