@@ -474,3 +474,18 @@ rather than measuring friction, so the identified rows are not a physical identi
 a parameter estimated directly from what the observations show works, and parameters fitted through
 the model do not;** a laws-plus-parameters model needs its parameters measured or estimated directly,
 or observations clean enough to identify them within physical bounds.
+
+**Restitution and rolling resistance estimated directly (prediction set before scoring).** From the
+training takes only (`scripts/estimate_contact_params.py`): rail restitution 0.22 (quartiles 0.10-0.36,
+30 contacts within 15 mm of a plausibly measured rail; many balls nearly stop against the rail);
+rolling resistance 0.022 (quartiles 0.012-0.039, 29 relaxations of the speed relative to the belt).
+Sliding friction cannot be estimated at 30 fps (a slip resolves within one frame, about 12 ms) and stays
+at 0.5. With gravity 9.81, belt speed 0.165, restitution 0.22 and rolling resistance 0.022, nothing fitted
+(`results/e2c_real_est.json`): 42.8 and 41.2 mm on the test takes (paired against v3 [-2.6, +11.2] and
+[-6.6, +10.2]); other session 18.7 and 24.8 mm. **The prediction (beats v3) fails:** it ties v3, and
+adding restitution and rolling resistance changes almost nothing from the belt speed alone (41.8-43.1
+mm). On this rig the belt speed is the parameter that matters; the physics-given model, given every
+parameter we can estimate from the recordings, ties the model that infers them online.
+
+*Note (28 Sep 2026): the objects on the real rig are irregular plastic balls, not fruit, as earlier
+entries in this file said.*

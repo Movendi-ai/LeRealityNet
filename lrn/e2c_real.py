@@ -40,6 +40,10 @@ def main() -> None:
     ap.add_argument("--extra", nargs="*", default=[])
     ap.add_argument("--fix-g", action="store_true",
                     help="post hoc: gravity known (9.81 m/s^2) and fixed; the other 4 parameters identified")
+    ap.add_argument("--set", nargs="*", default=[], metavar="NAME=VALUE",
+                    help="parameter values estimated directly (g, vb, mu, e, crr); used as they are with --no-identify")
+    ap.add_argument("--no-identify", action="store_true", help="score the given values only")
+    ap.add_argument("--name", help="results file name (out/results/<name>.json)")
     ap.add_argument("--belt-speed", type=float,
                     help="post hoc: the belt speed measured (m/s) and fixed, with gravity; 3 parameters identified")
     a = ap.parse_args()
@@ -48,6 +52,10 @@ def main() -> None:
         init[0, 0] = 0.981                                     # 9.81 m/s^2, normalised by 10
     if a.belt_speed:
         init[0, 1] = a.belt_speed / 0.5
+    from .latent import PHYSICS, PHYSICS_SCALE
+    for kv in a.set:
+        k, val = kv.split("=")
+        init[0, PHYSICS.index(k)] = float(val) / PHYSICS_SCALE[PHYSICS.index(k)]
     root = Path(a.takes)
     names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
     train, test = split(names)
@@ -79,7 +87,7 @@ def main() -> None:
             out[name] = summary(track_errors(trs, frames_of, net, noise_kw("q_scale", q), *ex_args))
         return out
 
-    rep = {"rows": {}, "tables": {}}
+    rep = {"rows": {}, "tables": {}, "given": init.tolist()}
     v3 = load(str(CHECKPOINTS / "v3_s0.pt"), torch.device("cpu"))
     rep["rows"]["v3"] = score(v3)
     seqs = sequences(fit_tracks, *args)
@@ -94,6 +102,13 @@ def main() -> None:
         net = load(path, torch.device("cpu"))
         set_physics(net, init)
         rep["rows"][f"default_s{seed}"] = score(net)
+        if a.no_identify:
+            r = rep["rows"][f"default_s{seed}"]
+            r["vs_v3"] = paired_bootstrap([np.asarray(e) for e in rep["rows"]["v3"]["errors"]],
+                                          [np.asarray(e) for e in r["errors"]])
+            print(f"given_s{seed}: p50 {r['p50_mm']:.1f} p90 {r['p90_mm']:.1f} vs v3 {r['vs_v3']['p50_diff_ci_mm']} "
+                  + " ".join(f"{n} {r[n]['p50_mm']:.1f}" for n in extra), flush=True)
+            continue
         torch.set_grad_enabled(True)
         ident, _ = fine_tune(path, seqs, steps=1000, batch=64, lr=1e-2, seed=seed, tag=f"e2c_real_s{seed}",
                              validate=validate, every=100, mode="phys", phys_init=init,
@@ -111,8 +126,8 @@ def main() -> None:
                   + " ".join(f"{n} {r[n]['p50_mm']:.1f}" for n in extra), flush=True)
     print(f"v3: p50 {rep['rows']['v3']['p50_mm']:.1f} " + " ".join(f"{n} {rep['rows']['v3'][n]['p50_mm']:.1f}"
                                                                   for n in extra), flush=True)
-    out = OUT / "results" / ("e2c_real_gvb.json" if a.belt_speed else "e2c_real_g.json" if a.fix_g
-                             else "e2c_real.json")
+    out = OUT / "results" / (f"{a.name}.json" if a.name else "e2c_real_gvb.json" if a.belt_speed
+                             else "e2c_real_g.json" if a.fix_g else "e2c_real.json")
     out.write_text(json.dumps(rep))
     print(f"-> {out}")
 

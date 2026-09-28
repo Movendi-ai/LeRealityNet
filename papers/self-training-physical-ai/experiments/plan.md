@@ -246,6 +246,8 @@ E2c tests both at once.
 - **Arm:** the physics-given model (both seeds) reading these values, nothing identified.
 - **Prediction:** it beats v3 on the real test takes (paired interval below zero). The objects are
   irregular plastic balls (not fruit, as earlier notes said).
+- **Outcome (28 Sep 2026):** fails; it ties v3 (41.2-42.8 against 38.2 mm, both intervals spanning
+  zero), no better than the belt speed alone.
 
 ## E3. Continual self-training across sessions
 
