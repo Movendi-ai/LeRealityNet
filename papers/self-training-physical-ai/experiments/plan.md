@@ -142,6 +142,8 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
 - **What is reported:** (a) whether the rule's winner is unchanged (the measurement noise in E1's
   reality, none on the real recordings); (b) whether the free arm's same-system gain in E1's reality
   survives (paired interval below zero). The E2 results stay provisional until then.
+- **Outcome (27 Sep 2026):** (a) the winner is unchanged in both settings; (b) the free arm's gain
+  survives unchanged (-8.1 mm). See `../notes/evidence.md` ("E2 rerun").
 - **Possible extension (not committed):** a per-installation latent arm (a few numbers per
   installation, learned from its observations), which the analysis points to as the missing rung.
 

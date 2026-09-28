@@ -132,8 +132,9 @@ def evaluate_all() -> dict:
 def e1_val(net, sets) -> float:
     """The held-out observation score (no truth) at E1's validation noise scale: picks the L2
     anchor's strength."""
-    e = matched_errors(net, sets["val"], noise_kw("q_scale", 4.0), e1.SIGMA_R)
-    return float(np.nanmedian(e)) * 1e3
+    qs = e1.Q_GRID if FIXED else (4.0,)             # the rerun: at the candidate's best noise scale
+    return min(float(np.nanmedian(matched_errors(net, sets["val"], noise_kw("q_scale", q), e1.SIGMA_R)))
+               for q in qs) * 1e3
 
 
 def rows_of(rep: dict, arm: str) -> list | None:

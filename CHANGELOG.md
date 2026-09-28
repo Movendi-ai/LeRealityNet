@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **E2 rerun with the selection fixed** (`e2 --fixed`, `tracklets --select-tuned`,
+  `docs/results_e2_fixed.md`): the rule's winner and the free arm's gain are unchanged; E2's results
+  are no longer provisional. **E1c** (`e1 calibration`, `results/e1c.json`): at their tuned noise
+  scales all models are under-confident; the twin trusted at its simulation scale is over-confident,
+  6 to 16 % over the 99 % gate as the unmodelled effects grow.
 - **Experiment E2** (`lrn/e2.py`, `docs/results_e2.md`; `fine_tune(mode=..., anchor_l2=...)`,
   `tracklets --mode --anchor-l2`): which part of a twin-trained model should self-train. In E1's
   reality, free fine-tuning from the twin gains 8.1 mm on its own system without a significant

@@ -267,3 +267,26 @@ the system's observations (the noise scale) removes the over-confidence, and ove
 under-confidence, because it is tuned for forecast accuracy, not calibration. The runtime
 consequence of a low-fidelity twin is real, and the smallest self-adaptation already addresses it;
 calibrating the surprise signal itself would need its own objective.
+
+## E2 rerun with the selection fixed (27 Sep 2026)
+
+Source: [`docs/results_e2_fixed.md`](../../../docs/results_e2_fixed.md), `results/e2f.json`,
+`results/e2f_real_*.json`. Early stopping (and the L2 anchor's strength) now scores each candidate at
+its best noise scale on the held-out observations. Same arms, seeds and rule; the data anchor is
+E1's arm and was not rerun (as planned).
+
+**The two things set before the rerun:**
+
+- **(a) The rule's winner is unchanged:** the measurement noise in E1's reality (-1.1 [-1.6, -0.5] mm,
+  transfer unchanged); none on the real recordings.
+- **(b) The free arm's same-system gain survives,** unchanged: -8.1 [-8.9, -7.3] mm (the same
+  checkpoints were kept); on new systems +0.7 [-0.1, +1.4].
+
+**What moved:** the output bias now keeps its start (identical to frozen; before, +0.9 mm worse); the L2
+anchor's gains shrink (same system -0.5 [-0.8, -0.2], new systems -1.3 [-1.6, -1.0], against -0.2 and
+-2.9 before; for one seed the start was kept). On the real recordings the fixed selection barely
+changes anything: v3's validation score improves only from 56.9 to 53.2 mm, the adapted models still
+score 44-48 mm on the validation takes and remain worse on the test takes (free 52-56 mm, other
+session 96-113 mm; L2 41-46, 83-88; bias 40-41, 31-38). **So the flaw was not what misled early stopping
+on real data:** with 5 validation takes and 8 test takes from one session, fitting the validation takes
+does not carry over to the test takes. E2's conclusions stand; they are no longer provisional.
