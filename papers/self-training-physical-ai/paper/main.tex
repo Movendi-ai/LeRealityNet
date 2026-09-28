@@ -644,8 +644,17 @@ We predicted it would beat the frozen model on its own installations and capture
 the free arm's gain. It fails: for both seeds, early stopping kept the zero memories, so the arm is
 the frozen model. The training likelihood improved while the held-out forecasts got worse, and a
 starting state has little leverage by construction, since the observations rewrite the memory within
-the settling frames, before any forecast is scored. A per-installation input that the model reads at
-every step (a small context vector) remains untested.
+the settling frames, before any forecast is scored.
+
+\paragraph{Laws plus a few numbers per installation.} The input that does have leverage is one the
+model reads at every step. We give it a physical meaning: v3's architecture trained on the simulator
+with the physical parameters as inputs (gravity, the belt's speed, friction, restitution and rolling
+resistance). On each installation those five numbers are either its true values, or identified from
+its observations alone with the weights frozen (on a new installation, from 100 held-out trajectories
+on arrival), or left at mid-range defaults. We fixed the prediction before the runs: the identified
+numbers beat v3 on the installations they were learned on, by at least 4.0\,mm (half the free arm's
+gain), and on new installations, both paired intervals below zero. This is the thesis's split of
+section~\ref{sec:two} in its most literal form. \pending{E2c: laws plus identified parameters}
 
 \subsection{A self-training model lives through sessions}\label{sec:sessions}
 
