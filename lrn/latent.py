@@ -91,6 +91,10 @@ class LatentNet(nn.Module):
     # loads as before); without them a track starts from zero.
     h0_table = None
     h0_group = None
+    # E2c: identified physical parameters per installation (normalised, like physics_inputs), read in
+    # place of the scene's physics columns; plain attributes as well
+    phys_table = None
+    phys_group = None
 
     def init_latent(self, n: int, device) -> torch.Tensor:
         if self.h0_table is not None and self.h0_group is not None and len(self.h0_group) == n:
@@ -104,7 +108,10 @@ class LatentNet(nn.Module):
         if self.g_given:
             x.append(scene[:, S["g"]:S["g"] + 1] / 10.0)
         if self.physics_given:                          # E2c: the installation's physical parameters
-            x.append(physics_inputs(scene))
+            if self.phys_table is not None and self.phys_group is not None and len(self.phys_group) == len(v):
+                x.append(self.phys_table[self.phys_group].to(v.device))     # identified per installation
+            else:
+                x.append(physics_inputs(scene))
         if self.uses_actions:
             x.append(action if action is not None else torch.zeros_like(v))
         return self.cell(torch.cat(x, dim=1), h)

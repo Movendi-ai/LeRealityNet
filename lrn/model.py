@@ -164,6 +164,8 @@ def load(path: str | Path, device: torch.device) -> nn.Module:
         net.load_state_dict(ck["state"])
         if "h0_table" in ck:                               # E2b: per-installation starting memories
             net.h0_table = ck["h0_table"].to(device)
+        if "phys_table" in ck:                             # E2c: identified physics per installation
+            net.phys_table = ck["phys_table"].to(device)
         return net.eval()
     net = DynamicsNet(width=ck.get("width", 128), g_given=ck["g_given"], hist_len=ck.get("hist_len", 8),
                       fit_inputs=ck.get("fit_inputs", False), residual=ck.get("residual", False)).to(device)

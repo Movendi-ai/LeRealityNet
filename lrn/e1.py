@@ -127,6 +127,8 @@ class RealityObs:
         """The 0.5 s forecast p50 (mm) against held-out observations (no truth)."""
         if getattr(net, "h0_table", None) is not None:        # E2b: each track its installation's memory
             net.h0_group = self.val_group
+        if getattr(net, "phys_table", None) is not None:      # E2c: its installation's identified physics
+            net.phys_group = self.val_group
         qs = Q_GRID if self.tune_q else (self.q_scale,)
         return min(float(np.nanmedian(matched_errors(net, self.val, noise_kw("q_scale", q), SIGMA_R)))
                    for q in qs) * 1e3

@@ -156,18 +156,24 @@ def _sampler(d: Sequences, gen: torch.Generator, batch: int):
     return draw
 
 
+# E2c: mid-range physical parameters, normalised as latent.physics_inputs (g 13, belt 0.4 m/s, mu 0.5,
+# e 0.4, crr 0.01)
+PHYS_DEFAULT = torch.tensor([[1.3, 0.8, 1.0, 0.8, 0.2]])
+
+
 def snapshot(net) -> dict:
-    """The model's state for early stopping, with E2b's starting memories when it has them."""
+    """The model's state for early stopping, with the E2b / E2c per-installation tables."""
     out = {k: v.clone() for k, v in net.state_dict().items()}
-    if getattr(net, "h0_table", None) is not None:
-        out["__h0"] = net.h0_table.detach().clone()
+    for t in ("h0_table", "phys_table"):
+        if getattr(net, t, None) is not None:
+            out["__" + t] = getattr(net, t).detach().clone()
     return out
 
 
 def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
               seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250,
               mix: Sequences | None = None, mix_weight: float = 1.0, motion_only: bool = False,
-              mode: str = "all", anchor_l2: float = 0.0) -> tuple:
+              mode: str = "all", anchor_l2: float = 0.0, phys_init: torch.Tensor | None = None) -> tuple:
     """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
     validate: a function of the model -> a score (lower is better), evaluated before training and
     every `every` steps; the best state is kept (early stopping), the untouched model included.
@@ -179,7 +185,9 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
     mode (E2): "all" (every weight), "motion" (as motion_only) or "bias" (only the output layer's six
     biases: a constant offset on the acceleration and its log sigma). anchor_l2 > 0 adds
     anchor_l2 * sum((w - w_start)^2) over the trained weights (an L2 anchor to the starting model).
-    mode "h0" (E2b): every weight frozen; one starting memory per installation (d.group) is trained."""
+    mode "h0" (E2b): every weight frozen; one starting memory per installation (d.group) is trained.
+    mode "phys" (E2c, a physics-given model): every weight frozen; the physical parameters of each
+    installation are identified (from phys_init, default mid-range values)."""
     if motion_only:
         mode = "motion"
     torch.manual_seed(seed)
@@ -195,12 +203,16 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
             p_.requires_grad_(True)
             if mode == "motion":
                 p_.register_hook(lambda g: torch.cat([g[:3], torch.zeros_like(g[3:])]))   # rows 3: sigma
-    if mode == "h0":
+    table = {"h0": "h0_table", "phys": "phys_table"}.get(mode)
+    if table:                                  # E2b / E2c: only a per-installation table is trained
         for p_ in net.parameters():
             p_.requires_grad_(False)
+        n = int(d.group.max()) + 1
+        start_table = (torch.zeros(n, net.latent) if mode == "h0"
+                       else PHYS_DEFAULT.expand(n, -1).clone() if phys_init is None else phys_init.clone())
         # a plain attribute, not a registered parameter: kept out of the state dict on purpose
-        object.__setattr__(net, "h0_table", torch.nn.Parameter(torch.zeros(int(d.group.max()) + 1, net.latent)))
-        params = [net.h0_table]
+        object.__setattr__(net, table, torch.nn.Parameter(start_table))
+        params = [getattr(net, table)]
     start = [p_.detach().clone() for p_ in params] if anchor_l2 > 0 else None
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0 if mode != "all" or anchor_l2 > 0 else 1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(
@@ -218,10 +230,10 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         print(f"[{tag}] step     0 validation {best[0]:.2f}", flush=True)
     for step in range(1, steps + 1):
         i, t, li, lt = draw()
-        if mode == "h0":
-            net.h0_group = d.group[i]
+        if table:
+            setattr(net, table.replace("table", "group"), d.group[i])
             loss = rollout_obs_nll(net, d, i, t)
-            net.h0_group = d.group[li]
+            setattr(net, table.replace("table", "group"), d.group[li])
             loss = loss + loop_obs_nll(net, d, li, lt)
         else:
             loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
@@ -247,12 +259,13 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
                 best = (score, step, snapshot(net))
     if validate is not None:
         print(f"[{tag}] kept step {best[1]} (validation {best[0]:.2f})", flush=True)
-        net.load_state_dict({k: v for k, v in best[2].items() if k != "__h0"})
-        if "__h0" in best[2]:
-            net.h0_table = best[2]["__h0"]
+        net.load_state_dict({k: v for k, v in best[2].items() if not k.startswith("__")})
+        for t in ("h0_table", "phys_table"):
+            if "__" + t in best[2]:
+                object.__setattr__(net, t, best[2]["__" + t])
     path = OUT / "models" / f"{tag}.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
-    extra = {"h0_table": net.h0_table.detach().clone()} if mode == "h0" else {}
+    extra = {table: getattr(net, table).detach().clone()} if table else {}
     torch.save({**{k: v for k, v in ck.items() if k != "state"}, "state": net.state_dict(), **extra}, path)
     return net.eval(), path
 
