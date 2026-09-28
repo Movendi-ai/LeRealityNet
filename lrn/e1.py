@@ -105,18 +105,20 @@ class RealityObs:
     """Reality's training sessions as a self-supervised dataset (the interface of tracklets.RealData):
     observation sequences to train on, and a validation score from held-out observations only."""
 
-    def __init__(self, strength: float, q_scale: float = 4.0, budget: int = N_TRAIN, tune_q: bool = False):
+    def __init__(self, strength: float, q_scale: float = 4.0, budget: int = N_TRAIN, tune_q: bool = False,
+                 sessions: tuple = TRAIN_SESSIONS, n_val: int = N_VAL):
         """budget: observed trajectories per training session (E1b sweeps it); the validation set
         does not change with it. tune_q: score each candidate at its best noise scale on the held-out
         observations (the E2 rerun's fixed selection), instead of at the fixed q_scale (E1, E1b, E2)."""
         self.strength, self.tune_q = strength, tune_q
-        self.fit = observe(world(TRAIN_SESSIONS, budget, strength, "train"), seed=11)
-        self.val = observe(world(TRAIN_SESSIONS, N_VAL, strength, "val"), seed=12)
+        self.sessions = sessions
+        self.fit = observe(world(sessions, budget, strength, "train"), seed=11)
+        self.val = observe(world(sessions, n_val, strength, "val"), seed=12)
         self.seqs = self.fit["seqs"]
         self.q_scale = q_scale
 
     def __repr__(self) -> str:
-        return (f"reality observations: strength {self.strength}, {len(TRAIN_SESSIONS)} sessions, "
+        return (f"reality observations: strength {self.strength}, {len(self.sessions)} sessions, "
                 f"{len(self.seqs)} trajectories")
 
     def validate(self, net) -> float:
@@ -126,32 +128,37 @@ class RealityObs:
                    for q in qs) * 1e3
 
 
-def tag(arm: str, strength: float, seed: int, budget: int = N_TRAIN) -> str:
-    """E1's names; a smaller observation budget (E1b) adds _b<budget>."""
-    return f"e1_{arm}_st{strength:g}_s{seed}" + ("" if budget == N_TRAIN else f"_b{budget}")
+def tag(arm: str, strength: float, seed: int, budget: int = N_TRAIN, n_sessions: int = len(TRAIN_SESSIONS)) -> str:
+    """E1's names; a smaller observation budget (E1b) adds _b<budget>, more installations (E1d) _i<n>."""
+    return (f"e1_{arm}_st{strength:g}_s{seed}" + ("" if budget == N_TRAIN else f"_b{budget}")
+            + ("" if n_sessions == len(TRAIN_SESSIONS) else f"_i{n_sessions}"))
 
 
-def model_path(arm: str, strength: float, seed: int, budget: int = N_TRAIN) -> Path:
+def model_path(arm: str, strength: float, seed: int, budget: int = N_TRAIN,
+               n_sessions: int = len(TRAIN_SESSIONS)) -> Path:
     if arm == "twin":
         return Path("checkpoints/v3") / f"v3_s{seed}.pt"
-    return OUT / "models" / f"{tag(arm, strength, seed, budget)}.pt"
+    return OUT / "models" / f"{tag(arm, strength, seed, budget, n_sessions)}.pt"
 
 
-def train_arm(arm: str, strength: float, seed: int, steps: int | None = None, budget: int = N_TRAIN) -> Path:
+def train_arm(arm: str, strength: float, seed: int, steps: int | None = None, budget: int = N_TRAIN,
+              sessions: tuple = TRAIN_SESSIONS) -> Path:
     """steps: override the arm's number of steps (smoke tests); budget: observed trajectories per
-    training session (the self arm only; E1b)."""
+    training session (E1b; E1d); sessions: the training installations (E1d: 16)."""
     from .train import train
-    name = tag(arm, strength, seed, budget)
+    name = tag(arm, strength, seed, budget, len(sessions))
     ev = 500 if steps is None else max(1, steps // 2)
+    n_val = N_VAL * len(TRAIN_SESSIONS) // len(sessions)          # the same validation total as E1
     if arm == "self":
         train(seed=seed, steps=steps or 10000, world="v1", n_train=500, eval_every=ev,
-              real_data=RealityObs(strength, budget=budget), sim_weight=0.0, real_weight=1.0,
-              real_batch=512, tag=name)
-        return model_path(arm, strength, seed, budget)
+              real_data=RealityObs(strength, budget=budget, sessions=sessions, n_val=n_val), sim_weight=0.0,
+              real_weight=1.0, real_batch=512, tag=name)
+        return model_path(arm, strength, seed, budget, len(sessions))
     elif arm == "oracle":
         train(seed=seed, steps=steps or 10000, world="v1", eval_every=ev,
-              train_episodes=world(TRAIN_SESSIONS, N_TRAIN, strength, "train"),
-              val_episodes=world(TRAIN_SESSIONS, N_VAL, strength, "val"), sensor="matched", tag=name)
+              train_episodes=world(sessions, budget, strength, "train"),
+              val_episodes=world(sessions, n_val, strength, "val"), sensor="matched", tag=name)
+        return model_path(arm, strength, seed, budget, len(sessions))
     elif arm == "anchored":
         from .selfsup import fine_tune, from_sim
         data = RealityObs(strength)
@@ -298,6 +305,44 @@ def report(rep: dict, md: Path, png: Path) -> None:
     axes[1].legend(frameon=False, fontsize=9)
     fig.tight_layout()
     fig.savefig(png, dpi=110)
+
+
+# E1d: diversity against labels (papers/self-training-physical-ai/experiments/plan.md)
+E1D_SESSIONS = tuple(range(16))
+E1D_BUDGET, E1D_TEST, E1D_STRENGTH = 250, 75, 1.0
+E1D_RESULTS = OUT / "results" / "e1d.json"
+
+
+def e1d_queue() -> list[str]:
+    return [f"python -m lrn.e1 train --arm {a} --strength {E1D_STRENGTH:g} --seed {s} --budget {E1D_BUDGET} "
+            f"--sessions {len(E1D_SESSIONS)}" for a in ("oracle", "self") for s in SEEDS
+            if not finished(a, model_path(a, E1D_STRENGTH, s, E1D_BUDGET, len(E1D_SESSIONS)))]
+
+
+def e1d_eval() -> dict:
+    """The 16-installation models on E1's new-system test set (identical to E1's, so paired with the
+    4-installation models) and on held-out trajectories of their own installations."""
+    rep = json.loads(E1D_RESULTS.read_text()) if E1D_RESULTS.exists() else {"rows": {}}
+    e1rows = json.loads(RESULTS.read_text())["rows"]
+    torch.set_grad_enabled(False)
+    n = len(E1D_SESSIONS)
+    sets = {"val": observe(world(E1D_SESSIONS, N_VAL * len(TRAIN_SESSIONS) // n, E1D_STRENGTH, "val"), seed=12),
+            "same system": observe(world(E1D_SESSIONS, E1D_TEST, E1D_STRENGTH, "test"), seed=13),
+            "new system": observe(world(NEW_SESSIONS, N_TEST, E1D_STRENGTH, "test"), seed=14)}
+    for arm in ("self", "oracle"):
+        for seed in SEEDS:
+            rep["rows"][tag(arm, E1D_STRENGTH, seed)] = e1rows[tag(arm, E1D_STRENGTH, seed)]
+            k, path = tag(arm, E1D_STRENGTH, seed, E1D_BUDGET, n), model_path(arm, E1D_STRENGTH, seed, E1D_BUDGET, n)
+            if k in rep["rows"] or not finished(arm, path):
+                continue
+            rep["rows"][k] = evaluate(load(str(path), torch.device("cpu")), sets)
+            print(f"{k:>34s}: same {rep['rows'][k]['same system']['truth_p50_mm']:5.1f} "
+                  f"new {rep['rows'][k]['new system']['truth_p50_mm']:5.1f}", flush=True)
+            E1D_RESULTS.write_text(json.dumps(rep))
+    for seed in SEEDS:
+        rep["rows"][tag("twin", E1D_STRENGTH, seed)] = e1rows[tag("twin", E1D_STRENGTH, seed)]
+    E1D_RESULTS.write_text(json.dumps(rep))
+    return rep
 
 
 # E1c: runtime surprise calibration (no training)
@@ -464,18 +509,23 @@ def e1b_report(rep: dict, md: Path, png: Path) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=("queue", "train", "eval", "report", "e1b-queue", "e1b-eval", "e1b-report",
-                                    "calibration"))
+                                    "calibration", "e1d-queue", "e1d-eval"))
     ap.add_argument("--arm", choices=ARMS)
     ap.add_argument("--strength", type=float)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--publish", action="store_true")
     ap.add_argument("--steps", type=int, help="override the arm's steps (smoke tests)")
-    ap.add_argument("--budget", type=int, default=N_TRAIN, help="observed trajectories per session (E1b)")
+    ap.add_argument("--budget", type=int, default=N_TRAIN, help="observed trajectories per session (E1b, E1d)")
+    ap.add_argument("--sessions", type=int, default=len(TRAIN_SESSIONS), help="training installations (E1d)")
     a = ap.parse_args()
     if a.cmd == "queue":
         print("\n".join(queue()))
     elif a.cmd == "train":
-        print(f"-> {train_arm(a.arm, a.strength, a.seed, a.steps, a.budget)}")
+        print(f"-> {train_arm(a.arm, a.strength, a.seed, a.steps, a.budget, tuple(range(a.sessions)))}")
+    elif a.cmd == "e1d-queue":
+        print("\n".join(e1d_queue()))
+    elif a.cmd == "e1d-eval":
+        e1d_eval()
     elif a.cmd == "calibration":
         calibration()
     elif a.cmd == "e1b-queue":
