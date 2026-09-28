@@ -180,6 +180,18 @@ That is an inference; E1d tests it.
   under-confident; the twin's exceedance falls with strength). Secondary: at its simulation noise
   scale the twin's exceedance rises from 6 % to 16 % with strength. See `../notes/evidence.md` ("E1c").
 
+### E2b. A per-installation memory (the missing rung; set before the run)
+
+- **Arm:** the twin's weights frozen; each installation gets its own starting memory (the recurrent
+  state a track starts from, 64 numbers, zero in the twin), learned from that installation's
+  observations only. On a new installation the starting memory is zero, so the model is the twin
+  there by construction.
+- **Setting:** E2's (E1's reality, strength 1, 4 installations x 1,000 observed trajectories, 2 seeds,
+  early stopping at each candidate's best noise scale).
+- **Prediction:** it beats the frozen model on its own installations (paired interval below zero) and
+  captures at least half of the free arm's same-system gain (-8.1 mm), that is -4.0 mm or better. If
+  it gains less, a per-installation memory is not the missing rung in this form.
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not
