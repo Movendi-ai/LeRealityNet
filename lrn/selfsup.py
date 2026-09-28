@@ -173,7 +173,8 @@ def snapshot(net) -> dict:
 def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: float = 5e-4,
               seed: int = 0, tag: str = "selfsup", validate=None, every: int = 250,
               mix: Sequences | None = None, mix_weight: float = 1.0, motion_only: bool = False,
-              mode: str = "all", anchor_l2: float = 0.0, phys_init: torch.Tensor | None = None) -> tuple:
+              mode: str = "all", anchor_l2: float = 0.0, phys_init: torch.Tensor | None = None,
+              phys_fixed: tuple = ()) -> tuple:
     """Fine-tune a process model on observation sequences (no truth). -> (model, checkpoint path).
     validate: a function of the model -> a score (lower is better), evaluated before training and
     every `every` steps; the best state is kept (early stopping), the untouched model included.
@@ -213,6 +214,10 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         # a plain attribute, not a registered parameter: kept out of the state dict on purpose
         object.__setattr__(net, table, torch.nn.Parameter(start_table))
         params = [getattr(net, table)]
+        if phys_fixed:                          # parameters known a priori (e.g. gravity) stay fixed
+            keep = torch.ones(start_table.shape[1])
+            keep[list(phys_fixed)] = 0.0
+            params[0].register_hook(lambda g: g * keep)
     start = [p_.detach().clone() for p_ in params] if anchor_l2 > 0 else None
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0 if mode != "all" or anchor_l2 > 0 else 1e-4)
     sched = torch.optim.lr_scheduler.LambdaLR(

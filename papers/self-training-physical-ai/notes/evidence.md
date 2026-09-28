@@ -438,3 +438,17 @@ default model (18-20 against 26 mm), which one track cannot support.
 **For the thesis:** the controlled result (E2c) does not carry over to this rig as designed. Two
 things differ: identifiability (5 free parameters against a few short, noisy, hand-disturbed tracks)
 and prior knowledge (a real rig's gravity is known). The second is testable at once; see below.
+
+**Post hoc (not pre-registered): gravity known.** A real rig's gravity is 9.81 m/s^2, so the same run
+with gravity fixed there and the other 4 parameters identified (`python -m lrn.e2c_real --fix-g`,
+`results/e2c_real_g.json`): with the defaults for the other 4, 47.2 and 48.3 mm on the test takes
+(paired against v3 [+3.2, +13.4] and [+3.6, +15.3]; other session 18.5 and 21.3 mm); identification kept
+those defaults for both seeds (the validation score never improved). Knowing gravity helps by about
+1.5 mm and does not close the 10 mm gap to v3.
+
+**Reading:** on this rig the physics-given model loses to v3 before identification matters. A model that
+reads the physics as inputs depends on them being right; v3 learned to infer them online from each
+track. With plausible values for belt speed, friction, restitution and rolling resistance, the real
+fruit (pushed by hand, measured as noisy centroids) is not the physics the model expects, and 31 short
+tracks do not identify better values. The thesis's recipe needs identifiable parameters: enough clean
+observation of the system, or measured parameters (a belt speed is easy to measure directly).

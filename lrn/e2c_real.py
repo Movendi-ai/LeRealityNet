@@ -38,7 +38,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("takes")
     ap.add_argument("--extra", nargs="*", default=[])
+    ap.add_argument("--fix-g", action="store_true",
+                    help="post hoc: gravity known (9.81 m/s^2) and fixed; the other 4 parameters identified")
     a = ap.parse_args()
+    init = PHYS_DEFAULT.clone()
+    if a.fix_g:
+        init[0, 0] = 0.981                                     # 9.81 m/s^2, normalised by 10
     root = Path(a.takes)
     names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
     train, test = split(names)
@@ -83,11 +88,12 @@ def main() -> None:
     for seed in SEEDS:
         path = str(OUT / "models" / f"v3phys_s{seed}.pt")
         net = load(path, torch.device("cpu"))
-        set_physics(net, PHYS_DEFAULT)
+        set_physics(net, init)
         rep["rows"][f"default_s{seed}"] = score(net)
         torch.set_grad_enabled(True)
         ident, _ = fine_tune(path, seqs, steps=1000, batch=64, lr=1e-2, seed=seed, tag=f"e2c_real_s{seed}",
-                             validate=validate, every=100, mode="phys")
+                             validate=validate, every=100, mode="phys", phys_init=init,
+                             phys_fixed=(0,) if a.fix_g else ())
         table = ident.phys_table.detach().clone()
         rep["tables"][f"s{seed}"] = table.tolist()
         net = load(path, torch.device("cpu"))
@@ -101,7 +107,7 @@ def main() -> None:
                   + " ".join(f"{n} {r[n]['p50_mm']:.1f}" for n in extra), flush=True)
     print(f"v3: p50 {rep['rows']['v3']['p50_mm']:.1f} " + " ".join(f"{n} {rep['rows']['v3'][n]['p50_mm']:.1f}"
                                                                   for n in extra), flush=True)
-    out = OUT / "results" / "e2c_real.json"
+    out = OUT / "results" / ("e2c_real_g.json" if a.fix_g else "e2c_real.json")
     out.write_text(json.dumps(rep))
     print(f"-> {out}")
 
