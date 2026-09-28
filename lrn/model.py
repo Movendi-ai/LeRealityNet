@@ -159,7 +159,8 @@ def load(path: str | Path, device: torch.device) -> nn.Module:
         net = LatentNet(width=ck.get("width", 128), g_given=ck["g_given"],
                         actions=ck.get("actions", False), latent=ck.get("latent", 64),
                         world_v1=ck.get("world_v1", False),
-                        shape_blind=ck.get("shape_blind", False)).to(device)
+                        shape_blind=ck.get("shape_blind", False),
+                        physics_given=ck.get("physics_given", False)).to(device)
         net.load_state_dict(ck["state"])
         if "h0_table" in ck:                               # E2b: per-installation starting memories
             net.h0_table = ck["h0_table"].to(device)

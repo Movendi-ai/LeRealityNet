@@ -48,11 +48,21 @@ def context(p: torch.Tensor, scene: torch.Tensor, v1: bool = False,
     return torch.cat(parts, dim=1)
 
 
+# E2c: the physical parameters a physics-given model reads (normalised to about unit range)
+PHYSICS = ("g", "vb", "mu", "e", "crr")
+PHYSICS_SCALE = (10.0, 0.5, 0.5, 0.5, 0.05)
+
+
+def physics_inputs(scene: torch.Tensor) -> torch.Tensor:
+    return torch.stack([scene[:, S[k]] / sc for k, sc in zip(PHYSICS, PHYSICS_SCALE, strict=True)], dim=1)
+
+
 class LatentNet(nn.Module):
     recurrent = True
 
     def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False,
-                 latent: int = LATENT, world_v1: bool = False, shape_blind: bool = False):
+                 latent: int = LATENT, world_v1: bool = False, shape_blind: bool = False,
+                 physics_given: bool = False):
         """actions=True: the model also reads the commanded velocity impulse of each frame (an
         announced push), in the head (to predict its effect) and in the memory update."""
         super().__init__()
@@ -62,9 +72,11 @@ class LatentNet(nn.Module):
         self.latent = latent
         self.world_v1 = world_v1
         self.shape_blind = shape_blind
+        self.physics_given = physics_given
         na = 3 if actions else 0
         ns = N_V1 if world_v1 else 0
-        self.cell = nn.GRUCell(N_X + ns + (1 if g_given else 0) + na, latent)
+        npz = len(PHYSICS) if physics_given else 0
+        self.cell = nn.GRUCell(N_X + ns + (1 if g_given else 0) + npz + na, latent)
         self.head = nn.Sequential(nn.Linear(latent + 12 + ns + 3 + na, width), nn.GELU(),
                                   nn.Linear(width, width), nn.GELU(), nn.Linear(width, 6))
         nn.init.zeros_(self.head[-1].weight)
@@ -72,7 +84,7 @@ class LatentNet(nn.Module):
 
     @property
     def name(self) -> str:                           # the release model is always "learned"
-        return "learned_g" if self.g_given else "learned"
+        return "learned_phys" if self.physics_given else ("learned_g" if self.g_given else "learned")
 
     # E2b: a per-installation starting memory. h0_table (groups, latent) and h0_group (the group of
     # each row of the next batch) are plain attributes (not in the state dict, so every checkpoint
@@ -91,6 +103,8 @@ class LatentNet(nn.Module):
              seen[:, None].float(), v, context(p, scene, self.world_v1, self.shape_blind)]
         if self.g_given:
             x.append(scene[:, S["g"]:S["g"] + 1] / 10.0)
+        if self.physics_given:                          # E2c: the installation's physical parameters
+            x.append(physics_inputs(scene))
         if self.uses_actions:
             x.append(action if action is not None else torch.zeros_like(v))
         return self.cell(torch.cat(x, dim=1), h)

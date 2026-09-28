@@ -49,7 +49,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           world: str = "v0", shape_blind: bool = False, real: str | None = None,
           real_weight: float = 0.5, real_batch: int = 64, sim_weight: float = 1.0,
           sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None,
-          train_episodes=None, val_episodes=None, real_data=None) -> dict:
+          train_episodes=None, val_episodes=None, real_data=None, physics_given: bool = False) -> dict:
     """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
     self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
     the checkpoint kept is the best on the real validation takes among those within 5 % of the best
@@ -97,7 +97,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     if arch == "latent":
         from .latent import LatentNet
         net = LatentNet(width=width, g_given=g_given, actions=actions, latent=latent,
-                        world_v1=world_v1, shape_blind=shape_blind).to(dev)
+                        world_v1=world_v1, shape_blind=shape_blind, physics_given=physics_given).to(dev)
     else:
         net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
                           residual=residual).to(dev)
@@ -154,7 +154,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             print(f"[{name}] step {step:6d} loss {loss.item():8.3f} val p50 h8 {p8 * 1e3:6.2f} "
                   f"h30 {p30 * 1e3:6.2f} mm" + (f", real {point['real_val_p50_mm']:.1f} mm" if rd else "")
                   + f" ({time.time() - t1:.0f} s)", flush=True)
-            meta = {"g_given": g_given, "width": width, "arch": arch, "actions": actions, "latent": latent,
+            meta = {"g_given": g_given, "physics_given": physics_given, "width": width, "arch": arch,
+                    "actions": actions, "latent": latent,
                     "world_v1": world_v1, "shape_blind": shape_blind, "hist_len": hist_len,
                     "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual}
             if rd is not None:                 # chosen at the end: every evaluated state is kept
@@ -227,6 +228,8 @@ def main() -> None:
                     help="matched: train on the real rig's sensor statistics (drift, 30 fps, 10 mm R)")
     ap.add_argument("--scenes", default="all", choices=("all", "spheres-rails"),
                     help="spheres-rails: train only on the deployment's scenes (spheres between rails)")
+    ap.add_argument("--physics-given", action="store_true",
+                    help="the model reads the physical parameters (g, belt speed, friction, restitution, crr)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -237,7 +240,7 @@ def main() -> None:
               actions=a.actions, latent=a.latent, init=a.init,
               mu_min=a.mu_min, world=a.world, shape_blind=a.shape_blind, real=a.real,
               real_weight=a.real_weight, sim_weight=a.sim_weight, sensor=a.sensor,
-              scenes=a.scenes, real_takes=a.real_takes)
+              scenes=a.scenes, real_takes=a.real_takes, physics_given=a.physics_given)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 
