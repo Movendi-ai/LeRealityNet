@@ -133,6 +133,18 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
   Real recordings: no arm beats the frozen model, and transfer worsens with the size of the adapted
   part. Open: early stopping at a fixed noise scale favours models with a larger sigma (to fix).
 
+### E2 rerun with the selection fixed (set before the rerun)
+
+- **Fix:** early stopping tunes the noise scale for each candidate on the held-out observations (as
+  the final evaluation does), instead of scoring every candidate at a fixed scale of 4.
+- **Rerun:** the trained arms of both settings (output bias, acceleration head, L2 anchor 1 and 100,
+  free; on the real recordings output bias, L2 anchor, free), same seeds, same rule.
+- **What is reported:** (a) whether the rule's winner is unchanged (the measurement noise in E1's
+  reality, none on the real recordings); (b) whether the free arm's same-system gain in E1's reality
+  survives (paired interval below zero). The E2 results stay provisional until then.
+- **Possible extension (not committed):** a per-installation latent arm (a few numbers per
+  installation, learned from its observations), which the analysis points to as the missing rung.
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many sessions. It should get better at the system without
