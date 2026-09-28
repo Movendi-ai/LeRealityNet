@@ -411,3 +411,30 @@ mm or better, and beats v3 on new installations): **holds on all three.**
 - This is the structured self-training the paper argues for, in its cleanest form: universal laws
   learned in simulation, a few physical parameters per system learned from the system's own
   observations, and a hard boundary between the two (the weights frozen).
+
+## E2c on the real recordings (28 Sep 2026)
+
+Source: [`results/e2c_real.json`](../../../results/e2c_real.json), `python -m lrn.e2c_real`. The benchmark's
+protocol (fixed split, 8 test takes, noise scale tuned on the training takes, paired over tracks
+against v3); the other session is 1 track.
+
+| model | test p50 (mm) | vs v3, p50 (mm) | other session p50 (mm) |
+|---|---|---|---|
+| v3 | 38.2 | - | 26.3 |
+| physics-given s0, default parameters | 48.8 | [+3.5, +16.2] | 18.3 |
+| physics-given s0, identified | 48.8 (early stopping kept the defaults) | [+3.5, +16.2] | 18.3 |
+| physics-given s1, default parameters | 50.4 | [+4.1, +18.1] | 19.8 |
+| physics-given s1, identified | 54.2 | [+9.2, +18.4] | 45.5 |
+
+**The prediction, as set before the run** (identified beats v3 on the test takes and is not worse on
+the other session): **fails.** The physics-given model is worse than v3 on the real test takes with
+default parameters (by 10-12 mm), and identification from the real fit takes does not rescue it: for
+seed 0 early stopping kept the defaults, for seed 1 the identified values are implausible (gravity 3.5
+m/s^2, belt speed 1.0 m/s, friction 0.09) and worse. The noisy real observations (centroids, hand-
+pushed fruit, 31 short tracks) do not pin down 5 parameters, and a physics-given model is more sensitive
+to wrong parameters than v3, which learned to infer them. The single other-session track favours the
+default model (18-20 against 26 mm), which one track cannot support.
+
+**For the thesis:** the controlled result (E2c) does not carry over to this rig as designed. Two
+things differ: identifiability (5 free parameters against a few short, noisy, hand-disturbed tracks)
+and prior knowledge (a real rig's gravity is known). The second is testable at once; see below.

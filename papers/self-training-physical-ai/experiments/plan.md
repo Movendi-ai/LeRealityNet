@@ -231,6 +231,10 @@ E2c tests both at once.
 - **Prediction:** identified beats v3 on the test takes (paired interval below zero) and is not worse
   on the other session. If it does not, the controlled result does not carry over to this rig.
 
+- **Outcome (28 Sep 2026):** fails. With default parameters the physics-given model is 10-12 mm worse
+  than v3 on the real test takes; identification kept the defaults (seed 0) or found implausible values
+  and got worse (seed 1). See `../notes/evidence.md` ("E2c on the real recordings").
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not
