@@ -192,6 +192,11 @@ That is an inference; E1d tests it.
   captures at least half of the free arm's same-system gain (-8.1 mm), that is -4.0 mm or better. If
   it gains less, a per-installation memory is not the missing rung in this form.
 
+- **Outcome (28 Sep 2026):** fails; early stopping kept the zero memories for both seeds (the training
+  likelihood improved, the held-out forecasts got worse). A starting state is overwritten within the
+  settling frames; a per-step installation input is the untested alternative. See `../notes/evidence.md`
+  ("E2b").
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not

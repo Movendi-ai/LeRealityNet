@@ -350,3 +350,21 @@ gain is flat, not growing), and clearly for (3) (its synthetic score is 6.7-8.4 
   little that the twin does not already know, so there is little to accumulate. Whether sessions
   compound in a reality whose installations share an unmodelled structure (say, a common kind of wear)
   is a question E3 cannot answer.
+
+## E2b (28 Sep 2026): a per-installation starting memory
+
+Source: [`docs/results_e2_fixed.md`](../../../docs/results_e2_fixed.md) (row "memory"), `results/e2f.json`.
+The twin's weights frozen; each installation's own starting memory (64 numbers, the recurrent state a
+track starts from; zero in the twin) learned from its observations, early stopping at each candidate's
+best noise scale.
+
+**The prediction, as set before the run** (beats the frozen model on its own installations and
+captures at least half of the free arm's -8.1 mm): **fails.** For both seeds early stopping kept the
+start (zero memories), so the arm is the frozen twin: 0.0 mm on both test sets.
+
+**Why:** the training likelihood improves (-7.6 to -7.8) while the held-out forecast error gets worse
+(41.6 to 46-48 mm): the memories learn something that helps the first frames of a window's likelihood
+and hurts the settled loop's forecasts. And a starting memory has little leverage by construction: the
+recurrent memory is rewritten by the observations within the settling frames, before any forecast is
+scored. The missing rung, if there is one, is a per-installation input the model reads at every step
+(a small context vector), not a starting state; E2b does not test that.
