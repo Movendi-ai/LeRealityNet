@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Experiment E2** (`lrn/e2.py`, `docs/results_e2.md`; `fine_tune(mode=..., anchor_l2=...)`,
+  `tracklets --mode --anchor-l2`): which part of a twin-trained model should self-train. In E1's
+  reality, free fine-tuning from the twin gains 8.1 mm on its own system without a significant
+  transfer loss; on the real recordings no adaptation beats v3 and transfer worsens with the size of
+  the adapted part. **Correction:** the "fine-tuned" real-data rows of 26-27 Sep described the
+  co-trained fine-tune (its checkpoints had overwritten the plain fine-tune's); relabelled, and the
+  plain fine-tune re-run (52-56 mm, 104-118 out of session).
 - **Experiment E1b** (`lrn/e1.py e1b-*`, `docs/results_e1b.md`): the observation budget
   self-training needs. With no hidden effects, the twin wins at 30 observed trajectories per
   installation, ties at 100 and loses from 300; with strong hidden effects, self-training wins

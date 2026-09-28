@@ -127,6 +127,12 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
   below zero) and is not worse on new systems (paired interval not above zero). The prediction:
   small and structured, and the free arm the worst on transfer.
 
+- **Outcome (27 Sep 2026):** see `../notes/evidence.md` ("E2" and "E2 on the real recordings").
+  E1's reality: the rule picks the measurement noise (-1.1 mm); free fine-tuning from the twin is the
+  best specialist (-8.1 mm) without a significant transfer loss; the data anchor the best balance.
+  Real recordings: no arm beats the frozen model, and transfer worsens with the size of the adapted
+  part. Open: early stopping at a fixed noise scale favours models with a larger sigma (to fix).
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many sessions. It should get better at the system without

@@ -13,7 +13,8 @@ observation (no ground truth). Another session: 1 recording, 1 track (an indicat
 |---|---|---|
 | simulation only (v3, 3 seeds) | **38-42** / 139-151 | **26-40** |
 | real recordings only, no labels (3 seeds) | 38-44 / 119-128 | 50-71 |
-| simulation, then fine-tuned on real | 49-50 / 134-135 | 47-65 |
+| simulation, then fine-tuned on real | 52-56 / 122-134 | 104-118 |
+| simulation, then fine-tuned on real with simulation mixed in | 49-50 / 134-135 | 47-65 |
 | simulation and real, co-trained from scratch | 43-55 / 124-138 | 49-122 |
 
 - The simulation-trained model has the best median and by far the best transfer to another day.
@@ -197,3 +198,41 @@ free arm is the worst on transfer" holds weakly: free is the worst of the ladder
 - **The ideal model, refined:** start from simulated physics; self-train all of it on the system;
   anchor it (to simulated data) when it must also serve systems it has not seen. What to adapt matters
   less than where adaptation starts and what anchors it.
+
+## E2 on the real recordings (27 Sep 2026)
+
+Source: `results/e2_real_{bias,l2x1,l2x100,plain}.json` (new arms, `python -m lrn.tracklets --finetune
+--mode/--anchor-l2`), and the earlier real runs for the other arms (`results/real_takes_obs_noise.json`,
+`results/real_takes_cotrain.json`, `results/sim2real.json`). Fixed split: 8 test takes (25 tracks);
+the other session is 1 track (an indication only). 0.5 s forecast against the next observation;
+p50 per seed; in brackets the paired interval against v3 where it excludes zero or matters.
+
+| arm (smallest to largest) | test p50 (mm) | p90 (mm) | other session p50 (mm) |
+|---|---|---|---|
+| frozen (v3, noise scale tuned) | 38.2 | 144 | 26 |
+| + measurement noise | 41.4 (worse, [+0.9, +6.4]) | - | 22 |
+| output bias | 40.2-40.9 (intervals span zero) | 142-145 | 31-38 |
+| acceleration head | 38.2 (kept the start), 51.6, 54.7 | 140-144 | 26, 71, 76 |
+| all weights, L2 anchor (strength 1, chosen on validation) | 40.8-46.3 (one seed worse) | 133-134 | 79-88 |
+| all weights, data anchor (co-trained fine-tune) | 49.4-50.0 (worse) | 134-135 | 47-65 |
+| all weights, free (plain fine-tune, re-run) | 52.6-56.4 (worse) | 122-134 | 104-118 |
+
+**The decision rule:** no arm beats the frozen model on the test takes, so the answer on real data
+is **none**. (Transfer cannot be tested statistically with one track.)
+
+**What it means:**
+
+- **On one session with 71 short tracks, every adaptation is at best neutral on the median, and the
+  more the model adapts, the worse it transfers**: the other session's error goes from 26 mm (frozen)
+  to 31-38 (bias), 47-65 (data anchor), 79-88 (L2) and 104-118 mm (free). Only the tail improves with
+  larger adaptation (p90 144 down to 122-134).
+- **This is the small-budget regime of E1b.** In E1's reality with 1,000 observed trajectories per
+  installation, free fine-tuning from the twin gained 8.1 mm; with this little real observation the
+  same arm loses 14-18 mm. The contrast between the simulated and the real E2 is the budget story,
+  seen from the adaptation side.
+- **A methodological flaw in the fine-tuning's early stopping.** It scores held-out observations at a
+  fixed noise scale (4), where v3 prefers 8. That handicaps the starting model (56.9 mm on the real
+  validation takes) and favours adapted models that learned a larger sigma (44.7-46.4 mm), which then
+  do worse on the test takes. Early stopping should tune the noise scale for each candidate, as the
+  final evaluation does; the E2 simulated arms used the same fixed-scale validation and should be
+  rechecked with it fixed.

@@ -679,6 +679,12 @@ arrives, the object's centroid; paired bootstrap 95 % intervals over tracks):
     model either way, and a larger R is the filter's way to absorb it. The principled fix is a slow
     bias state in the measurement model, which needs ground truth (a marker, or a second sensor) to
     validate.
+- **Correction (27 Sep 2026).** From 26 Sep 00:04 until 27 Sep, the files out/models/v3_real_selfsup_s0-2
+  held the co-trained fine-tune: the co-training run had saved under the plain fine-tune's names and
+  overwritten it. The analyses in this section that loaded those files after the co-training run (the
+  separate filter noise's "fine-tuned models" row, and the out-of-session "fine-tuned" scores) describe
+  the co-trained fine-tune. The plain fine-tune was re-run on 27 Sep: 52-56 mm on the test takes, and
+  104-118 mm on the other session (docs/results_sim2real.md). Neither changes a conclusion here.
 - **What works on this much real data is the one-number adaptation.** Four fine-tuning variants (real
   only, early-stopped, co-trained, motion only) never beat v3's median on 31 clean tracks. Tuning
   v3's single noise scale on the real training takes does, robustly: it gives the 38 mm test median,

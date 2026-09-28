@@ -43,7 +43,7 @@ median:
   worse on real takes.
 - **Models trained on real takes are outside what any synthetic benchmark can judge.** A real-only
   model is the worst on every synthetic score and among the best on the same-session real test.
-  With them included (40 models), no synthetic score correlates (matched +0.18, standard -0.01).
+  With them included (43 models), no synthetic score correlates (matched +0.20, standard +0.02).
 
 ## 2. What makes it predictive: the objects and scenes, more than the sensor
 
@@ -87,7 +87,8 @@ Checkpoints trained with real data are chosen on 5 real validation takes, never 
 | **sim only, world v1 (v3)** | **38-42 / 139-151** | **26-40** | **4.2-4.3** |
 | real only (self-supervised, 11 takes, no labels) | 38-44 / **119-128** | 50-71 | 86-96 |
 | real only, 5 takes | 36-40 / **112-124** | 52-63 | 73-103 |
-| sim, then real (fine-tuned) | 49-50 / 134-135 | 47-65 | 6.2-6.9 |
+| sim, then real (fine-tuned) | 52-56 / 122-134 | 104-118 | 27-39 |
+| sim, then real (fine-tuned, simulation mixed in) | 49-50 / 134-135 | 47-65 | 6.2-6.9 |
 | sim + real, co-trained from scratch (v4) | 43-55 / 124-138 | 49-122 | 4.7-5.0 |
 | v4 with real weight 2.0 (1 seed) | 67 / 157 | 79 | 5.5 |
 | sim, matched sensor (1 seed) | 40 / 136 | 45 | 7.0 |
@@ -99,6 +100,10 @@ Checkpoints trained with real data are chosen on 5 real validation takes, never 
 
 *Each point is a model; the band is v3's three seeds. Arms trained on real takes (purple, orange) sit
 in or near the band on the same session, and move away from it on another session.*
+
+*Correction (27 Sep 2026): an earlier version of this table labelled the second fine-tuning row
+"fine-tuned". The co-training run had overwritten the plain fine-tune's checkpoints under the same
+names; the plain fine-tune was re-run and is now its own row.*
 
 **v4 is not promoted.** The rule was set before training: a better real test median than v3, with
 the paired bootstrap interval below zero, and a synthetic score at most 5 % worse. v4 fails both:
