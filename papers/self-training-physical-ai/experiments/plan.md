@@ -197,6 +197,26 @@ That is an inference; E1d tests it.
   settling frames; a per-step installation input is the untested alternative. See `../notes/evidence.md`
   ("E2b").
 
+### E2c. A twin that reads the physics, and self-identifies it per installation (set before the runs)
+
+The thesis says universal laws come from simulation and a system needs only a few parameters on top.
+E1 attributed self-training's lead to the twin having to identify each installation's physics online.
+E2c tests both at once.
+
+- **Model:** v3's architecture trained on world v1 with the physical parameters as inputs (gravity,
+  belt speed, friction, restitution, rolling resistance; "physics-given"), the same recipe as v3, 2
+  seeds.
+- **Arms, in E1's reality at strength 1** (the same test sets as E2):
+  - true physics: each installation's actual parameter values (the ceiling for identification);
+  - self-identified: the parameter values learned per installation from its observations only (5
+    numbers per installation, read at every step; the weights frozen); on a new installation,
+    identified from its held-out observations on arrival;
+  - default: mid-range values, no identification.
+- **Prediction:** self-identified physics beats v3 (the twin) on the training installations (paired
+  interval below zero), captures at least half of the free arm's same-system gain (-4.0 mm or
+  better), and beats v3 on new installations (paired interval below zero). If it does not, "a few
+  parameters per system" is not what self-training learns in this reality.
+
 ## E3. Continual self-training across sessions
 
 A self-training model lives through many installations. It should get better at systems it has not
