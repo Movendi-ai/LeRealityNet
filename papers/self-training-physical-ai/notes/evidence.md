@@ -155,3 +155,45 @@ mean of 2 seeds (mm); in brackets, self minus the twin, paired over tracks, 95 %
   gain over the simulation-trained model's median) is consistent with a rig whose unmodelled part
   is modest at the median, which the real data also suggested (self-training helped the tail, not
   the median). This is an indication, not a test.
+
+## E2 (27 Sep 2026): which part of the model should self-train? (E1's reality, strength 1)
+
+Source: [`docs/results_e2.md`](../../../docs/results_e2.md), [`results/e2.json`](../../../results/e2.json),
+`lrn/e2.py`. Every arm starts from the twin-trained model and adapts on observations only, early
+stopped on held-out observations; the noise scale is tuned on held-out observations for every arm.
+0.5 s forecast median error against the truth, mean of 2 seeds (mm); arm minus frozen, paired over
+tracks, 95 % bootstrap:
+
+| arm (smallest to largest) | same system | vs frozen | new system | vs frozen |
+|---|---|---|---|---|
+| frozen | 39.9 | - | 39.1 | - |
+| + measurement noise | 38.4 | -1.1 [-1.6, -0.5] | 38.4 | -0.1 [-0.7, +0.5] |
+| output bias (6 numbers) | 42.5 | +0.9 [+0.6, +1.4] | 40.6 | +0.5 [+0.1, +0.8] |
+| acceleration head | 39.9 | 0 (kept the start) | 39.1 | 0 |
+| all weights, L2 anchor | 40.9 | -0.2 [-0.9, +0.3] | 36.6 | -2.9 [-3.5, -2.1] |
+| all weights, data anchor | 37.3 | -2.9 [-3.3, -2.5] | 35.3 | -3.6 [-4.0, -3.1] |
+| all weights, free (from the twin) | 31.7 | -8.1 [-8.9, -7.3] | 43.7 | +0.7 [-0.1, +1.4] |
+| (reference) self-trained from scratch | 35.2 | -6.1 [-6.9, -5.2] | 53.6 | +6.3 [+4.9, +8.0] |
+
+**The decision rule, as fixed before the runs:** the smallest arm that beats the frozen model on the
+same system and is not worse on new systems is **the measurement noise** (-1.1 mm, transfer
+unchanged). The prediction "small and structured" holds in that literal sense. The prediction "the
+free arm is the worst on transfer" holds weakly: free is the worst of the ladder on new systems
+(pooled 43.7 mm), but its paired difference from frozen is not significant (+0.7 [-0.1, +1.4]).
+
+**What it means:**
+
+- **The smallest parts barely move.** The output bias got worse on the truth while its held-out
+  observations improved (early stopping on observations can pick the wrong state); the acceleration
+  head and the strongest L2 anchor (100) never beat the start on held-out observations and stayed at
+  it. With observations only, a few numbers are not enough to express what the system adds.
+- **Adapting everything, starting from the twin, is the best specialist, and a surprisingly good
+  generalist.** Free fine-tuning from the twin gains 8.1 mm on its own system, more than a model
+  self-trained from scratch on the same data (6.1 mm), and does not lose significantly on new systems,
+  where the from-scratch model loses 6.3 mm. The twin's physics survives unconstrained adaptation:
+  simulate the laws, then self-train.
+- **Anchoring buys transfer.** Both anchors improve new systems by about 3 mm; the data anchor also
+  improves the same system by 2.9 mm, the best balance of the ladder.
+- **The ideal model, refined:** start from simulated physics; self-train all of it on the system;
+  anchor it (to simulated data) when it must also serve systems it has not seen. What to adapt matters
+  less than where adaptation starts and what anchors it.
