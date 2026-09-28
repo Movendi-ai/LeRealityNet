@@ -69,7 +69,12 @@ itself, and keeps the two apart.
   - Evidence: on real takes, v3 needs its own process noise scaled 4 times up (noise scale 8
     against 2 in simulation). In E1 the twin's needed noise scale grows 8, 32, 64, 64 with the
     unmodelled part, while every system-trained model stays at 2-16 with no trend.
-  - Evidence needed: E1's surprise calibration (the share of innovations outside the gate).
+  - E1c (27 Sep 2026): the pre-registered form failed. At each model's tuned noise scale every model
+    is under-confident (median NIS 0.1-0.2 vs 2.37 calibrated) and the twin's exceedance falls with
+    strength (1.3 % to 0 %). Secondary: the twin trusted as designed (noise scale 2) exceeds the 99 %
+    gate 6.0-11.6 % (6.8-16.4 % with the true R), rising with strength: confidently wrong as designed;
+    tuning one number removes it and overshoots, because it is tuned for accuracy. Specialists are
+    over-confident on new systems (3-9 %). Claim restated in section 4.2 accordingly.
 
 ## 5. The system as its own teacher
 

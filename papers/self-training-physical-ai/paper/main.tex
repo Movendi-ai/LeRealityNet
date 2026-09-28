@@ -211,7 +211,7 @@ the training recordings.
     simulation, deployment scenes only & 43--45 & 145--147 & 30--37 & 8.7--8.8 \\
     simulation, a quarter of the data & 41--56 & 147--167 & 29--34 & 4.5--4.9 \\
     simulation, a sixteenth of the data & 46--50 & 138--173 & 28--45 & 4.8--5.0 \\
-    simulation, then fine-tuned on real & 53--56 & 122--134 & 104--118 & 27--39 \\
+    simulation, then fine-tuned on real & 52--56 & 124--134 & 96--113 & 27--39 \\
     \quad the same, with simulation mixed in & 49--50 & 134--135 & 47--65 & 6.2--6.9 \\
     simulation and real, co-trained from scratch & 43--55 & 124--138 & 49--122 & 4.7--5.0 \\
     real recordings only (11 recordings) & 38--44 & 119--128 & 50--71 & 86--96 \\
@@ -222,7 +222,8 @@ the training recordings.
   synthetic benchmark, by how the model was trained. Same architecture throughout; ranges are over
   seeds (1 to 3 per row). The other-session column is a single track. The plain fine-tune was re-run
   after its first checkpoints were overwritten (the first run gave 52--55 and 119--131\,mm on the test
-  takes).}
+  takes), and its checkpoints chosen as in section~\ref{sec:design}; its synthetic score was measured
+  before that change of selection.}
   \label{tab:arms}
 \end{table}
 
@@ -230,7 +231,7 @@ Table~\ref{tab:arms} compares the ways to train the same architecture. A model t
 simulation (v3) has a median error of 38--42\,mm on the real test, and 26--40\,mm on another day.
 Every arm that trains on real recordings does worse on at least one of these: trained on real
 recordings only, 36--44\,mm and 50--71\,mm on another day; fine-tuned on real after simulation,
-53--56 and 104--118\,mm, or 49--50 and 47--65\,mm with simulation mixed into the fine-tuning;
+52--56 and 96--113\,mm, or 49--50 and 47--65\,mm with simulation mixed into the fine-tuning;
 co-trained on both from scratch, 43--55 and 49--122\,mm. The
 simulation-trained model learned something the real recordings of one session do not contain: laws
 that hold on another day.
@@ -290,19 +291,35 @@ can mask but not supply \citep{Jakobi1995}.
 Neither term shrinks with twin data. The second is a bias, so the twin-trained model's error stays
 flat in the amount of synthetic data and grows with the unmodelled part of the system.
 
-\subsection{The runtime cost: confidently wrong}
+\subsection{The runtime cost: confidently wrong, as designed}\label{sec:runtime}
 
 A model that learned from a twin also learned the twin's uncertainty. On the real system its
 predictions are wrong more often than it says, and a runtime that trusts its surprise signal (the
-filter's normalized innovation, the basis of every anomaly flag) is miscalibrated in the dangerous
-direction.
+filter's normalized innovation squared, the basis of every anomaly flag) is miscalibrated in the
+dangerous direction. For a calibrated filter, 1\,\% of the innovations exceed the 99\,\% gate.
 
-We see this already. Tuned on real recordings, the simulation-trained model wants its own process
-noise scaled 4 times higher (a noise scale of 8, against 2 in simulation): on the real system it was
-overconfident by that much. In the controlled study (section~\ref{sec:crossover}), the noise scale
-the twin-trained model needs grows with the unmodelled part: 8, 32, 64 and 64 at strengths 0, 0.5, 1
-and 1.5. Every model that learned from the system (self-trained, anchored, and the oracle) stays
-calibrated on it, at 2 to 16 with no trend.
+\paragraph{Trusted as designed, the twin is confidently wrong, and more so as it misses more.} In
+the controlled study (section~\ref{sec:crossover}), the twin-trained model run at the noise scale it
+was trained with sends 6.0, 8.5, 10.1 and 11.6\,\% of its innovations beyond the gate at strengths 0,
+0.5, 1 and 1.5 of the effects it does not model (6.8 to 16.4\,\% with the true measurement noise
+assumed): 6 to 16 times the calibrated rate.
+
+\paragraph{Tuning one number removes it, and overshoots.} Tuned on the system's observations for
+forecast accuracy, the noise scale the twin-trained model needs grows with the unmodelled part (8, 32,
+64 and 64 at the same strengths); on the real recordings v3 wants 8, against 2 in simulation. At
+those tuned scales the over-confidence is gone and turns into under-confidence: every model's median
+normalized innovation is 0.1 to 0.2 (2.37 when calibrated), and the twin's exceedance falls from
+1.3\,\% at strength 0 to none at 1.5. We had predicted, before computing it, that the twin's
+exceedance at its tuned scale would rise with strength; that prediction fails. The noise scale is
+tuned for accuracy, not calibration, and the assumed measurement noise (10\,mm) is larger than the
+true one (about 4\,mm).
+
+\paragraph{Specialists are over-confident elsewhere.} Models trained on the system (self-trained, and
+the oracle with ground truth) exceed the gate 3 to 9\,\% of the time on installations they never saw.
+
+So the runtime cost of a low-fidelity twin is real when its uncertainty is trusted, and the smallest
+self-adaptation already removes it. Calibrating the surprise signal, rather than the forecast, needs
+an objective of its own.
 
 \subsection{What the controlled study found}\label{sec:crossover}
 
@@ -417,7 +434,7 @@ models learned within a few hundred steps, and it is why they transfer worse.
 Fine-tuning a simulation-trained model on the same data does not escape the problem. The objective
 does not know which of the model's weights hold laws, so it trades them for the session: the plain
 fine-tune loses most of its simulated physics (27--39\,mm on the synthetic benchmark, from 4.2) and
-transfers worst of all to another day (104--118\,mm). Two more obstacles appear on real data:
+transfers worst of all to another day (96--113\,mm). Two more obstacles appear on real data:
 \begin{itemize}
   \item \textbf{Identifiability.} Without ground truth, a slow drift of the measured centre and a
         slow change in the motion look the same. On the real rig the centroid is steady frame to
@@ -548,11 +565,11 @@ on held-out observations; the frozen model is item~1.
     \midrule
     frozen (noise scale tuned) & 39.9 & -- & 39.1 & -- & 38.2 & 26 \\
     + measurement noise & 38.4 & $-1.1$ [$-1.6$, $-0.5$] & 38.4 & $-0.1$ [$-0.7$, $+0.5$] & 41.4 & 22 \\
-    output bias (6 numbers) & 42.5 & $+0.9$ [$+0.6$, $+1.4$] & 40.6 & $+0.5$ [$+0.1$, $+0.8$] & 40.2--40.9 & 31--38 \\
+    output bias (6 numbers) & 39.9 & 0 (start kept) & 39.1 & 0 & 40.2--40.9 & 31--38 \\
     acceleration head & 39.9 & 0 (start kept) & 39.1 & 0 & 38.2--54.7 & 26--76 \\
-    all weights, L2 anchor & 40.9 & $-0.2$ [$-0.9$, $+0.3$] & 36.6 & $-2.9$ [$-3.5$, $-2.1$] & 40.8--46.3 & 79--88 \\
+    all weights, L2 anchor & 40.1 & $-0.5$ [$-0.8$, $-0.2$] & 37.8 & $-1.3$ [$-1.6$, $-1.0$] & 40.8--45.6 & 83--88 \\
     all weights, data anchor & 37.3 & $-2.9$ [$-3.3$, $-2.5$] & 35.3 & $-3.6$ [$-4.0$, $-3.1$] & 49.4--50.0 & 47--65 \\
-    all weights, free & 31.7 & $-8.1$ [$-8.9$, $-7.3$] & 43.7 & $+0.7$ [$-0.1$, $+1.4$] & 52.6--56.4 & 104--118 \\
+    all weights, free & 31.7 & $-8.1$ [$-8.9$, $-7.3$] & 43.7 & $+0.7$ [$-0.1$, $+1.4$] & 52.2--56.4 & 96--113 \\
     \midrule
     self-trained from scratch & 35.2 & $-6.1$ [$-6.9$, $-5.2$] & 53.6 & $+6.3$ [$+4.9$, $+8.0$] & 38--44 & 50--71 \\
     \bottomrule
@@ -560,17 +577,17 @@ on held-out observations; the frozen model is item~1.
   \caption{Which part to adapt. 0.5\,s forecast median error (mm). Controlled study: against the
   truth, mean of 2 seeds; ``vs frozen'' is the arm minus the frozen model, paired over tracks, with a
   95\,\% bootstrap interval. Real recordings: against the next observation, the range over seeds; the
-  other session is a single track. The real data anchor is the fine-tune with simulation mixed in,
-  the real free arm the plain fine-tune of table~\ref{tab:arms}.}
+  other session is a single track. Checkpoints are chosen on held-out observations, each at its best
+  noise scale. The real data anchor is the fine-tune with simulation mixed in, the real free arm the
+  plain fine-tune of table~\ref{tab:arms}.}
   \label{tab:e2}
 \end{table}
 
 \paragraph{In the controlled study, the rule picks the measurement noise.} It gains 1.1\,mm on the
 system it adapts to and leaves new systems unchanged: small and structured, as predicted, but a small
-gain. The other small parts barely move. The output bias got worse against the truth while its
-held-out observations improved, and the acceleration head never beat its start on held-out
-observations, so early stopping kept it. With observations only, a few global numbers do not express
-what a system adds. The per-installation latent of item~3, which the analysis points to, is not yet
+gain. The other small parts do not move at all: neither the output bias nor the acceleration head
+ever beat its start on held-out observations, so early stopping kept the start. With observations
+only, a few global numbers do not express what a system adds. The per-installation latent of item~3, which the analysis points to, is not yet
 in the ladder.
 
 \paragraph{Starting from the laws, even free adaptation keeps most of them.} Free fine-tuning from
@@ -579,13 +596,14 @@ self-training from scratch on the same observations (6.1\,mm) on its own system,
 ones. Our prediction that it would transfer worst holds only weakly. Its pooled median on new systems
 is the worst of the ladder (43.7 against the frozen 39.1\,mm), but its paired difference is not
 significant ($+0.7$\,mm [$-0.1$, $+1.4$]): its per-track differences centre near zero, so the pooled
-loss comes from a minority of tracks. Anchoring buys transfer. Both anchors improve new systems by about 3\,mm, and the data anchor
-also improves the system it adapts to by 2.9\,mm, the best balance of the ladder.
+loss comes from a minority of tracks. Anchoring buys transfer: the L2 anchor improves new systems by 1.3\,mm and the data anchor by
+3.6\,mm, and the data anchor also improves the system it adapts to by 2.9\,mm, the best balance of the
+ladder.
 
 \paragraph{On the real rig, no adaptation beats the frozen model.} Every arm is at best neutral on
 the test takes' median, and the more the model adapts, the worse it transfers to the other session:
-26\,mm frozen, 31--38 with the output bias, 47--65 with the data anchor, 79--88 with the L2 anchor
-and 104--118 free. Only the tail improves as the adapted part grows (p90 from 144 to 122--134\,mm).
+26\,mm frozen, 31--38 with the output bias, 47--65 with the data anchor, 83--88 with the L2 anchor
+and 96--113 free. Only the tail improves as the adapted part grows (p90 from 144 to 124--134\,mm).
 The free arm that gained 8.1\,mm with a thousand observed trajectories per installation loses
 14--18\,mm with 71 short tracks.
 
@@ -595,16 +613,18 @@ adapt the noise settings and nothing else; with hours, adapt everything, startin
 anchored to them where the model must also serve systems it has not seen. It is the observation
 budget of section~\ref{sec:budget}, seen from the adaptation side.
 
-\paragraph{A flaw in the adaptation's early stopping.} The adapted checkpoints were chosen on
-held-out observations scored at a fixed noise scale of 4, while the simulation-trained model prefers
-8. That handicaps the starting point (56.9\,mm on the real validation takes) and favours adapted
-models that learned a larger uncertainty (44.7--46.4\,mm), which then do worse on the test takes.
-The controlled study used the same selection. We will rerun both with the noise scale tuned for each
-candidate on the held-out observations, as the final scores are: the same trained arms, seeds and
-rule. We fixed what the rerun decides before running it: whether the rule's winner is unchanged (the
-measurement noise in the controlled study, none on the real rig), and whether the free arm's gain on
-the system it adapts to survives, with its paired interval still below zero. Until then the ranking
-of the smallest arms, in particular, is provisional. \pending{E2 rerun with the selection fixed}
+\paragraph{The selection, fixed.} A first run chose the adapted checkpoints on held-out
+observations scored at a fixed noise scale of 4, while the simulation-trained model prefers 8, which
+handicaps the starting point and favours adapted models with a larger uncertainty. We reran both
+settings with the noise scale tuned for each candidate, and fixed beforehand what the rerun would
+decide. Both held: the rule's winner is unchanged (the measurement noise in the controlled study,
+none on the real rig), and the free arm's gain on its own system survives unchanged ($-8.1$\,mm
+[$-8.9$, $-7.3$]). Table~\ref{tab:e2} gives the rerun; in it the output bias now keeps its start, and
+the L2 anchor's gains shrink. On the real rig the flaw was not what misled the selection. The
+starting model's validation score improves only from 56.9 to 53.2\,mm, the adapted models still
+score 44 to 48\,mm on the validation takes, and they remain worse on the test takes: with 5
+validation takes and 8 test takes from one session, fitting the first does not carry over to the
+second.
 
 \subsection{A self-training model lives through sessions}
 
@@ -663,10 +683,9 @@ laws-system split says which part may adapt.
         written (with the strongest effects the twin never won at the budgets we tested). The study
         also has only four installations to learn from, so whether diversity buys a system-trained
         model its generality is untested.
-  \item \textbf{The adaptation study's early stopping is flawed.} It selected checkpoints at a fixed
-        noise scale, which handicaps the starting model and favours adapted models with a larger
-        uncertainty (section~\ref{sec:design}); its results stand until the rerun, with the ranking
-        of the smallest arms the least certain.
+  \item \textbf{On the real rig, model selection is itself unreliable.} With 5 validation takes from
+        one session, adapted models that fit them do worse on the 8 test takes
+        (section~\ref{sec:design}). More sessions would fix the selection as well as the test.
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
         richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
         with the unmodelled part, against a variance that falls with data), and it lets us dial the
