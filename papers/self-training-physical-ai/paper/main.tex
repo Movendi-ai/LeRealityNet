@@ -48,10 +48,13 @@ apart. A model trained in simulation with the physical parameters as inputs, tol
 five parameters, matches a model trained on that installation with ground truth, and keeps that
 accuracy on installations it never saw. Identifying the five numbers from the installation's
 observations alone, with the laws frozen, recovers about half of that gain, on the installation and on
-new ones, better on both at once than any other form of self-training we tried. Freer self-training
+new ones, better on both at once than any other form of self-training we tried. On our real rig it
+does not carry over: the model that reads its physics as inputs loses to the one that infers it
+online, and a few short, hand-disturbed tracks do not identify its parameters. Freer self-training
 specializes more, transfers worse, and does not compound over a sequence of installations. An ideal
 physical AI model learns the laws from simulation and identifies its system from its own
-observations.
+observations, which takes parameters that those observations can pin down, or that can be
+measured.
 \end{abstract}
 
 \section{Introduction}
@@ -91,7 +94,8 @@ This paper makes that argument precise and tests it:
         where a crossover does happen (section~\ref{sec:budget}).
   \item We give a recipe for structured self-training and test it: laws learned in simulation, with a
         few physical parameters per installation identified from its own observations, improve on the
-        simulation-trained model on the installations they were learned on and on new ones
+        simulation-trained model on the installations they were learned on and on new ones in the
+        controlled study, but not on our real rig, where the parameters cannot be identified
         (section~\ref{sec:identified}); freer adaptation specializes more and transfers worse
         (sections~\ref{sec:design} and~\ref{sec:sessions}).
 \end{enumerate}
@@ -593,11 +597,23 @@ to the rest.
 simulation, a few physical numbers per system from the system's own observations, and a hard
 boundary between them, the frozen weights. It is also the kind of boundary the sessions study of
 section~\ref{sec:sessions} calls for, although we have not yet run it over a sequence of installations.
+It stands or falls on whether the parameters can be identified, which the real rig tests next.
 
-\paragraph{On the real rig.} The same model with its five parameters identified from the real
-training takes is scored like every real result. We fixed the prediction before the run: it beats v3
-on the test takes, with the paired interval below zero, and is not worse on the other session.
-\pending{E2c on the real recordings}
+\paragraph{On the real rig, the result does not carry over.} We scored the same model like every real
+result, with its five parameters identified from the real training takes, and fixed the prediction
+before the run: it beats v3 on the test takes, with the paired interval below zero, and is not worse
+on the other session. It fails. The model that reads its physics as inputs loses to v3 before
+identification matters: with default parameters it scores 48.8 and 50.4\,mm (two seeds) against v3's
+38.2, paired intervals [$+3.5$, $+16.2$] and [$+4.1$, $+18.1$]. Identification does not rescue it: for
+one seed, early stopping kept the defaults; for the other it found implausible values (gravity
+3.5\,m/s$^2$, a belt speed of 1.0\,m/s, friction 0.09) and scored 54.2\,mm. Fixing gravity at its known
+value, a variant we added after the fact, gains about 1.5\,mm and leaves the gap. A model that reads
+the physics as inputs depends on them being right, where v3 learned to infer them from each track.
+Hand-pushed fruit measured as noisy centroids is not the physics it expects, and 31 short tracks do
+not identify better values. The recipe needs parameters that can be identified: enough clean
+observation of the system, or parameters measured directly, as a belt's speed easily is. (The single
+other-session track favours the physics-given model with its defaults, 18 to 21 against 26\,mm; one
+track cannot support it.)
 
 \subsection{The design space, tested}\label{sec:design}
 
@@ -821,6 +837,10 @@ laws-system split says which part may adapt.
   \item \textbf{The sessions study has little to accumulate.} Its installations share few unmodelled
         effects, so it cannot show whether continual self-training compounds where they do
         (section~\ref{sec:sessions}).
+  \item \textbf{The identified-parameters recipe fails on the real rig.} With 31 short tracks of
+        hand-pushed fruit, its five parameters are not identified, and a model that depends on them
+        loses to one that infers them online (section~\ref{sec:identified}). Whether measured
+        parameters, or more and cleaner observation, restore the controlled result is untested.
   \item \textbf{The controlled study tests identification more than bias.} Its reality does contain
         systematic unmodelled structure (friction patches at fixed positions, an operator with a fixed
         reach), but a model given only the installation's base parameters comes within 0.5\,mm of the
@@ -854,10 +874,13 @@ runs. In our controlled study it was, mostly, identification: a model trained on
 told an installation's five physical parameters matched a model trained on that installation with
 ground truth, and kept its accuracy on installations it never saw; identifying the five numbers from
 the installation's own observations, with the laws frozen, recovered half of that gain everywhere.
-Freer self-training specialized more, transferred worse, and did not compound across installations.
+On our real rig the same recipe failed: a few short tracks of hand-pushed fruit could not identify
+the five numbers, and a model that depends on them lost to one that infers them. Freer self-training
+specialized more, transferred worse, and did not compound across installations.
 
-Validate narrow, train broad, keep the laws in simulation and let each system identify itself: an
-ideal physical AI model trains itself, on the few numbers that make its system its own.
+Validate narrow, train broad, keep the laws in simulation and let each system identify itself, where
+it can be identified: an ideal physical AI model trains itself, on the few numbers that make its
+system its own.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}

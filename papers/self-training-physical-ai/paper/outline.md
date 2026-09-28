@@ -152,6 +152,11 @@ rest, through a structure that keeps the laws intact.
   other self-training. With the true parameters it matches the oracle on its own installations
   (27.7 vs 27.2 mm) and keeps it on new ones (27.2 vs the oracle's 55.0). Reading: in this reality
   what the twin lacked was mostly identification, not missing physics; the bias term of eq. (2) is
-  untested by a reality whose unmodelled effects are mostly random. E2c on the real recordings:
-  prediction fixed, pending.
+  small here: the reality's systematic structure (patches, the operator's reach) is worth about
+  0.5 mm, measured at strength 1 only.
+- **E2c on the real recordings (prediction failed):** the physics-given model loses to v3 before
+  identification matters (48.8 and 50.4 mm with defaults against 38.2); identification kept the
+  defaults (s0) or found implausible values (s1, 54.2 mm); post hoc, gravity fixed gains ~1.5 mm.
+  The recipe needs identifiable (or measured) parameters; 31 short hand-disturbed tracks are not
+  enough. Stated in the abstract, section 6.2, the limits and the conclusion.
 
