@@ -599,9 +599,12 @@ budget of section~\ref{sec:budget}, seen from the adaptation side.
 held-out observations scored at a fixed noise scale of 4, while the simulation-trained model prefers
 8. That handicaps the starting point (56.9\,mm on the real validation takes) and favours adapted
 models that learned a larger uncertainty (44.7--46.4\,mm), which then do worse on the test takes.
-The controlled study used the same selection. Both should be rerun with the noise scale tuned for
-each candidate, as the final scores are; until then the ranking of the smallest arms, in particular,
-is provisional. \pending{E2 rerun with the selection fixed}
+The controlled study used the same selection. We will rerun both with the noise scale tuned for each
+candidate on the held-out observations, as the final scores are: the same trained arms, seeds and
+rule. We fixed what the rerun decides before running it: whether the rule's winner is unchanged (the
+measurement noise in the controlled study, none on the real rig), and whether the free arm's gain on
+the system it adapts to survives, with its paired interval still below zero. Until then the ranking
+of the smallest arms, in particular, is provisional. \pending{E2 rerun with the selection fixed}
 
 \subsection{A self-training model lives through sessions}
 
