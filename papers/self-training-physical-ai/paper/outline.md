@@ -107,6 +107,13 @@ itself, and keeps the two apart.
   the free specialist on its own system by 1.2-2.3 mm: the structure must allow more specialization,
   most simply a per-installation latent for the laws' parameter values.
 - **Design space and test:** E2 (which part to adapt) and E3 (continual, across sessions).
+- **E2 outcome (27 Sep 2026):** in E1's reality (1,000 trajectories per installation) the rule picks
+  the measurement noise (-1.1 mm, transfer unchanged); free fine-tuning from the twin is the best
+  specialist (-8.1 mm) and transfers only slightly worse (pooled 43.7 vs 39.1 mm, paired +0.7 n.s.);
+  anchors buy about 3 mm on new systems. On the real rig (71 tracks) no arm beats frozen and transfer
+  worsens with the adapted part (26 -> 104-118 mm). Post-hoc synthesis: the adaptable part should grow
+  with the observation budget. Flaw to fix: early stopping at a fixed noise scale (4 vs v3's 8);
+  E2 rerun pending.
 - **Relation to existing ideas:** residual physics, simulators augmented by learned components,
   system identification, test-time adaptation, world models trained on video.
 
