@@ -291,6 +291,10 @@ training distribution.
   object frames, horizontal extent at most 8 cm, travel at least 0.2 m): 16 Sep (60 takes), 17 Sep
   (14), 22 Sep (3), 23 Sep (45). **Split by day:** train on 16 Sep, validate on 17 Sep, test on 23 Sep;
   22 Sep is too small and is left out.
+- **The same for the irregular plastic balls (added before any run):** their clean single-object
+  takes (green, at least 90 object frames, horizontal extent at most 11 cm, travel at least 0.2 m):
+  22 Sep (31 takes), 16 Sep (16), 23 Sep (63); train on 22 Sep, validate on 16 Sep, test on 23 Sep.
+  Same arms and predictions.
 - **Protocol:** the real-take benchmark's (benchmark linking, the noise scale tuned on the training
   day, the 0.5 s forecast against the next observation, paired over tracks). The models are told the
   object is a sphere (the closest shape they know).

@@ -1,9 +1,9 @@
 """Experiment E4 (papers/self-training-physical-ai): real data from other days, and a new shape (eggs).
 
-    python -m lrn.e4 TAKES_DIR                 # -> out/results/e4.json, a table
+    python -m lrn.e4 TAKES_DIR --object eggs|balls     # -> out/results/e4_<object>.json
 
-Clean single-object egg takes, split by day: train on 16 Sep, validate on 17 Sep, test on 23 Sep (the
-takes' names carry the date). The real-take benchmark's protocol (lrn.tracklets: benchmark linking, the
+Clean single-object takes of one kind, split by day (the takes' names carry the date): eggs train on
+16 Sep, validate on 17 Sep, test on 23 Sep; balls train on 22 Sep, validate on 16 Sep, test on 23 Sep. The real-take benchmark's protocol (lrn.tracklets: benchmark linking, the
 noise scale tuned on the training day, the 0.5 s forecast against the next observation, paired over
 tracks); the models are told the object is a sphere. Arms: constant velocity; v3; v3 fine-tuned on the
 training day with simulated observations mixed in (data anchor, 2 seeds); a model self-trained from
@@ -25,14 +25,17 @@ from .take import Take
 from .tracklets import (Q_SCALE_GRID, SIGMA_A_GRID, extract, noise_kw, paired_bootstrap, sequences, summary,
                         track_errors, tune)
 
-DAYS = {"train": "20260916", "val": "20260917", "test": "20260923"}
+# per object: the take list (the survey's clean single-object takes of that kind; eggs and balls share
+# days, so the list, not the date, decides) and the split by day, fixed before any run
+OBJECTS = {"eggs": {"list": "egg_takes.txt", "days": {"train": "20260916", "val": "20260917", "test": "20260923"}},
+           "balls": {"list": "ball_takes.txt", "days": {"train": "20260922", "val": "20260916", "test": "20260923"}}}
 SEEDS = (0, 1)
-RESULTS = OUT / "results" / "e4.json"
 
 
-def load_day(root: Path, day: str):
-    """-> tracks, frames_of, geometry args (shape sphere, rails and fps of the day's first take)."""
-    names = sorted(d.name for d in root.iterdir() if d.name.startswith(f"rec-{day}") and (d / ".done").exists())
+def load_day(root: Path, day: str, allowed: set):
+    """-> tracks, frames_of, geometry args (shape sphere, rails and fps of the day's first take), names."""
+    names = sorted(d.name for d in root.iterdir() if d.name.startswith(f"rec-{day}") and d.name in allowed
+                   and (d / ".done").exists())
     tracks, frames_of, args = [], {}, None
     for n in names:
         tk = Take(root / n)
@@ -77,9 +80,14 @@ def main() -> None:
     from .train import train
     ap = argparse.ArgumentParser()
     ap.add_argument("takes")
+    ap.add_argument("--object", choices=tuple(OBJECTS), default="eggs")
     a = ap.parse_args()
     root = Path(a.takes)
-    data = {k: load_day(root, d) for k, d in DAYS.items()}
+    cfg = OBJECTS[a.object]
+    DAYS = cfg["days"]
+    allowed = set((root / "logs" / cfg["list"]).read_text().split())
+    results = OUT / "results" / f"e4_{a.object}.json"
+    data = {k: load_day(root, d, allowed) for k, d in DAYS.items()}
     for k, (trs, _, args, names) in data.items():
         print(f"{k} ({DAYS[k]}): {len(names)} takes, {len(trs)} tracks, "
               f"{sum(len(t.frames) for t in trs)} observations, rails {args[1] * 1e3:.0f} mm", flush=True)
@@ -97,7 +105,7 @@ def main() -> None:
         errs = track_errors(te_tracks, frames_of, net, noise_kw(key, best), *te_args)
         return {**summary(errs), key: best, "errors": [e.tolist() for e in errs]}
 
-    rep = {"days": DAYS, "rows": {}}
+    rep = {"object": a.object, "days": DAYS, "rows": {}}
     rep["rows"]["constant velocity"] = score(ConstantVelocity(), "sigma_a", SIGMA_A_GRID)
     v3 = load(str(CHECKPOINTS / "v3_s0.pt"), torch.device("cpu"))
     rep["rows"]["v3"] = score(v3)
@@ -116,14 +124,14 @@ def main() -> None:
     for seed in SEEDS:
         torch.set_grad_enabled(True)
         net, _ = fine_tune(str(CHECKPOINTS / f"v3_s{seed}.pt"), obs.seqs, steps=2000, batch=64, lr=1e-4, seed=seed,
-                           tag=f"e4_anchored_s{seed}", validate=obs.validate, every=250, mix=mix, mix_weight=1.0)
+                           tag=f"e4_{a.object}_anchored_s{seed}", validate=obs.validate, every=250, mix=mix, mix_weight=1.0)
         rep["rows"][f"v3, data-anchored fine-tune, s{seed}"] = score(net)
         torch.set_grad_enabled(True)
         train(seed=seed, steps=6000, world="v1", n_train=500, eval_every=250, real_data=obs, sim_weight=0.0,
-              real_weight=1.0, real_batch=64, tag=f"e4_self_s{seed}")
-        rep["rows"][f"self-trained on 16 Sep, s{seed}"] = score(load(str(OUT / "models" / f"e4_self_s{seed}.pt"),
-                                                                     torch.device("cpu")))
-        RESULTS.write_text(json.dumps(rep))
+              real_weight=1.0, real_batch=64, tag=f"e4_{a.object}_self_s{seed}")
+        rep["rows"][f"self-trained on the training day, s{seed}"] = score(
+            load(str(OUT / "models" / f"e4_{a.object}_self_s{seed}.pt"), torch.device("cpu")))
+        results.write_text(json.dumps(rep))
     ref, cv = [np.asarray(e) for e in rep["rows"]["v3"]["errors"]], \
         [np.asarray(e) for e in rep["rows"]["constant velocity"]["errors"]]
     for k, r in rep["rows"].items():
@@ -136,9 +144,9 @@ def main() -> None:
               + (f" vs v3 {np.round(r['vs_v3']['p50_diff_ci_mm'], 1)}" if "vs_v3" in r else "")
               + (f" vs cv {np.round(r['vs_constant_velocity']['p50_diff_ci_mm'], 1)}" if "vs_constant_velocity" in r
                  else ""), flush=True)
-    RESULTS.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS.write_text(json.dumps(rep))
-    print(f"-> {RESULTS}")
+    results.parent.mkdir(parents=True, exist_ok=True)
+    results.write_text(json.dumps(rep))
+    print(f"-> {results}")
 
 
 if __name__ == "__main__":
