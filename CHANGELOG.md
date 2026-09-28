@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Experiment E1b** (`lrn/e1.py e1b-*`, `docs/results_e1b.md`): the observation budget
+  self-training needs. With no hidden effects, the twin wins at 30 observed trajectories per
+  installation, ties at 100 and loses from 300; with strong hidden effects, self-training wins
+  already at 30. The pre-registered rule's first half fails (the twin never wins at strength 1.5),
+  the second holds (the crossover budget falls with complexity).
 - **Experiment E1** (`lrn/reality.py`, `lrn/e1.py`, `docs/results_e1.md`): a richer simulator plays
   reality (belt surges and stalls, friction patches, out-of-round spheres, an operator's hand, at a
   chosen strength) and world v1 plays the digital twin. On its own system, a model self-trained on

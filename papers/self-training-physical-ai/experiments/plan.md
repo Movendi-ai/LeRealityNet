@@ -91,6 +91,11 @@ while the models only ever see what a real deployment would give them.
   If self-training wins at every budget, or if the crossover budget does not fall with complexity,
   the post-hoc explanation is in trouble, and the paper says so.
 
+- **Outcome (27 Sep 2026):** see `../notes/evidence.md` ("E1b") and `docs/results_e1b.md`. Half 1
+  failed (at strength 1.5 self-training wins at the smallest budget, 30 per installation; at strength
+  0 the twin wins at 30 and self-training takes over from 300); half 2 held (the crossover budget
+  falls from 300 to 30 or fewer).
+
 ## E2. Structured self-training: what should a model be allowed to learn about itself?
 
 LeRealityNet showed that naive self-training on one session hurts the median, while tuning one

@@ -112,3 +112,39 @@ obvious difference is the observation budget: E1 gives self-training 4,000 traje
 hours of observed motion), the real rig gave 71 tracks (about 4.5 minutes). E1b sweeps the budget
 (30 to 1,000 trajectories per installation) to find where self-training starts to pay, and so how
 much real observation a deployment needs.
+
+## E1b (27 Sep 2026): how much observation does self-training need?
+
+Source: [`docs/results_e1b.md`](../../../docs/results_e1b.md), [`results/e1b.json`](../../../results/e1b.json).
+The self-trained arm of E1 with the observation budget per installation swept (4 installations), at
+strengths 0 and 1.5, on E1's same-system test sets. 0.5 s forecast median error against the truth,
+mean of 2 seeds (mm); in brackets, self minus the twin, paired over tracks, 95 % bootstrap:
+
+| strength | twin | self, 30 | self, 100 | self, 300 | self, 1,000 |
+|---|---|---|---|---|---|
+| 0 | 15.9 | 16.9 (+1.6 [+1.2, +2.1]) | 13.9 (-0.3 [-1.0, +0.1]) | 12.4 (-2.2 [-2.7, -1.3]) | 12.3 (-2.2 [-2.9, -1.6]) |
+| 1.5 | 47.4 | 48.1 (-3.0 [-4.5, -2.0]) | 41.9 (-6.8 [-8.3, -5.5]) | 41.5 (-7.4 [-9.1, -6.1]) | 41.6 (-7.3 [-8.3, -5.7]) |
+
+**The decision rule, as fixed before the runs (the paper's section 5.3 prediction; both halves):**
+
+1. The twin wins at small budgets and self-training takes over at some budget: **fails.** It holds
+   at strength 0 (the twin is better at 30 trajectories per installation, tied at 100, and
+   self-training wins from 300). At strength 1.5 self-training already wins at 30 trajectories, the
+   smallest budget tested, so the twin never wins there.
+2. The crossover budget is smaller at strength 1.5 than at strength 0: **holds** (300 at strength 0,
+   30 or fewer at strength 1.5).
+
+**What it means:**
+
+- The budget dependence the explanation needs is there: with no hidden effects, self-training needs
+  about 100-300 observed trajectories per installation to match and then beat the twin, which is
+  how long it takes to learn an installation the twin identifies online.
+- With strong hidden effects, the twin's systematic error is so large that even 30 observed
+  trajectories per installation are enough for self-training to win; the crossover lies below the
+  budgets we tried. Half 1 failed because of that, not because the twin ever won at 1.5.
+- Self-training saturates quickly: at strength 1.5 the error is flat from 100 to 1,000 trajectories.
+- For the real rig (one installation, 71 tracks of a few seconds): that sits at the low end of the
+  sweep, where the twin wins or ties unless the unmodelled effects are strong. The real result (no
+  gain over the simulation-trained model's median) is consistent with a rig whose unmodelled part
+  is modest at the median, which the real data also suggested (self-training helped the tail, not
+  the median). This is an indication, not a test.
