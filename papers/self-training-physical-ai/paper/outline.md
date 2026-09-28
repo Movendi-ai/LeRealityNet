@@ -99,7 +99,9 @@ itself, and keeps the two apart.
   1.5): holds. The twin wins at small budgets: holds at strength 0, fails at 1.5 (self-training
   already wins at 30, the smallest budget; the pooled median disagrees there, 48.1 against 47.4 mm).
 - **Claim 5.5 (E1):** a system-trained model is a specialist. Self-trained and even oracle models
-  are 53-66 mm on new installations against the twin's 12-48 mm.
+  are 53-66 mm on new installations against the twin's 12-48 mm. E1d (prediction held): with 16
+  installations instead of 4 (same total), the oracle reaches 41.4 mm on new systems (twin 39.1;
+  paired -10.5 mm), the self-trained model 46.6 (-2.4, one seed n.s.); both lose specialization.
 
 ## 6. Structured self-training: the ideal model
 
@@ -133,3 +135,15 @@ itself, and keeps the two apart.
 
 Simulate the laws, validate on the deployment's objects, and let the system teach the model the
 rest, through a structure that keeps the laws intact.
+
+## Outcomes added 28 Sep 2026
+
+- **E2b (prediction failed):** a per-installation starting memory adds nothing; early stopping kept
+  the zero memories, the arm is the frozen twin. A per-step installation input (context vector)
+  remains untested.
+- **E3 (prediction failed, no arm meets the rule):** anchored continual self-training beats the twin
+  on the next installation after six of seven (2-6 mm) but does not compound, and its synthetic score
+  drifts to 1.6-2 times the twin's; free forgets progressively (23 to 48 mm); reset carries nothing
+  forward. Caveat: the installations share little unmodelled structure. Paper: mixing simulation
+  into adaptation slows forgetting but does not stop it; the laws need a harder boundary.
+

@@ -59,14 +59,18 @@ lead grows with complexity, as the twin's bias does. The crossover lives in the 
 observation instead: the budget at which self-training passes the twin falls with complexity, from
 about 15 minutes of motion per installation with no hidden effects to 1.5 minutes or less with the
 strongest. Self-training fails on other installations, and so does
-training on the system with ground truth: learning from one system makes a specialist. Only a
+training on the system with ground truth: learning from one system makes a specialist, and learning
+from more installations restores generality at the cost of specialization. Only a
 twin-anchored model that self-trains on its system is never worse than the twin, and it is
 increasingly better on systems it never saw. How much of the model should adapt depends on how much
 of the system it has observed: with hours of observation, even freely fine-tuning the twin keeps
 most of its physics and makes the best specialist; with minutes, as on our real rig, no adaptation
-beyond the noise settings helps, and each larger one transfers worse. We conclude that an ideal
-physical AI model trains itself, starting from the laws and anchored to them, and adapts more of
-itself as it observes more \pending{E3: across sessions}.
+beyond the noise settings helps, and each larger one transfers worse. Across a sequence of
+installations, anchored self-training helps on each new one from the first, but its gains do not
+compound, and without the anchor the model steadily forgets its physics. We conclude that an ideal
+physical AI model trains itself, starting from the laws and anchored to them, adapts more of itself as
+it observes more, and needs a firmer boundary between the laws and the system than the anchors we
+tried.
 \end{abstract}
 
 \section{Introduction}
@@ -106,7 +110,7 @@ This paper makes that argument precise and tests it:
         where a crossover does happen (section~\ref{sec:budget}).
   \item We give a recipe for structured self-training and test which parts of a model should learn
         from its own observations, in the controlled study and on the real rig
-        (section~\ref{sec:design}) \pending{E3: across sessions}.
+        (sections~\ref{sec:design} and~\ref{sec:sessions}).
 \end{enumerate}
 
 \begin{figure}[t]
@@ -386,7 +390,14 @@ highest.
 
 \paragraph{A system-trained model is a specialist.} On new installations, self-training (54 to
 66\,mm) and even the oracle (53 to 55\,mm) are far worse than the twin (12 to 48\,mm). With four
-installations to learn from, more labels did not buy generality; diversity would.
+installations to learn from, more labels did not buy generality. Diversity does. Trained at strength 1
+on 16 installations with 250 trajectories each instead of 4 with 1,000 (the same total), the oracle's
+error on new installations falls from 55.0 to 41.4\,mm, close to the twin's 39.1 (paired, $-10.5$\,mm
+[$-12.4$, $-9.0$]), and the self-trained model's from 53.6 to 46.6\,mm ($-2.4$ [$-3.9$, $-1.2$]; one of
+its two seeds does not move significantly). We had predicted, before the runs, a fall of at least a
+third of each gap to the twin; it holds for both. Generality costs specialization: on their own
+installations both get worse (the oracle from 27.2 to 34.0\,mm, the self-trained model from 35.2 to
+42.7, on different test sets).
 
 \paragraph{Only the anchored model is never worse than the twin.} It beats the twin on its own system
 (by 1.4 to 5.5\,mm) and, increasingly with complexity, on systems it never saw (up to 5.1\,mm): it
@@ -565,6 +576,7 @@ on held-out observations; the frozen model is item~1.
     frozen (noise scale tuned) & 39.9 & -- & 39.1 & -- & 38.2 & 26 \\
     + measurement noise & 38.4 & $-1.1$ [$-1.6$, $-0.5$] & 38.4 & $-0.1$ [$-0.7$, $+0.5$] & 41.4 & 22 \\
     output bias (6 numbers) & 39.9 & 0 (start kept) & 39.1 & 0 & 40.2--40.9 & 31--38 \\
+    per-installation starting memory & 39.9 & 0 (start kept) & 39.1 & 0 & -- & -- \\
     acceleration head & 39.9 & 0 (start kept) & 39.1 & 0 & 38.2--54.7 & 26--76 \\
     all weights, L2 anchor & 40.1 & $-0.5$ [$-0.8$, $-0.2$] & 37.8 & $-1.3$ [$-1.6$, $-1.0$] & 40.8--45.6 & 83--88 \\
     all weights, data anchor & 37.3 & $-2.9$ [$-3.3$, $-2.5$] & 35.3 & $-3.6$ [$-4.0$, $-3.1$] & 49.4--50.0 & 47--65 \\
@@ -577,7 +589,7 @@ on held-out observations; the frozen model is item~1.
   truth, mean of 2 seeds; ``vs frozen'' is the arm minus the frozen model, paired over tracks, with a
   95\,\% bootstrap interval. Real recordings: against the next observation, the range over seeds; the
   other session is a single track. Checkpoints are chosen on held-out observations, each at its best
-  noise scale. The real data anchor is the fine-tune with simulation mixed in, the real free arm the
+  noise scale. The starting memory was tested in the controlled study only. The real data anchor is the fine-tune with simulation mixed in, the real free arm the
   plain fine-tune of table~\ref{tab:arms}.}
   \label{tab:e2}
 \end{table}
@@ -586,8 +598,7 @@ on held-out observations; the frozen model is item~1.
 system it adapts to and leaves new systems unchanged: small and structured, as predicted, but a small
 gain. The other small parts do not move at all: neither the output bias nor the acceleration head
 ever beat its start on held-out observations, so early stopping kept the start. With observations
-only, a few global numbers do not express what a system adds. The per-installation latent of item~3, which the analysis points to, is not yet
-in the ladder.
+only, a few global numbers do not express what a system adds.
 
 \paragraph{Starting from the laws, even free adaptation keeps most of them.} Free fine-tuning from
 the simulation-trained model is the best specialist of all (8.1\,mm better than frozen), better than
@@ -625,10 +636,22 @@ score 44 to 48\,mm on the validation takes, and they remain worse on the test ta
 validation takes and 8 test takes from one session, fitting the first does not carry over to the
 second.
 
-\subsection{A self-training model lives through sessions}
+\paragraph{A per-installation starting memory is not the missing part either.} Item~3 is the part the
+analysis points to, so we tested its simplest form afterwards, with its own prediction fixed before
+the run: the twin's weights frozen, and each installation given its own starting memory (the 64
+numbers of the recurrent state a track starts from, zero in the twin), learned from its observations.
+We predicted it would beat the frozen model on its own installations and capture at least half of
+the free arm's gain. It fails: for both seeds, early stopping kept the zero memories, so the arm is
+the frozen model. The training likelihood improved while the held-out forecasts got worse, and a
+starting state has little leverage by construction, since the observations rewrite the memory within
+the settling frames, before any forecast is scored. A per-installation input that the model reads at
+every step (a small context vector) remains untested.
 
-A deployed model sees one session after another. It should get better at its system without
-forgetting the laws and without fitting the latest session. Two safeguards follow from the analysis:
+\subsection{A self-training model lives through sessions}\label{sec:sessions}
+
+A deployed model sees one installation after another. It should get better at systems it has not yet
+seen without forgetting the laws and without fitting the latest installation. Two safeguards follow
+from the analysis:
 \begin{itemize}
   \item \textbf{The laws' anchor never moves with real data.} Forgetting is measured on the synthetic
         physics benchmark, which is the one thing a synthetic benchmark is good for.
@@ -636,7 +659,55 @@ forgetting the laws and without fitting the latest session. Two safeguards follo
         outside the predicted distribution (a hand, a collision) is a signal to flag, and at most a
         slow update to the system part, never a gradient on the laws.
 \end{itemize}
-\pending{E3: continual self-training across sessions}
+
+We tested the first in the controlled study: eight installations at strength 1 in sequence, 300
+observed trajectories each. After each installation the model self-trains on it, and is scored against
+the truth on the next, unseen one (forward transfer), on the one it just learned, and on the synthetic
+benchmark (forgetting). Three arms: \emph{anchored} (the previous model, fine-tuned with simulated
+observations mixed in), \emph{free} (the previous model, fine-tuned without them) and \emph{reset}
+(the twin, fine-tuned afresh on each installation). The rule, fixed before the runs: forward transfer
+beats the twin from the fourth installation on, its gain grows (installations 5--7 against 1--3), and
+the synthetic score stays within 5\,\% of the twin's. We predicted that the anchored arm would meet
+all three.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrrrrr@{}}
+    \toprule
+    & \multicolumn{7}{c}{forward transfer after installation} & synthetic \\
+    \cmidrule(lr){2-8}
+    arm & 1 & 2 & 3 & 4 & 5 & 6 & 7 & (twin 4.3) \\
+    \midrule
+    anchored & $\mathbf{-4.0}$ & $\mathbf{-6.3}$ & $\mathbf{-1.9}$ & $\mathbf{-4.6}$ & $\mathbf{-4.3}$ & $\mathbf{-5.4}$ & $-0.2$ & 6.7--8.4 \\
+    free & $+2.8$ & $\mathbf{-3.7}$ & $\mathbf{-2.9}$ & $+0.8$ & $+9.5$ & $-3.2$ & $+15.1$ & 23--48 \\
+    reset & $+2.8$ & $\mathbf{-3.8}$ & $-1.9$ & $+0.2$ & $\mathbf{-3.8}$ & $\mathbf{-4.3}$ & $+7.2$ & 23--32 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Continual self-training over eight installations. Forward transfer: the arm minus the
+  frozen twin on the next, unseen installation, 0.5\,s forecast error against the truth, paired over
+  tracks, mean of 2 seeds (mm); in bold where the 95\,\% bootstrap interval is below zero. Synthetic:
+  the range of the standard synthetic score over the sequence (mm).}
+  \label{tab:e3}
+\end{table}
+
+\paragraph{No arm meets the rule, and the prediction fails} (table~\ref{tab:e3}). The anchored arm
+transfers from the first installation: it beats the twin on the next one after six of seven, by 2
+to 6\,mm. But its gains do not compound (on average $-3.3$\,mm after installations 5--7 against $-4.0$
+after 1--3), the last step is not significant, and its synthetic score drifts to 1.6 to 2 times the
+twin's. The free arm forgets progressively: its synthetic score climbs from 23 to 48\,mm, and its
+forward transfer turns erratic, as bad as $+15.1$\,mm after the seventh installation. Resetting to the
+twin avoids the drift but carries nothing forward. Every arm gains 4 to 17\,mm on the installation it
+just learned.
+
+\paragraph{What it means.} The first safeguard is not met by mixing simulated observations into the
+adaptation: that slows the forgetting, but does not stop it. Holding the laws fixed needs a harder
+boundary, a part of the model that self-training cannot move, which is the structural version of the
+principle of section~\ref{sec:structured}. One caveat limits the result: in this reality each
+installation's hidden effects are drawn independently, so installations share little that the twin
+does not already model, and there is little to accumulate. Whether sessions compound when
+installations share unmodelled structure (one factory's wear, one operator's habits) the study cannot
+say.
 
 \section{Related work}
 
@@ -679,12 +750,13 @@ laws-system split says which part may adapt.
         That the twin pays for identifying each installation online, and that the crossover lives in
         the observation budget, came after the result. We then tested the second with a rule fixed
         in advance: half held (the crossover budget falls with complexity), and half failed as
-        written (with the strongest effects the twin never won at the budgets we tested). The study
-        also has only four installations to learn from, so whether diversity buys a system-trained
-        model its generality is untested.
+        written (with the strongest effects the twin never won at the budgets we tested).
   \item \textbf{On the real rig, model selection is itself unreliable.} With 5 validation takes from
         one session, adapted models that fit them do worse on the 8 test takes
         (section~\ref{sec:design}). More sessions would fix the selection as well as the test.
+  \item \textbf{The sessions study has little to accumulate.} Its installations share few unmodelled
+        effects, so it cannot show whether continual self-training compounds where they do
+        (section~\ref{sec:sessions}).
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
         richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
         with the unmodelled part, against a variance that falls with data), and it lets us dial the
@@ -710,8 +782,10 @@ system, and because even an exact twin leaves each installation to be identified
 particular is best learned from the system itself, through the loop the model already runs. In our
 controlled study, learning from a system's observations beat the twin on that system at every level
 of complexity, and the observation it needed to do so fell as the twin's gaps grew; alone, it made a
-specialist, and only a model anchored to the laws while it learned its
-system was never worse than the twin anywhere.
+specialist, and only a model anchored to the laws while it learned its system was never worse than
+the twin anywhere. Across a sequence of installations, that anchor let each one help the next, but it
+did not hold the laws fixed, and the gains did not compound: a model that trains itself over its
+lifetime needs a firmer boundary than mixing simulation into its training.
 
 How much the system may teach depends on how much it has been seen: with minutes of observation, the
 noise settings and nothing else; with hours, all of the model, starting from the laws. Validate
