@@ -105,9 +105,11 @@ class RealityObs:
     """Reality's training sessions as a self-supervised dataset (the interface of tracklets.RealData):
     observation sequences to train on, and a validation score from held-out observations only."""
 
-    def __init__(self, strength: float, q_scale: float = 4.0):
+    def __init__(self, strength: float, q_scale: float = 4.0, budget: int = N_TRAIN):
+        """budget: observed trajectories per training session (E1b sweeps it); the validation set
+        does not change with it."""
         self.strength = strength
-        self.fit = observe(world(TRAIN_SESSIONS, N_TRAIN, strength, "train"), seed=11)
+        self.fit = observe(world(TRAIN_SESSIONS, budget, strength, "train"), seed=11)
         self.val = observe(world(TRAIN_SESSIONS, N_VAL, strength, "val"), seed=12)
         self.seqs = self.fit["seqs"]
         self.q_scale = q_scale
@@ -122,24 +124,28 @@ class RealityObs:
         return float(np.nanmedian(e)) * 1e3
 
 
-def tag(arm: str, strength: float, seed: int) -> str:
-    return f"e1_{arm}_st{strength:g}_s{seed}"
+def tag(arm: str, strength: float, seed: int, budget: int = N_TRAIN) -> str:
+    """E1's names; a smaller observation budget (E1b) adds _b<budget>."""
+    return f"e1_{arm}_st{strength:g}_s{seed}" + ("" if budget == N_TRAIN else f"_b{budget}")
 
 
-def model_path(arm: str, strength: float, seed: int) -> Path:
+def model_path(arm: str, strength: float, seed: int, budget: int = N_TRAIN) -> Path:
     if arm == "twin":
         return Path("checkpoints/v3") / f"v3_s{seed}.pt"
-    return OUT / "models" / f"{tag(arm, strength, seed)}.pt"
+    return OUT / "models" / f"{tag(arm, strength, seed, budget)}.pt"
 
 
-def train_arm(arm: str, strength: float, seed: int, steps: int | None = None) -> Path:
-    """steps: override the arm's number of steps (smoke tests)."""
+def train_arm(arm: str, strength: float, seed: int, steps: int | None = None, budget: int = N_TRAIN) -> Path:
+    """steps: override the arm's number of steps (smoke tests); budget: observed trajectories per
+    training session (the self arm only; E1b)."""
     from .train import train
-    name = tag(arm, strength, seed)
+    name = tag(arm, strength, seed, budget)
     ev = 500 if steps is None else max(1, steps // 2)
     if arm == "self":
         train(seed=seed, steps=steps or 10000, world="v1", n_train=500, eval_every=ev,
-              real_data=RealityObs(strength), sim_weight=0.0, real_weight=1.0, real_batch=512, tag=name)
+              real_data=RealityObs(strength, budget=budget), sim_weight=0.0, real_weight=1.0,
+              real_batch=512, tag=name)
+        return model_path(arm, strength, seed, budget)
     elif arm == "oracle":
         train(seed=seed, steps=steps or 10000, world="v1", eval_every=ev,
               train_episodes=world(TRAIN_SESSIONS, N_TRAIN, strength, "train"),
@@ -292,19 +298,138 @@ def report(rep: dict, md: Path, png: Path) -> None:
     fig.savefig(png, dpi=110)
 
 
+# E1b: the observation budget (papers/self-training-physical-ai/experiments/plan.md)
+E1B_BUDGETS = (30, 100, 300, 1000)
+E1B_STRENGTHS = (0.0, 1.5)
+E1B_RESULTS = OUT / "results" / "e1b.json"
+
+
+def e1b_queue() -> list[str]:
+    return [f"python -m lrn.e1 train --arm self --strength {st:g} --seed {seed} --budget {b}"
+            for b in E1B_BUDGETS if b != N_TRAIN for st in E1B_STRENGTHS for seed in SEEDS
+            if not finished("self", model_path("self", st, seed, b))]
+
+
+def e1b_eval() -> dict:
+    """Every E1b model (and E1's budget-1000 self and twin rows, re-used from e1.json) on E1's test
+    sets."""
+    e1 = json.loads(RESULTS.read_text())
+    rep = json.loads(E1B_RESULTS.read_text()) if E1B_RESULTS.exists() else {"rows": {}}
+    torch.set_grad_enabled(False)
+    for st in E1B_STRENGTHS:
+        for seed in SEEDS:
+            for arm in ("twin", "self"):
+                k = tag(arm, st, seed)
+                rep["rows"][k] = {**e1["rows"][k], "budget": N_TRAIN if arm == "self" else None}
+        sets = None
+        for b in E1B_BUDGETS:
+            for seed in SEEDS:
+                k, path = tag("self", st, seed, b), model_path("self", st, seed, b)
+                if k in rep["rows"] or not finished("self", path):
+                    continue
+                sets = sets or test_sets(st)
+                rep["rows"][k] = {"arm": "self", "strength": st, "seed": seed, "budget": b,
+                                  **evaluate(load(str(path), torch.device("cpu")), sets)}
+                print(f"{k:>32s}: same {rep['rows'][k]['same system']['truth_p50_mm']:6.1f} mm", flush=True)
+                E1B_RESULTS.write_text(json.dumps(rep))
+    E1B_RESULTS.write_text(json.dumps(rep))
+    return rep
+
+
+def e1b_paired(rep: dict, st: float, b: int):
+    """Self at budget b minus the twin, same system: (median, low, high) over tracks, mean of seeds."""
+    rows_s = [rep["rows"].get(tag("self", st, s, b)) for s in SEEDS]
+    rows_t = [rep["rows"].get(tag("twin", st, s)) for s in SEEDS]
+    if any(r is None for r in rows_s + rows_t):
+        return None
+    x = np.mean([r["same system"]["per_track_mm"] for r in rows_s], axis=0)
+    y = np.mean([r["same system"]["per_track_mm"] for r in rows_t], axis=0)
+    d = (x - y)[np.isfinite(x - y)]
+    rng = np.random.default_rng(0)
+    boots = [np.median(d[rng.integers(0, len(d), len(d))]) for _ in range(2000)]
+    return float(np.median(d)), float(np.quantile(boots, 0.025)), float(np.quantile(boots, 0.975))
+
+
+def e1b_report(rep: dict, md: Path, png: Path) -> dict:
+    """The table, the decision rule's verdict and the figure."""
+    mean = lambda arm, st, b=N_TRAIN: float(np.mean([rep["rows"][tag(arm, st, s, b)]["same system"]  # noqa: E731
+                                                     ["truth_p50_mm"] for s in SEEDS]))
+    L = ["# E1b: how much observation does self-training need?", "",
+         "Generated by `python -m lrn.e1 e1b-report`. The self-trained arm of E1 with the observation budget "
+         "per installation swept (4 installations), at strengths 0 and 1.5; E1's test sets (the same "
+         "system); 0.5 s forecast median error against the truth, mean of 2 seeds (mm). The difference "
+         "is self minus the twin, paired over tracks, with its 95 % bootstrap interval (negative: "
+         "self-training is better).", "",
+         "| strength | twin | " + " | ".join(f"self, {b} per installation" for b in E1B_BUDGETS) + " |",
+         "|---|---|" + "---|" * len(E1B_BUDGETS)]
+    verdict = {}
+    for st in E1B_STRENGTHS:
+        cells = []
+        cross = None
+        for b in E1B_BUDGETS:
+            d = e1b_paired(rep, st, b)
+            if d is None:
+                cells.append("-")
+                continue
+            cells.append(f"{mean('self', st, b):.1f} ({d[0]:+.1f} [{d[1]:+.1f}, {d[2]:+.1f}])")
+            if cross is None and d[2] < 0:
+                cross = b
+        verdict[st] = cross
+        L.append(f"| {st:g} | {mean('twin', st):.1f} | " + " | ".join(cells) + " |")
+    lo = E1B_BUDGETS[0]                        # the twin wins at the smallest budget: interval above zero
+    part1 = all(verdict[st] is not None and (e1b_paired(rep, st, lo) or (0, 0, 0))[1] > 0
+                for st in E1B_STRENGTHS)
+    part2 = (verdict[E1B_STRENGTHS[1]] is not None and verdict[E1B_STRENGTHS[0]] is not None
+             and verdict[E1B_STRENGTHS[1]] < verdict[E1B_STRENGTHS[0]])
+    L += ["", "**Decision rule** (set before the runs; both halves must hold):", "",
+          f"- crossover budget (the smallest budget where self-training is better with the interval below "
+          f"zero): strength 0: {verdict[0.0]}, strength 1.5: {verdict[1.5]} trajectories per installation;",
+          f"- 1. the twin wins at small budgets and self-training takes over: **{'holds' if part1 else 'fails'}**;",
+          f"- 2. the crossover budget is smaller at strength 1.5 than at 0: **{'holds' if part2 else 'fails'}**."]
+    md.write_text("\n".join(L) + "\n")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=False)
+    for ax, st in zip(axes, E1B_STRENGTHS, strict=True):
+        bs = [b for b in E1B_BUDGETS if e1b_paired(rep, st, b) is not None]
+        ax.plot(bs, [mean("self", st, b) for b in bs], marker="o", color="#d6602a", label="self-trained")
+        ax.axhline(mean("twin", st), color="#2a78d6", label="twin")
+        ax.set_xscale("log")
+        ax.set_xlabel("observed trajectories per installation")
+        ax.set_title(f"strength {st:g}", fontsize=10)
+        ax.grid(alpha=0.25)
+    axes[0].set_ylabel("0.5 s forecast error vs truth, p50 (mm), same system")
+    axes[1].legend(frameon=False, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(png, dpi=110)
+    return {"crossover": verdict, "part1": part1, "part2": part2}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("queue", "train", "eval", "report"))
+    ap.add_argument("cmd", choices=("queue", "train", "eval", "report", "e1b-queue", "e1b-eval", "e1b-report"))
     ap.add_argument("--arm", choices=ARMS)
     ap.add_argument("--strength", type=float)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--publish", action="store_true")
     ap.add_argument("--steps", type=int, help="override the arm's steps (smoke tests)")
+    ap.add_argument("--budget", type=int, default=N_TRAIN, help="observed trajectories per session (E1b)")
     a = ap.parse_args()
     if a.cmd == "queue":
         print("\n".join(queue()))
     elif a.cmd == "train":
-        print(f"-> {train_arm(a.arm, a.strength, a.seed, a.steps)}")
+        print(f"-> {train_arm(a.arm, a.strength, a.seed, a.steps, a.budget)}")
+    elif a.cmd == "e1b-queue":
+        print("\n".join(e1b_queue()))
+    elif a.cmd == "e1b-eval":
+        e1b_eval()
+    elif a.cmd == "e1b-report":
+        root = Path(__file__).resolve().parent.parent
+        rep = json.loads(E1B_RESULTS.read_text())
+        md = root / "docs" / "results_e1b.md" if a.publish else OUT / "results" / "results_e1b.md"
+        png = root / "docs" / "img" / "e1b.png" if a.publish else OUT / "results" / "e1b.png"
+        print(e1b_report(rep, md, png), f"-> {md}, {png}")
     elif a.cmd == "eval":
         evaluate_all()
     else:
