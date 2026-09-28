@@ -21,41 +21,31 @@
 \newcommand{\fL}{f_{\mathrm{L}}}
 \newcommand{\fS}{f_{\mathrm{S}}}
 \newcommand{\thL}{\theta_{\mathrm{L}}}
-\newcommand{\thS}{\theta_{\mathrm{S}}}
 
 \title{Simulate the laws, learn the system:\\why physical AI should train itself}
 \author{Luc Leroy\\Movendi\\\texttt{luc@movendi.ai}}
-\date{Draft of 27 September 2026. Not for distribution.}
+\date{Draft of 28 September 2026. Not for distribution.}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Physical AI is increasingly trained on synthetic data, and complex installations are increasingly
-served by digital twins. We argue that simulation and a system's own observations teach different
-things: simulation is the right teacher for the laws of motion, which are universal, well understood
-and few in parameters, and the system is the right teacher for itself. We test this on an open
-testbed that forecasts objects on a conveyor from fused stereo point clouds, on real recordings and in
-a controlled setting where a richer simulator plays reality, with ground truth.
-
-On real recordings, a model trained only in simulation has the best typical forecast and the best
-transfer to another day, and a synthetic benchmark predicts real performance only when it is cut to
-the deployment's objects. In the controlled setting, contrary to our prediction, self-training on a
-system's observations beats the simulation-trained model on that system at every level of unmodelled
-complexity, and needs less observation to do so as the unmodelled part grows; but it makes a
-specialist that fails on other installations. The cleanest resolution keeps the laws and the system
-apart. A model trained in simulation with the physical parameters as inputs, told an installation's
-five parameters, matches a model trained on that installation with ground truth, and keeps that
-accuracy on installations it never saw. Identifying the five numbers from the installation's
-observations alone, with the laws frozen, recovers about half of that gain, on the installation and on
-new ones, better on both at once than any other form of self-training we tried. On our real rig it
-does not carry over as designed: fitted through the model, the parameters are not identified from a
-few short, hand-disturbed tracks, and the model that reads them loses to the one that infers them
-online; with the parameters estimated directly from the tracks, it ties. Freer self-training
-specializes more, transfers worse, and does not compound over a sequence of installations. An ideal
-physical AI model learns the laws from simulation and identifies its system from its own
-observations, which takes parameters that those observations can pin down, or that can be
-measured.
+Physical AI is increasingly trained in simulation, and complex installations are increasingly served
+by digital twins. We argue that simulation is the right teacher for the laws of motion, which are
+universal and few in parameters, and that each system is the right teacher for itself. We test this
+on an open testbed that forecasts objects on a conveyor from fused stereo point clouds, with real
+recordings and with a richer simulator standing in for reality. On real recordings, a
+simulation-trained model forecasts best and transfers best to another day, and a synthetic benchmark
+predicts real performance only when it is restricted to the deployment's objects. In the controlled
+study, contrary to our prediction, self-training on a system's observations beats the
+simulation-trained model on that system at every level of unmodelled complexity, but it makes a
+specialist. Keeping the laws and the system apart resolves this: a model trained in simulation and
+told an installation's five physical parameters matches a model trained on that installation with
+ground truth, and keeps that accuracy on new installations; identifying the parameters from
+observations alone recovers half of the gain on both. On our real rig the parameters cannot be
+identified this way, and estimating them directly from the recordings only ties the
+simulation-trained model. An ideal physical AI model learns the laws in simulation and identifies its
+system from its own observations, where they allow it.
 \end{abstract}
 
 \section{Introduction}
@@ -74,63 +64,70 @@ simulation, widened by randomization, is how much of robotics now crosses the re
 source that contains the system as it actually is.
 
 The prevailing strategy for complex installations is to extend simulation to the whole system: to
-build a digital twin \citep{Grieves2017}. We argue that this strategy fails in a predictable way. A
-twin is a designed artefact. Its fidelity to the laws it models can be high, but its fidelity to the
-system is limited by what its designers modelled, and that limit tightens as the system grows. The
-resulting errors are systematic. More twin data does not average them out; it teaches them.
+build a digital twin \citep{Grieves2017}. A model trained on a twin pays twice. Even an exact twin
+leaves each installation to be identified online, from a moment of motion, every time. And a twin's
+fidelity to the system is limited by what its designers modelled: what it leaves out is missing from
+every trajectory it generates, so more twin data does not average it out. Neither cost shrinks with
+more simulation.
 
 The alternative is already present in how physical AI runs. A model that tracks the world in a loop
 predicts what it will see, observes, compares and corrects. The comparison is a training signal that
 needs no labels. A model that learns from it learns its system from the system.
 
-This paper makes that argument precise and tests it:
+This paper makes the argument precise and tests it on a small, open testbed (LeRealityNet): over 40
+models trained on simulation, on unlabelled real recordings or on both, evaluated on held-out real
+recordings, and a controlled study in which a richer simulator plays reality, with ground truth. We
+fixed each prediction before its experiment and report every one as it came out; several failed.
+What we find:
 \begin{enumerate}
-  \item We state the position as a set of testable claims (sections~\ref{sec:two}--\ref{sec:structured}).
-  \item We report evidence from a real deployment on a small, open testbed (LeRealityNet): 41 models
-        trained on simulation, on unlabelled real recordings, or on both, evaluated on held-out real
-        recordings.
-  \item We test the complex-system claims in a controlled study with ground truth, where we can dial
-        the system's complexity. Its first result contradicts the crossover we predicted, and
-        sharpens the thesis (section~\ref{sec:crossover}); a sweep of the observation budget finds
-        where a crossover does happen (section~\ref{sec:budget}).
-  \item We give a recipe for structured self-training and test it: laws learned in simulation, with a
-        few physical parameters per installation identified from its own observations, improve on the
-        simulation-trained model on the installations they were learned on and on new ones in the
-        controlled study; on our real rig the fitted parameters are not identified, and only a
-        directly estimated parameters bring it level (section~\ref{sec:identified}); freer adaptation specializes more and transfers worse
+  \item \textbf{Simulation teaches what transfers, and validation must be narrow.} On real recordings
+        the simulation-trained model has the best typical forecast and by far the best transfer to
+        another day, and a synthetic benchmark ranks models the way the real test does only when it
+        is cut to the deployment's objects (section~\ref{sec:laws}).
+  \item \textbf{Learning from the system pays on that system, and makes a specialist.} Contrary to the
+        crossover we predicted, self-training beats the twin on its own system at every level of
+        unmodelled complexity; the crossover lives in the amount of observation instead. A
+        system-trained model fails on other installations unless it learns from many
+        (sections~\ref{sec:limits} and~\ref{sec:teacher}).
+  \item \textbf{Laws from simulation, a few parameters from the system.} In the controlled study, a
+        simulation-trained model that reads five physical parameters, identified from each
+        installation's observations with its weights frozen, improves on the twin both on the
+        installations it learned and on new ones, better than any other form of self-training. On
+        our real rig the parameters are not identifiable from the few noisy tracks we have, and
+        directly estimated values only bring it level (section~\ref{sec:identified}).
+  \item \textbf{How much to adapt depends on how much has been observed.} Freer adaptation specializes
+        more and transfers worse; on the real rig no adaptation beyond the noise settings helps; and
+        over a sequence of installations, self-training does not compound
         (sections~\ref{sec:design} and~\ref{sec:sessions}).
 \end{enumerate}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{fig1_schematic.pdf}
-  \caption{Schematic, not data, revised after the controlled study (section~\ref{sec:crossover};
-  figure~\ref{fig:e1} is the measurement, on the same panels). (a)~On the system a model learned
-  from. A model trained on the twin (blue) pays for identifying each installation online even when
-  the twin is exact, then a bias that grows with what the twin leaves out. A model self-trained on
-  the system (orange) has the installation built in and no bias; with many observations it is below
-  the twin everywhere, and only with few (dashed) is there a crossover $c^*$; figure~\ref{fig:e1b}
-  measures where it lies. (b)~On a new system, the
-  self-trained model is a specialist. A structured model (purple, the aim) keeps the laws anchored to
+  \caption{Schematic, not data; figures~\ref{fig:e1} and~\ref{fig:e1b} are the measurements. (a)~On
+  the system a model learned from. A model trained on the twin (blue) pays for identifying each
+  installation online even when the twin is exact, then for what the twin leaves out. A model
+  self-trained on the system (orange) has the installation built in; with many observations it is
+  below the twin everywhere, and only with few (dashed) is there a crossover $c^*$. (b)~On a new
+  system, the self-trained model is a specialist. A structured model (purple) keeps the laws from
   simulation and learns the system from the system: close to the specialist on its own system, at or
-  below the twin elsewhere; the identified-parameters model of section~\ref{sec:identified} comes
-  close to it. Section~\ref{sec:limits} argues the twin's curves,
-  section~\ref{sec:teacher} the self-trained ones, section~\ref{sec:structured} the structured one.}
+  below the twin elsewhere. Section~\ref{sec:identified} comes close to it in the controlled study.}
   \label{fig:schematic}
 \end{figure}
 
 \section{Two kinds of physical knowledge}\label{sec:two}
 
-We call a piece of physical knowledge a \emph{law} if its form holds across installations, with a few
-parameters whose values a model can infer on the fly, and part of the \emph{system} if it does not.
-The definition is operational: whether a model has learned laws or a system can be tested by moving
-it to another installation, or to the same one on another day.
+We call a piece of physical knowledge a \emph{law} if its form holds across installations, and part
+of the \emph{system} if it does not. A law has a few parameters whose values differ from one
+installation to the next; as we argue below, those values belong to the system. The definition is
+operational: whether a model has learned laws or a system can be tested by moving it to another
+installation, or to the same one on another day.
 
 On a conveyor, the laws are gravity, contact and restitution, Coulomb friction, rolling without
 slipping, and the guide rails as walls. In our simulator they take a handful of scalars per
 object-surface pair (gravity, friction, restitution, rolling resistance, the belt's speed) plus the
-geometry. Their values differ from one installation to the next, and our models are never told them:
-they infer them from the last half second of motion. Three properties make them the right material
+geometry. The simulation-trained model v3 is never told their values: it infers them from the last
+half second of each object's motion. Three properties make them the right material
 for simulation:
 \begin{itemize}
   \item \textbf{They are understood.} Each has a textbook model, long validated.
@@ -182,7 +179,8 @@ settled frame.
 
 The real data are 24 recordings of one session: irregular plastic balls rolling between guide rails,
 often pushed by a hand. Being irregular, the balls wobble as they roll, as the out-of-round objects of
-the controlled study do (section~\ref{sec:crossover}). Eight recordings (every third by name, fixed before any training) are the test set: 25
+the controlled study do (section~\ref{sec:crossover}). Eight recordings (every third by name, fixed
+before any training) are the test set: 25
 clean single-object tracks and 1,389 forecasts. There is no ground truth, so each forecast is scored
 against the observation that arrives 0.5\,s later. One recording from another day, with the rig
 moved, is a transfer check (one track, an indication only). Every model's noise scale is tuned on
@@ -516,10 +514,10 @@ Put each kind of knowledge where its data source is strong:
         the installation's values of the laws' parameters, $\thL^{(k)}$, which a structured model
         should learn once rather than identify again for every object. Real observations are unbiased
         about the system, and a small part needs little of them.
-  \item \textbf{The boundary is enforced by the model, not left to the optimizer, while observations
-        are scarce.} With few observations an unstructured objective cannot tell laws from session,
-        and the structure has to; with many, the controlled study suggests it largely can
-        (section~\ref{sec:design}).
+  \item \textbf{The boundary is enforced by the model, not left to the optimizer.} With few
+        observations an unstructured objective cannot tell laws from session. With many, a single
+        adaptation from the laws keeps most of them (section~\ref{sec:design}), but a sequence of
+        adaptations wears them away (section~\ref{sec:sessions}).
 \end{itemize}
 
 Hybrid models that keep known physics and learn only its remainder already exist
@@ -695,8 +693,9 @@ on held-out observations; the frozen model is item~1.
   truth, mean of 2 seeds; ``vs frozen'' is the arm minus the frozen model, paired over tracks, with a
   95\,\% bootstrap interval. Real recordings: against the next observation, the range over seeds; the
   other session is a single track. Checkpoints are chosen on held-out observations, each at its best
-  noise scale. The starting memory was tested in the controlled study only. The real data anchor is the fine-tune with simulation mixed in, the real free arm the
-  plain fine-tune of table~\ref{tab:arms}.}
+  noise scale. The starting memory was tested in the controlled study only. The real data anchor is
+  the fine-tune with simulation mixed in, the real free arm the plain fine-tune of
+  table~\ref{tab:arms}.}
   \label{tab:e2}
 \end{table}
 
@@ -712,8 +711,8 @@ self-training from scratch on the same observations (6.1\,mm) on its own system,
 ones. Our prediction that it would transfer worst holds only weakly. Its pooled median on new systems
 is the worst of the ladder (43.7 against the frozen 39.1\,mm), but its paired difference is not
 significant ($+0.7$\,mm [$-0.1$, $+1.4$]): its per-track differences centre near zero, so the pooled
-loss comes from a minority of tracks. Anchoring buys transfer: the L2 anchor improves new systems by 1.3\,mm and the data anchor by
-3.6\,mm, and the data anchor also improves the system it adapts to by 2.9\,mm, the best balance of the
+loss comes from a minority of tracks. Anchoring buys transfer: the L2 anchor improves new systems
+by 1.3\,mm and the data anchor by 3.6\,mm, and the data anchor also improves the system it adapts to by 2.9\,mm, the best balance of the
 ladder.
 
 \paragraph{On the real rig, no adaptation beats the frozen model.} Every arm is at best neutral on
@@ -809,8 +808,8 @@ just learned.
 adaptation: that slows the forgetting, but does not stop it. Holding the laws fixed needs a harder
 boundary, a part of the model that self-training cannot move, which is the structural version of the
 principle of section~\ref{sec:structured}; the frozen laws with identified parameters of
-section~\ref{sec:identified} are one, not yet run over a sequence. One caveat limits the result: in this reality each
-installation's hidden effects are drawn independently, so installations share little that the twin
+section~\ref{sec:identified} are one, not yet run over a sequence. One caveat limits the result: in
+this reality each installation's hidden effects are drawn independently, so installations share little that the twin
 does not already model, and there is little to accumulate. Whether sessions compound when
 installations share unmodelled structure (one factory's wear, one operator's habits) the study cannot
 say.
@@ -877,9 +876,9 @@ laws-system split says which part may adapt.
         needs a reality whose systematic unmodelled structure is large. The comparison with the true
         parameters was also made at strength 1 only.
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
-        richer simulator, so it is a twin of a kind. What it shows is the mechanism (a bias that grows
-        with the unmodelled part, against a variance that falls with data), and it lets us dial the
-        gap. It cannot show where real systems sit on that axis; only real complex systems can.
+        richer simulator, so it is a twin of a kind. It shows mechanisms (the cost of identification,
+        the value of observation, the specialist) and lets us dial the gap, but it cannot show where
+        real systems sit on that axis; only real complex systems can.
   \item \textbf{No ground truth on real data.} The real score is against the next observation, so it
         includes measurement drift, and separating the two needs a tracked marker or a second sensor.
   \item \textbf{Small models.} The process models have about 45k parameters. Whether large world
@@ -904,8 +903,8 @@ ground truth, and kept its accuracy on installations it never saw; identifying t
 the installation's own observations, with the laws frozen, recovered half of that gain everywhere.
 On our real rig the same recipe failed as designed: fitted through the model, the five numbers were
 not identified from a few short tracks of hand-pushed balls, and a model that depends on them lost to
-one that infers them; estimating them directly from the tracks brought it level, and no further. Freer self-training
-specialized more, transferred worse, and did not compound across installations.
+one that infers them; estimating them directly from the tracks brought it level, and no further.
+Freer self-training specialized more, transferred worse, and did not compound across installations.
 
 Validate narrow, train broad, keep the laws in simulation and let each system identify itself, where
 it can be identified: an ideal physical AI model trains itself, on the few numbers that make its
