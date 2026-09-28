@@ -313,3 +313,40 @@ and 16 installations, the model is nearly as general as the twin, which has seen
 randomized ones. Observation-only self-training gains less from the same diversity, and less
 reliably. The price is specialization: the same observation spread over more installations gives a
 worse model of each (own-system error 27 to 34 mm for the oracle, 35 to 43 mm self-trained).
+
+## E3 (28 Sep 2026): continual self-training across sessions
+
+Source: [`docs/results_e3.md`](../../../docs/results_e3.md), [`results/e3.json`](../../../results/e3.json),
+`lrn/e3.py`. Eight installations of E1's reality (strength 1) in sequence, 300 observed trajectories
+each, fine-tuning with the fixed selection; after each session, the arm minus the frozen twin against
+the truth (paired over tracks, mean of 2 seeds), on the next unseen session ("forward") and on the
+session itself; and the standard synthetic benchmark (the twin: 4.3 mm).
+
+| arm | forward, sessions 1-7 (mm) | same session (mm) | synthetic (mm) |
+|---|---|---|---|
+| anchored continual | -4.0, -6.3, -1.9, -4.6, -4.3, -5.4, -0.2 | -4 to -9 | 6.7-8.4 (stable) |
+| free continual | +2.8, -3.7, -2.9, +0.8, +9.5, -3.2, +15.1 | -15 early, -5 at the end | 23 rising to 48 |
+| reset (twin fine-tuned per session) | +2.8, -3.8, -1.9, +0.2, -3.8, -4.3, +7.2 | -7 to -16 | 23-32 (not rising) |
+
+**The decision rule, as fixed before the runs:** no arm meets it. The prediction (the anchored arm
+meets all three conditions, the free arm fails the third) **fails**: the anchored arm fails all three,
+narrowly for (1) (it beats the twin on the next session at sessions 4, 5 and 6, not at 7) and (2) (its
+gain is flat, not growing), and clearly for (3) (its synthetic score is 6.7-8.4 mm against the twin's
+4.3; stable, but 60-95 % above, not within 5 %).
+
+**What it means:**
+
+- **Anchored self-training transfers from the first session, but does not compound.** After a single
+  installation it is already about 4 mm better than the twin on the next, unseen one, and it stays
+  there; seven more installations add nothing measurable. Its physics is stable (no drift over the
+  sessions) but worse than the twin's from the first fine-tune on.
+- **Continual self-training without an anchor erodes.** The free arm forgets more physics at every
+  session (synthetic 23 to 48 mm) and its gain on each new session shrinks (-15 to -5 mm); its forward
+  transfer becomes erratic (+15 mm after session 7). Resetting to the twin each time avoids the
+  accumulation but gains nothing forward.
+- **For the thesis:** a self-training model that serves many systems needs an anchor to the simulated
+  physics; with it, it gains on the system it lives in and on systems it has not seen, without drifting.
+  What it learns across installations saturates quickly: in this reality, the installations share
+  little that the twin does not already know, so there is little to accumulate. Whether sessions
+  compound in a reality whose installations share an unmodelled structure (say, a common kind of wear)
+  is a question E3 cannot answer.

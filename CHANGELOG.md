@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **E3** (`lrn/e3.py`, `docs/results_e3.md`): continual self-training over 8 installations. Anchored to
+  simulation, it is about 4 mm better than the twin on each next, unseen installation from the first
+  session on, but the gain does not compound; without an anchor it forgets the simulated physics
+  progressively (synthetic 23 to 48 mm). **E1d** (`e1 e1d-eval`, `docs/results_e1d.md`): with 16
+  installations instead of 4 (the same total observation), the oracle's new-system error falls from 55
+  to 41 mm and the self-trained arm's from 54 to 47: diversity, not labels, gives generality.
 - **E2 rerun with the selection fixed** (`e2 --fixed`, `tracklets --select-tuned`,
   `docs/results_e2_fixed.md`): the rule's winner and the free arm's gain are unchanged; E2's results
   are no longer provisional. **E1c** (`e1 calibration`, `results/e1c.json`): at their tuned noise

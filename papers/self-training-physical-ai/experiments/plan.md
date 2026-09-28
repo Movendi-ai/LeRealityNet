@@ -216,6 +216,11 @@ seen yet, without forgetting the simulated physics.
   3. its standard synthetic score stays within 5 % of the twin's.
   The prediction: the continual anchored arm meets all three; the continual free arm fails 3.
 
+- **Outcome (28 Sep 2026):** no arm meets the rule; the prediction fails. The anchored arm gains about
+  4 mm on the next unseen session from the first session on, but the gain does not grow, and its
+  synthetic score is stable at 60-95 % above the twin's. Continual free self-training forgets
+  progressively. See `../notes/evidence.md` ("E3").
+
 ## E4. Real data at scale, and ground truth (replication)
 
 - **More sessions:** the 243 clean single-object recordings of 16-23 September (several days,
