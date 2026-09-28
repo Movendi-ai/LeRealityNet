@@ -207,7 +207,8 @@ the training recordings.
     simulation, deployment scenes only & 43--45 & 145--147 & 30--37 & 8.7--8.8 \\
     simulation, a quarter of the data & 41--56 & 147--167 & 29--34 & 4.5--4.9 \\
     simulation, a sixteenth of the data & 46--50 & 138--173 & 28--45 & 4.8--5.0 \\
-    simulation, then fine-tuned on real & 49--50 & 134--135 & 47--65 & 6.2--6.9 \\
+    simulation, then fine-tuned on real & 52--55 & 119--131 & -- & -- \\
+    \quad the same, with simulation mixed in & 49--50 & 134--135 & 47--65 & 6.2--6.9 \\
     simulation and real, co-trained from scratch & 43--55 & 124--138 & 49--122 & 4.7--5.0 \\
     real recordings only (11 recordings) & 38--44 & 119--128 & 50--71 & 86--96 \\
     real recordings only (5 recordings) & 36--40 & \textbf{112--124} & 52--63 & 73--103 \\
@@ -215,7 +216,7 @@ the training recordings.
   \end{tabular}
   \caption{0.5\,s forecast error (mm) on the real test set, on the other session, and on the standard
   synthetic benchmark, by how the model was trained. Same architecture throughout; ranges are over
-  seeds (1 to 3 per row). The other-session column is a single track.}
+  seeds (1 to 3 per row). The other-session column is a single track; --: not yet measured.}
   \label{tab:arms}
 \end{table}
 
@@ -223,7 +224,8 @@ Table~\ref{tab:arms} compares the ways to train the same architecture. A model t
 simulation (v3) has a median error of 38--42\,mm on the real test, and 26--40\,mm on another day.
 Every arm that trains on real recordings does worse on at least one of these: trained on real
 recordings only, 36--44\,mm and 50--71\,mm on another day; fine-tuned on real after simulation,
-49--50 and 47--65\,mm; co-trained on both from scratch, 43--55 and 49--122\,mm. The
+52--55\,mm, or 49--50 and 47--65\,mm with simulation mixed into the fine-tuning; co-trained on both
+from scratch, 43--55 and 49--122\,mm. The
 simulation-trained model learned something the real recordings of one session do not contain: laws
 that hold on another day.
 
