@@ -160,3 +160,13 @@ rest, through a structure that keeps the laws intact.
   The recipe needs identifiable (or measured) parameters; 31 short hand-disturbed tracks are not
   enough. Stated in the abstract, section 6.2, the limits and the conclusion.
 
+- **E4, other days and a second object (predictions 1 failed for both objects; 2 failed for the
+  egg-shaped objects, held for the balls; 3 and 4 held for both):** clean single-object takes selected
+  by colour and size, split by day, test on 23 Sep. On clean tracks with a steady belt v3 ties
+  constant velocity (31.6 vs 32.8 mm, 18.4 vs 17.6); post hoc, its 25 Sep advantage came from the
+  disturbed motion. The data-anchored fine-tune is never worse than v3 and significantly better for
+  one seed of each object; the physics-given model (gravity 9.81, defaults, each day's belt speed)
+  ties v3 on both. Self-training alone depends on the seed (eggs s1 -3.0 to -9.3 mm; balls s1 +0.7 to
+  +4.3). Caveat: the test day's belt speed is estimated from the scored tracks. Paper: new section
+  3.4 (table 2); finding 1, the abstract, sections 3.2, 5, 5.2, 6.2, 6.3, the limits and the
+  conclusion qualified. The second object is described as "brown, egg-shaped" until Luc confirms.

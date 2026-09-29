@@ -35,9 +35,10 @@ Physical AI is increasingly trained in simulation, and complex installations are
 by digital twins. We argue that simulation is the right teacher for the laws of motion, which are
 universal and few in parameters, and that each system is the right teacher for itself. We test this
 on an open testbed that forecasts objects on a conveyor from fused stereo point clouds, with real
-recordings and with a richer simulator standing in for reality. On real recordings, a
-simulation-trained model forecasts best and transfers best to another day, and a synthetic benchmark
-predicts real performance only when it is restricted to the deployment's objects. In the controlled
+recordings and with a richer simulator standing in for reality. On a session of hand-pushed objects,
+a simulation-trained model forecasts best, and a synthetic benchmark predicts real performance only
+when it is restricted to the deployment's objects; on clean tracks of two objects on other days, the
+simulation-trained model only ties constant velocity. In the controlled
 study, contrary to our prediction, self-training on a system's observations beats the
 simulation-trained model on that system at every level of unmodelled complexity, but it makes a
 specialist. Keeping the laws and the system apart resolves this: a model trained in simulation and
@@ -45,7 +46,7 @@ told an installation's five physical parameters matches a model trained on that 
 ground truth, and keeps that accuracy on new installations; identifying the parameters from
 observations alone recovers half of the gain on both. On our real rig the parameters cannot be
 identified this way, and estimating them directly from the recordings only ties the
-simulation-trained model. An ideal physical AI model learns the laws in simulation and identifies its
+simulation-trained model, on the original session and on other days. An ideal physical AI model learns the laws in simulation and identifies its
 system from its own observations, where they allow it.
 \end{abstract}
 
@@ -81,10 +82,11 @@ recordings, and a controlled study in which a richer simulator plays reality, wi
 fixed each prediction before its experiment and report every one as it came out; several failed.
 What we find:
 \begin{enumerate}
-  \item \textbf{Simulation teaches what transfers; validate narrow.} The
-        simulation-trained model has the best typical forecast on real recordings and by far the best
-        transfer to another day; a synthetic benchmark ranks models like the real test only when it is
-        cut to the deployment's objects (section~\ref{sec:laws}).
+  \item \textbf{Simulated physics helps where motion is disturbed; validate narrow.} The
+        simulation-trained model has the best typical forecast on a session of hand-pushed objects;
+        on clean tracks of two objects on other days it only ties constant velocity. A synthetic
+        benchmark ranks models like the real test only when it is cut to the deployment's objects
+        (section~\ref{sec:laws}).
   \item \textbf{Learning from the system pays on that system, and makes a specialist.} Contrary to the
         crossover we predicted, self-training beats the twin on its own system at every level of
         unmodelled complexity; the crossover lives in the amount of observation. A system-trained
@@ -177,7 +179,8 @@ before any training) are the test set: 25
 clean single-object tracks and 1,389 forecasts. There is no ground truth, so each forecast is scored
 against the observation that arrives 0.5\,s later. One recording from another day, with the rig
 moved, is a transfer check (one track, an indication only). Every model's noise scale is tuned on
-the training recordings.
+the training recordings. Section~\ref{sec:days} adds a test split by day, on clean recordings from
+three other days and a second object.
 
 \subsection{Simulation teaches what transfers}
 
@@ -212,9 +215,10 @@ the training recordings.
 \end{table}
 
 Table~\ref{tab:arms} compares the ways to train the same architecture. The model trained only in
-simulation (v3) has the best typical error on the real test (38--42\,mm) and by far the best on
-another day (26--40\,mm); every arm that trains on real recordings is worse on one or both. It
-learned something the recordings of one session do not contain: laws that hold on another day.
+simulation (v3) has the best typical error on the real test (38--42\,mm) and the best on the single
+track from another day (26--40\,mm); every arm that trains on real recordings is worse on one or both.
+On this session, where hands disturb most tracks, it learned something the recordings do not contain:
+laws that hold on another day. Section~\ref{sec:days} tests that properly, and qualifies it.
 
 Breadth matters. Training only on the deployment's scenes (spheres between rails) gives 43--45\,mm.
 A quarter of the synthetic trajectories gives 41--56\,mm, and a sixteenth 46--50\,mm. Neither
@@ -227,6 +231,74 @@ benchmark ranks models only weakly the way the real test does (Spearman $\rho = 
 to the deployment's objects ranks them well ($\rho = 0.83$); spheres alone give $0.74$. The measure is
 the sim-to-real correlation of \citet{Kadian2020}, applied here to learned dynamics. Hence
 \emph{validate narrow, train broad}.
+
+\subsection{Other days, and a second object}\label{sec:days}
+
+The 25 September recordings hold several balls and often a hand. To test on other days, we selected
+clean single-object recordings of the same rig by colour and size, for the irregular balls and for a
+second, brown egg-shaped object (5.2 by 4.1\,cm median, principal-axis ratio 1.32, against 8.2 by
+6.9\,cm and 1.18 for the balls measured the same way; every model is told the object is a sphere).
+Each object is split by day. For the egg-shaped objects we train on 16 September (60 tracks, the belt
+nearly still: 0.023\,m/s estimated from the tracks, against 0.179 on the test day), validate on the
+17th and test on the 23rd (44 tracks, and larger objects: 6.9 by 4.9\,cm against 5.0 by 3.9); for the
+balls we train on 22 September (28 tracks), validate on the 16th and test on the 23rd (65 tracks). The
+protocol is the real test's, with the noise scale tuned on the training day. We fixed four predictions before the
+runs: v3 beats constant velocity; a model self-trained on the training day does not beat v3's median;
+the data-anchored fine-tune of section~\ref{sec:design} is not worse than v3; and the physics-given
+model of section~\ref{sec:identified}, with each day's belt speed estimated directly from that day's
+tracks, is not worse than v3.
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{egg-shaped objects} & \multicolumn{3}{c}{balls} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-7}
+    model & p50 & p90 & vs v3 & p50 & p90 & vs v3 \\
+    \midrule
+    constant velocity & 32.8 & 104.7 & [$-0.7$, $+3.1$] & 17.6 & 46.7 & [$-2.1$, $+0.4$] \\
+    v3 & 31.6 & 92.0 & -- & 18.4 & 42.2 & -- \\
+    physics-given, day's belt estimated, s0 & 29.4 & 85.1 & [$-5.2$, $+1.9$] & 19.4 & 40.0 & [$-1.4$, $+3.2$] \\
+    \quad s1 & 29.6 & 86.4 & [$-5.8$, $+2.3$] & 20.0 & 41.9 & [$-1.2$, $+4.5$] \\
+    v3, data-anchored fine-tune, s0 & 29.6 & 83.9 & [$-4.2$, $+0.2$] & 17.1 & 39.5 & [$-2.2$, $-0.4$] \\
+    \quad s1 & 28.3 & 73.7 & [$-5.7$, $-0.7$] & 19.4 & 45.6 & [$-0.0$, $+2.1$] \\
+    self-trained on the training day, s0 & 32.8 & 76.4 & [$-3.0$, $+5.1$] & 17.1 & 36.4 & [$-2.8$, $+0.3$] \\
+    \quad s1 & 25.5 & 71.3 & [$-9.3$, $-3.0$] & 21.0 & 40.4 & [$+0.7$, $+4.3$] \\
+    \bottomrule
+  \end{tabular}
+  \caption{Other days, split by day, two objects. 0.5\,s forecast error against the next
+  observation on the test day, 23 September (mm); ``vs v3'' is the paired 95\,\% bootstrap interval of
+  the median difference over tracks. Egg-shaped objects: trained on 16 September (belt nearly still),
+  validated on the 17th. Balls: trained on 22 September, validated on the 16th.}
+  \label{tab:e4}
+\end{table}
+
+\paragraph{On clean tracks, v3 only ties constant velocity.} The first prediction fails for both
+objects: 31.6 against 32.8\,mm on the egg-shaped objects, 18.4 against 17.6 on the balls, both paired
+intervals spanning zero (table~\ref{tab:e4}). The errors are low, 18 and 32\,mm for v3 against 38 to
+42 on the hand-pushed session, where constant velocity is at 51.5. Our reading, after the fact: with
+nothing disturbing an object on a steady belt, constant velocity is near the best and learned physics
+has little to add, so v3's advantage on 25 September came from the disturbed motion, the hands, the
+stops and the rails.
+
+\paragraph{The structured recipes hold.} The data-anchored fine-tune is never worse than v3 (two
+objects, two seeds each) and significantly better for one seed of each ([$-5.7$, $-0.7$] and [$-2.2$,
+$-0.4$]\,mm). The physics-given model is not trained on the days at all: gravity is set to 9.81, the
+contact parameters stay at their defaults, and only the belt speed follows the day, the training
+day's for tuning the noise scale and the test day's for scoring. It ties v3 on both objects, although
+the egg-shaped objects' belt barely moved on their training day. The test day's belt speed comes from
+the scored tracks themselves; a deployment would estimate it from a day's first tracks, so this is a
+small advantage.
+
+\paragraph{Self-training on real observations alone depends on the seed.} One seed on the egg-shaped
+objects beats v3's median by 3 to 9\,mm; one seed on the balls is worse, by 1 to 4\,mm. So the second
+prediction fails for one object and holds for the other. Every model that uses the days' data, if
+only for the belt speed, has a lighter tail than v3 on both objects (p90 71.3 to 86.4\,mm against
+92.0 on the egg-shaped objects, 36.4 to 41.9 against 42.2 on the balls), except one anchored ball
+seed (45.6). ``Real data buys the tail, not the
+median'' is a tendency, not a rule.
 
 \section{The limits of synthetic data: complexity and the digital twin}\label{sec:limits}
 
@@ -351,9 +423,10 @@ reaches its best within 250--750 training steps, and eleven recordings do no bet
 system taught it quickly and without labels.
 
 What it learned is the session. It knows almost no physics (73--103\,mm on the synthetic benchmark),
-and it transfers worse to another day. Every unstructured way of adding real data to a
-simulation-trained model has the same signature: better tail, worse median, worse transfer, and worse
-still with more weight on the real data.
+and it transfers worse to another day. On that session, every unstructured way of adding real data
+to a simulation-trained model has the same signature: better tail, worse median, worse transfer, and
+worse still with more weight on the real data. On other days the signature is a tendency
+(section~\ref{sec:days}).
 
 \subsection{The loop is already a learner}
 
@@ -377,8 +450,9 @@ loses most of its simulated physics (34--39\,mm on the synthetic benchmark, from
 worst of all to another day (96--113\,mm). Two more obstacles appear on real data. Without ground
 truth, a slow drift of the measured centre and a slow change in the motion look the same: the real
 centroid is steady frame to frame (0.8\,mm) but wanders over seconds (4\,mm over 2\,s). And the
-likelihood improves most by widening the predicted uncertainty where the session is erratic, so every
-real-data arm improved the p90 and none the median.
+likelihood improves most by widening the predicted uncertainty where the session is erratic, so on the
+hand-pushed session every real-data arm improved the p90 and none the median; on other days one
+self-trained seed also improved the median (section~\ref{sec:days}).
 
 \subsection{The observation budget}\label{sec:budget}
 
@@ -523,8 +597,9 @@ loses to v3 before identification matters (48.8 and 50.4\,mm with default parame
 and fitting the parameters through the model on 31 short tracks either keeps the defaults or finds
 implausible values. Estimated directly from the training tracks instead, the belt's speed brings it
 level; adding the directly estimated contact parameters, under a second prediction fixed before
-scoring, still only ties (42.8 and 41.2\,mm, both paired intervals spanning zero). A
-laws-plus-parameters model needs its parameters measured, or estimated within physical bounds from
+scoring, still only ties (42.8 and 41.2\,mm, both paired intervals spanning zero), and it ties v3
+again on other days and a second object (section~\ref{sec:days}). A laws-plus-parameters model needs
+its parameters measured, or estimated within physical bounds from
 observations clean enough to pin them down. Appendix~\ref{app:real} gives the details.
 
 \subsection{How much of the model to adapt}\label{sec:design}
@@ -548,8 +623,10 @@ memory per installation, the acceleration head) never beat their start. Free fin
 simulation-trained model is the best specialist, 8.1\,mm better than frozen against 6.1 for
 self-training from scratch, and transfers only slightly worse (on new systems, a pooled 43.7 against
 39.1\,mm, a paired $+0.7$\,mm [$-0.1$, $+1.4$]); the data anchor gives the best balance, 2.9 and
-3.6\,mm better. On the real rig no arm beats the frozen model, and the more the model adapts, the
-worse it transfers to the other session: 26\,mm frozen, 96--113 free.
+3.6\,mm better. On the 25 September session no arm beats the frozen model, and the more the model
+adapts, the worse it transfers to the other session: 26\,mm frozen, 96--113 free. On other days the
+data anchor is never worse than the frozen model, and significantly better for one seed of each
+object (section~\ref{sec:days}).
 
 \paragraph{What it means.} Read together, and after the fact, the two settings say that how much of a
 model should adapt grows with how much of its system it has observed. With minutes of observation,
@@ -622,9 +699,10 @@ split says which part may adapt.
 \section{Limits and open questions}
 
 \begin{itemize}
-  \item \textbf{One task, one rig, one training session.} The real evidence comes from 24 recordings
-        of one day, and the other-session check is a single track. The 243 recordings of
-        16--23 September would give a day-split test set.
+  \item \textbf{One task, one rig, few sessions.} Most of the real evidence comes from 24 recordings
+        of one day. The other days (section~\ref{sec:days}) give a test split by day on two objects,
+        but with 28 to 60 training tracks and a single test day, and their recordings were selected
+        by colour and shape, not by labels.
   \item \textbf{Little real data.} With 5 validation takes from one session, adapted models that fit
         them do worse on the 8 test takes (appendix~\ref{app:selection}); and whether measured
         parameters, or more and cleaner observation, reproduce the identified-parameters gain on a real
@@ -661,8 +739,10 @@ simulation and told an installation's five physical parameters matched a model t
 installation with ground truth, kept its accuracy on installations it never saw, and recovered half of
 that gain when it identified the numbers from the installation's own observations. On our real rig the
 numbers could not be identified that way, and estimating them directly brought the model level, no
-further. Freer self-training specialized more, transferred worse, and did not compound across
-installations.
+further. On clean tracks from other days, where nothing disturbed the objects, even the
+simulation-trained model only tied constant velocity, and the anchored and parameter-given models were
+never worse than it. Freer self-training specialized more, transferred worse, and did not compound
+across installations.
 
 Validate narrow, train broad, keep the laws in simulation and let each system identify itself, where
 it can be identified: an ideal physical AI model trains itself, on the few numbers that make its
