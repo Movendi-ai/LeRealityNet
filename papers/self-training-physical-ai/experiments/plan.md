@@ -309,6 +309,10 @@ training distribution.
   3. the data-anchored fine-tune is not worse than v3 on the test day (interval not above zero);
   4. the physics-given model with the estimated belt speed ties or beats v3 (interval not above zero).
 
+- **Outcome (29 Sep 2026):** eggs: predictions 1-2 fail, 3-4 hold (one self-trained seed beats v3 on
+  the median); balls: 1 fails, 2-4 hold. v3 ties constant velocity on both clean single-object sets; the
+  anchored and physics-given models are never worse than v3. See `../notes/evidence.md` ("E4").
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

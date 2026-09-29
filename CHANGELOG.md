@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **E4** (`lrn/e4.py`, `docs/results_e4_eggs.md`, `docs/results_e4_balls.md`, `scripts/select_takes.py`):
+  real data from other days, split by day, and a new object found on the store by colour and shape
+  (brown, egg-shaped). On clean single-object tracks v3 ties constant velocity for both objects; the
+  data-anchored fine-tune and the physics-given model are never worse than v3; self-training on real
+  observations is seed-dependent (one egg seed beats v3 on the median, one ball seed is worse).
 - **Rig measurement protocol** (`docs/rig_measurement_protocol.md`, `docs/rig_templates/`,
   `scripts/rig_params.py`): drop and tilt tests for the rig's belt speed, restitution (belt and rail),
   rolling resistance and sliding friction (a held ball on a tilted belt), with templates to fill in and

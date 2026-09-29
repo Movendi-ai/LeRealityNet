@@ -530,3 +530,39 @@ tested on larger objects on a moving belt. That argues against the paper's real-
 real data buys the tail, not the median" as a general rule: with 60 takes of a new object, it can buy
 the median too, if unreliably (one of two seeds). v3 does not beat constant velocity on eggs: a shape it
 never saw in simulation, told it is a sphere.
+
+## E4, balls (28-29 Sep 2026): the same test on the irregular plastic balls
+
+Source: [`docs/results_e4_balls.md`](../../../docs/results_e4_balls.md), [`results/e4_balls.json`](../../../results/e4_balls.json).
+Clean single-object ball takes, split by day: train on 22 Sep (31 takes, 28 tracks, 4,069 observations),
+validate on 16 Sep (17 tracks; the belt stopped and no rails detected that day), test on 23 Sep (65
+tracks, 9,212 observations). The belt ran at 0.20 m/s on the training day and 0.18 m/s on the test day.
+
+| model | p50 (mm) | p90 (mm) | vs v3 (mm) |
+|---|---|---|---|
+| constant velocity | 17.6 | 46.7 | [-2.1, +0.4] |
+| v3 | 18.4 | 42.2 | - |
+| physics-given, the day's belt speed (2 seeds) | 19.4 / 20.0 | 40.0 / 41.9 | [-1.4, +3.2] / [-1.2, +4.5] |
+| v3, data-anchored fine-tune (2 seeds) | 17.1 / 19.4 | 39.5 / 45.6 | [-2.2, -0.4] / [-0.0, +2.1] |
+| self-trained on 22 Sep only (2 seeds) | 17.1 / 21.0 | 36.4 / 40.4 | [-2.8, +0.3] / [+0.7, +4.3] |
+
+**The predictions:** 1 (v3 beats constant velocity) **fails** (they tie); 2 (self-trained does not beat
+v3) **holds** (one seed ties, one is worse); 3 (data-anchored not worse) **holds** (one seed slightly
+better); 4 (physics-given not worse) **holds**.
+
+## E4 overall
+
+- **On clean single-object tracks with a steadily running belt, v3 does not beat constant velocity**
+  (balls 18.4 against 17.6 mm, eggs 31.6 against 32.8, both ties). The errors are low (17-33 mm against
+  38-51 on the hand-pushed 25 Sep session): with nothing disturbing a ball on a steady belt, constant
+  velocity is near the best, and learned physics has little to add. v3's advantage on the 25 Sep session
+  came from the disturbed motion (hands, stops, rails).
+- **Adapting with the simulated physics as an anchor is never worse than v3** (both objects, all four
+  seeds; significantly better for one seed of each), and the physics-given model with the day's belt
+  speed estimated directly ties v3 on both objects. The paper's structured recipes hold on other days.
+- **Self-training on real observations alone is seed-dependent and object-dependent:** on eggs one seed
+  beat v3 on the median by 3-9 mm (trained on a day with the belt stopped); on balls one seed was worse by
+  1-4 mm. The paper's "real data buys the tail, not the median" holds for the balls and not for one egg
+  seed; it is a tendency, not a rule.
+- **Every real-data arm improves the tail on both objects** (p90 36-46 against v3's 42 on balls, 71-86
+  against 92 on eggs), except one anchored ball seed (45.6).
