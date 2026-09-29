@@ -288,9 +288,12 @@ objects, two seeds each) and significantly better for one seed of each ([$-5.7$,
 $-0.4$]\,mm). The physics-given model is not trained on the days at all: gravity is set to 9.81, the
 contact parameters stay at their defaults, and only the belt speed follows the day, the training
 day's for tuning the noise scale and the test day's for scoring. It ties v3 on both objects, although
-the egg-shaped objects' belt barely moved on their training day. The test day's belt speed comes from
-the scored tracks themselves; a deployment would estimate it from a day's first tracks, so this is a
-small advantage.
+the egg-shaped objects' belt barely moved on their training day. The table's test-day belt speed comes
+from the scored tracks themselves; estimated instead from the test day's first third of takes, held out
+from scoring (0.172 and 0.190\,m/s, against 0.179 and 0.182), the result is unchanged on the remaining
+tracks (30 and 38): the physics-given model still ties v3 (32.2\,mm for both seeds against 34.8 on the
+egg-shaped objects, 19.6 and 20.3 against 19.0 on the balls, every paired interval spanning zero), and
+v3 still ties constant velocity (36.1 and 18.1\,mm).
 
 \paragraph{Self-training on real observations alone depends on the seed.} One seed on the egg-shaped
 objects beats v3's median by 3 to 9\,mm; one seed on the balls is worse, by 1 to 4\,mm. So the second

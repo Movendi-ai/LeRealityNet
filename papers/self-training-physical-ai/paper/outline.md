@@ -167,6 +167,8 @@ rest, through a structure that keeps the laws intact.
   disturbed motion. The data-anchored fine-tune is never worse than v3 and significantly better for
   one seed of each object; the physics-given model (gravity 9.81, defaults, each day's belt speed)
   ties v3 on both. Self-training alone depends on the seed (eggs s1 -3.0 to -9.3 mm; balls s1 +0.7 to
-  +4.3). Caveat: the test day's belt speed is estimated from the scored tracks. Paper: new section
+  +4.3). The test day's belt speed was estimated from the scored tracks; rerun with it held out (first third
+  of the test day's takes, scored on the rest, 258a013): unchanged, physics-given still ties v3 and v3
+  still ties constant velocity. Paper: new section
   3.4 (table 2); finding 1, the abstract, sections 3.2, 5, 5.2, 6.2, 6.3, the limits and the
   conclusion qualified. The second object is described as "brown, egg-shaped" until Luc confirms.
