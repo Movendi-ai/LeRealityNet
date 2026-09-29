@@ -558,9 +558,9 @@ def follow(tr: Track, take: Take, net, q_scale: float = 8.0, coast: int = VIEW.m
 
 
 def save_rerun(path: str | Path, out: str | Path, q_scale: float = 8.0) -> None:
-    """One take in Rerun: the points, and for every track (VIEW linking) v3's belief (solid when
-    observed, faint when only predicted), its 0.5 s forecast, the measured trail and the forecast
-    error."""
+    """One take in Rerun: the points, and for every track (VIEW linking) v3's belief (a sphere 75 %
+    transparent when observed, so the object shows through it, and 90 % when only predicted), its
+    0.5 s forecast, the measured trail and the forecast error."""
     import rerun as rr
 
     from .model import CHECKPOINTS, load
@@ -592,7 +592,7 @@ def save_rerun(path: str | Path, out: str | Path, q_scale: float = 8.0) -> None:
             if len(past) > 1:
                 rr.log(f"{base}/measured", rr.LineStrips3D([past], colors=[(250, 250, 250)], radii=0.003))
             r = float(np.mean(tr.extent))
-            alpha = 130 if run["observed"][i] else 45
+            alpha = 64 if run["observed"][i] else 25       # 75 % transparent when observed, 90 % when predicted
             rr.log(f"{base}/belief", rr.Ellipsoids3D(centers=[run["belief"][i]], half_sizes=[(r, r, r)],
                                                      colors=[col + (alpha,)], fill_mode="solid"))
             rr.log(f"{base}/forecast", rr.LineStrips3D([run["forecast"][i]], colors=[col], radii=0.006))
