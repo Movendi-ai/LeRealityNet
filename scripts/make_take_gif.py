@@ -91,8 +91,8 @@ def write_recording(take: tk.Take, frames: range, path: Path, app_id: str, eye: 
             rr.log("world/measured", rr.LineStrips3D([take.from_model(meas["centroid"][seen])],
                                                      colors=[WHITE], radii=0.004))
         if f in belief:
-            rr.log("world/belief", rr.Ellipsoids3D(centers=[take.from_model(belief[f])],
-                                                   half_sizes=[(r, r, r)], colors=[BLUE + (110,)],
+            rr.log("world/belief", rr.Ellipsoids3D(centers=[take.from_model(belief[f])],     # 75 % transparent
+                                                   half_sizes=[(r, r, r)], colors=[BLUE + (64,)],
                                                    fill_mode="solid"))
             fc = take.from_model(forecast[f])
             rr.log("world/forecast", rr.LineStrips3D([fc], colors=[ORANGE], radii=0.007))
