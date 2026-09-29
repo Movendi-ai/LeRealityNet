@@ -566,3 +566,13 @@ better); 4 (physics-given not worse) **holds**.
   seed; it is a tendency, not a rule.
 - **Every real-data arm improves the tail on both objects** (p90 36-46 against v3's 42 on balls, 71-86
   against 92 on eggs), except one anchored ball seed (45.6).
+
+**Correction of protocol (29 Sep 2026): the test day's belt speed held out.** The physics-given arm had
+estimated the test day's belt speed from the same tracks it was scored on. Rerun cleanly
+(`python -m lrn.e4 --vb-holdout`, `results/e4_*_vbheld.json`): the belt speed from the first third of the
+test day's takes by time (a deployment's first tracks), every arm scored on the remaining two thirds (no
+training in this variant). Eggs: belt 0.172 m/s (0.179 before); on 30 tracks, v3 34.8, constant velocity
+36.1, physics-given 32.2 / 32.2 mm, paired against v3 [-6.2, +2.2] / [-6.8, +2.9]. Balls: belt 0.190 m/s
+(0.182 before); on 38 tracks, v3 19.0, constant velocity 18.1, physics-given 19.6 / 20.3, against v3
+[-2.3, +3.2] / [-2.1, +4.6]. **The conclusions are unchanged:** the physics-given model ties v3 on both
+objects (prediction 4 holds), and v3 ties constant velocity.

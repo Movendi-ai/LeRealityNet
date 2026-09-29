@@ -119,6 +119,9 @@ def main() -> None:
     ap.add_argument("takes")
     ap.add_argument("--object", choices=tuple(OBJECTS), default="eggs")
     ap.add_argument("--report", action="store_true", help="only write the table from the saved results")
+    ap.add_argument("--vb-holdout", action="store_true",
+                    help="the test day's belt speed from its first third of takes (by time), every arm scored "
+                         "on the rest; no training (constant velocity, v3, physics-given)")
     ap.add_argument("--publish", action="store_true", help="the table in docs/")
     a = ap.parse_args()
     if a.report:
@@ -137,7 +140,15 @@ def main() -> None:
         print(f"{k} ({DAYS[k]}): {len(names)} takes, {len(trs)} tracks, "
               f"{sum(len(t.frames) for t in trs)} observations, rails {args[1] * 1e3:.0f} mm", flush=True)
     tr_tracks, tr_frames, tr_args, _ = data["train"]
-    te_tracks, te_frames, te_args, _ = data["test"]
+    te_tracks, te_frames, te_args, te_names = data["test"]
+    held = None
+    if a.vb_holdout:                           # the first third of the test day's takes, by time
+        first = set(te_names[:len(te_names) // 3])
+        held = [t for t in te_tracks if t.take in first]
+        te_tracks = [t for t in te_tracks if t.take not in first]
+        results = OUT / "results" / f"e4_{a.object}_vbheld.json"
+        print(f"test-day belt speed from {len(first)} takes ({len(held)} tracks); scored on {len(te_tracks)} tracks",
+              flush=True)
     frames_of = {**tr_frames, **data["val"][1], **te_frames}
 
     def score(net, key="q_scale", grid=Q_SCALE_GRID, on_day=None):
@@ -155,6 +166,8 @@ def main() -> None:
     v3 = load(str(CHECKPOINTS / "v3_s0.pt"), torch.device("cpu"))
     rep["rows"]["v3"] = score(v3)
     vb = {d: belt_speed(data[d][0], data[d][2][3]) for d in ("train", "test")}
+    if held is not None:
+        vb["test"] = belt_speed(held, te_args[3])
     rep["belt_speed"] = vb
     for seed in SEEDS:
         net = load(str(OUT / "models" / f"v3phys_s{seed}.pt"), torch.device("cpu"))
@@ -164,9 +177,13 @@ def main() -> None:
             table[0, 0], table[0, 1] = 0.981, vb[d] / 0.5
             net.phys_table, net.phys_group = table, torch.zeros(1, dtype=torch.long)
         rep["rows"][f"physics-given, belt estimated, s{seed}"] = score(net, on_day=on_day)
+    if held is not None:                       # no training in this variant
+        seeds_to_train = ()
+    else:
+        seeds_to_train = SEEDS
     obs = DayObs((tr_tracks, tr_frames, tr_args), data["val"][:3])
     mix = from_sim(simulate(2000, seed=0, world="v1"), noise=0.003, every=round(60 / tr_args[3]))
-    for seed in SEEDS:
+    for seed in seeds_to_train:
         torch.set_grad_enabled(True)
         net, _ = fine_tune(str(CHECKPOINTS / f"v3_s{seed}.pt"), obs.seqs, steps=2000, batch=64, lr=1e-4, seed=seed,
                            tag=f"e4_{a.object}_anchored_s{seed}", validate=obs.validate, every=250, mix=mix,

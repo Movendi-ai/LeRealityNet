@@ -7,7 +7,9 @@ best frame, its travel) was made on the store without copying the takes. No take
 it shows, so the kind is read from the data:
 
 - eggs: tan brown (hue below 0.12 or above 0.9), horizontal extent at most 8 cm; later checked to be
-  elongated (principal-axis ratio about 1.3-1.4, against 1.1 for a ball) and about 5 x 7 cm;
+  smaller than the balls and elongated (median 5.2 x 4.1 cm, principal-axis ratio 1.32, against 8.2 x 6.9
+  cm and 1.18 for the balls measured the same way; the 23 Sep objects are larger, 6.9 x 4.9 cm, than the
+  16 Sep ones, 5.0 x 3.9 cm);
 - balls: green (hue 0.17-0.45), horizontal extent at most 11 cm (the irregular plastic balls, about 7.5
   cm); the 25 Sep takes are left out (they hold several balls and hands, and are used elsewhere).
 

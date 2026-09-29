@@ -282,7 +282,7 @@ seen yet, without forgetting the simulated physics.
 
 The 25 September session (irregular plastic balls, hand-pushed) gave one session and a single
 other-session track. The shared store holds clean single-object takes from other days, and a search
-by colour and shape found a second kind of object: **brown eggs** (tan brown, about 5 x 7 cm, elongated:
+by colour and shape found a second kind of object: **brown eggs** (tan brown, about 5 x 4 cm, elongated:
 principal-axis ratio 1.43 against 1.12 for a ball). Eggs are ellipsoids, which the simulator never
 produces (boxes and spheres only), so they test both transfer across days and a shape outside the
 training distribution.
