@@ -489,3 +489,44 @@ parameter we can estimate from the recordings, ties the model that infers them o
 
 *Note (28 Sep 2026): the objects on the real rig are irregular plastic balls, not fruit, as earlier
 entries in this file said.*
+
+## E4, eggs (28 Sep 2026): another day, and a shape the simulator never makes
+
+Source: [`docs/results_e4_eggs.md`](../../../docs/results_e4_eggs.md), [`results/e4_eggs.json`](../../../results/e4_eggs.json),
+`lrn/e4.py`, `scripts/select_takes.py`. The shared store has no labels of what each take shows; a search
+by colour and shape found brown, egg-shaped objects. Over the 121 candidate takes they are smaller than
+the balls (median 5.2 x 4.1 cm against 8.2 x 6.9 cm, measured the same way; the balls measure the same on
+every day, so the scale is consistent) and elongated (principal-axis ratio 1.32, quartiles 1.25-1.40,
+against 1.18 for the balls). Two caveats: the 23 Sep objects are larger and more elongated than the
+16 Sep ones (6.9 x 4.9 cm, ratio 1.42, against 5.0 x 3.9 cm, 1.27), so they may be eggs of another size or
+another object; and **the belt was stopped on 16 Sep** (85 % of that day's tracks have a median forward
+speed under 0.05 m/s: the eggs were rolled or pushed by hand and stopped), while it ran at about 0.17 m/s
+on 17 and 23 Sep. So the training day differs from the test day in belt motion and in object size.
+
+Split by day: train on 16 Sep (60 takes, 60 tracks, 13,709 observations), validate on 17 Sep (14), test
+on 23 Sep (44 tracks, 8,474 observations). 0.5 s forecast against the next observation; paired over
+tracks:
+
+| model | p50 (mm) | p90 (mm) | vs v3 (mm) |
+|---|---|---|---|
+| constant velocity | 32.8 | 104.7 | [-0.7, +3.1] |
+| v3 | 31.6 | 92.0 | - |
+| physics-given, the day's belt speed estimated (2 seeds) | 29.4 / 29.6 | 85.1 / 86.4 | [-5.2, +1.9] / [-5.8, +2.3] |
+| v3, data-anchored fine-tune on 16 Sep (2 seeds) | 29.6 / 28.3 | 83.9 / 73.7 | [-4.2, +0.2] / [-5.7, -0.7] |
+| self-trained on 16 Sep only (2 seeds) | 32.8 / 25.5 | 76.4 / 71.3 | [-3.0, +5.1] / [-9.3, -3.0] |
+
+**The predictions, as set before the runs:**
+
+1. v3 beats constant velocity: **fails** (they tie).
+2. the self-trained model does not beat v3's median: **fails**; one seed beats it by 3-9 mm, the other
+   ties.
+3. the data-anchored fine-tune is not worse than v3: **holds** (one seed is significantly better).
+4. the physics-given model is not worse than v3: **holds**.
+
+**What it means:** on eggs, every model trained or adapted on real observations improves the tail (p90
+71-86 against v3's 92 mm), and one self-trained seed is the first real-data model in this project to
+beat the simulation-trained one on the median, trained on a different day, with the belt stopped, and
+tested on larger objects on a moving belt. That argues against the paper's real-data claim "unlabelled
+real data buys the tail, not the median" as a general rule: with 60 takes of a new object, it can buy
+the median too, if unreliably (one of two seeds). v3 does not beat constant velocity on eggs: a shape it
+never saw in simulation, told it is a sphere.
