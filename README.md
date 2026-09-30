@@ -52,6 +52,23 @@ Everything runs on a CPU: two to four hours to train one model (v2.1 1.9 h, v3 3
 for each benchmark.
 The world is simulated, so the ground truth is exact and nothing needs downloading.
 
+## How it works
+
+LeRealityNet is a small, open reality models test bed that keep a running estimate of the physical world and forecast it, one frame at a time, in a predict-observe-compare-correct loop. Its task is tracking and forecasting objects on a conveyor (falling, bouncing, rolling, riding the belt and bouncing off guide rails) from noisy 3D positions, either simulated or fused from a four-camera stereo rig at 30 fps. The model is a compact recurrent network, about 45k parameters with a 64-number memory per object, that serves as the process model inside a Kalman filter.
+
+The physics is split deliberately. The filter hard-codes the kinematics (position and velocity integrate forward, observations correct them), while the network predicts each step's acceleration and its uncertainty. That means it learns the forces itself: gravity (never given, and randomised in simulation), contact, friction, rolling and rails. A variant reads physical parameters such as belt speed and friction as inputs instead.
+
+Everything runs on a laptop in PyTorch with a Rerun viewer, and every comparison is scored on held-out real recordings against rules fixed before the run. 
+That's the basis for our current research question, which was: when does synthetic data train and validate physical AI better than real data?
+
+The default model (v3) is trained on simulation with ground truth. That's ordinary supervised learning on synthetic data. The one thing it adapts from real observations is a single noise setting, tuned on a few recordings from a physical conveyor rig. That's a very small form of self-adaptation.
+
+The self-training machinery exists and is currently tested. Because the model runs in a predict-observe-compare-correct loop, each observation it didn't predict is a training signal that needs no labels.
+
+LeRealityNet can train on that signal alone. It's been tried it in several forms: read-olny, fine-tuned, anchored, physics-given (laws learned in simulation, plus 5 physical parameters)
+
+So an accurate description could be "trained on simulation, self-training capable." Self-training is a research question here, and not a property of the shipped model.
+
 ## Results (v2.1, 3 seeds, held-out test sets)
 
 The current release is **v3** (package 0.3.1, `checkpoints/v3/`). On the v0 world it matches v2.1
