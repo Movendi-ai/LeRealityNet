@@ -3,6 +3,7 @@
     python -m lrn.e5 sim                          # the protocol-matched simulated benchmark -> e5_sim.json
     python -m lrn.e5 real TAKES_DIR --object eggs|balls          # E4's days and test set -> e5_<object>.json
     python -m lrn.e5 report [--publish]           # the tables and the predictions
+    ... --variant e5b                             # E5b: the hybrid with the resting threshold (v5hybr)
 
 The hybrid (`train --contacts`, lrn.loop.Tracker.contact) reflects a body off the rails and the support
 in the filter, with a restitution and two offsets per installation; the network models what remains.
@@ -26,6 +27,9 @@ H = 15                        # camera frames: the 0.5 s forecast at 30 fps
 ABRUPT = 1.5                  # m/s^2: the smoothed acceleration that marks a window as abrupt
 SEEDS = (0, 1)
 RESULTS = OUT / "results"
+# the variant run: E5 (the hybrid as first built) or E5b (with the simulator's resting threshold)
+VARIANTS = {"e5": {"hybrid": "v5hyb", "rest": False}, "e5b": {"hybrid": "v5hybr", "rest": True}}
+V = {"name": "e5", **VARIANTS["e5"]}
 
 
 # --- the window labels (shared with scripts/contact_error_split.py) ------------------------------
@@ -99,7 +103,7 @@ def run_sim() -> dict:
     models = {"constant velocity": ConstantVelocity()}
     for s in SEEDS:
         models[f"v3 s{s}"] = load(str(CHECKPOINTS / f"v3_s{s}.pt"), torch.device("cpu"))
-        models[f"hybrid s{s}"] = load(str(OUT / "models" / f"v5hyb_s{s}.pt"), torch.device("cpu"))
+        models[f"hybrid s{s}"] = load(str(OUT / "models" / f"{V['hybrid']}_s{s}.pt"), torch.device("cpu"))
     rep = {"tracks": int(len(test_set["obs"])), "abrupt_frac": None, "rows": {}}
     errs = {}
     for name, m in models.items():
@@ -118,6 +122,17 @@ def run_sim() -> dict:
     for name, e in errs.items():
         ref = per(errs["v3 s0" if not name.endswith("s1") else "v3 s1"])
         rep["rows"][name].update(split_scores(ref, per(e), masks))
+    # the frame-rate check: no drift, scored on the truth, observed every model step or every other one
+    rep["frame_rate"] = {}
+    for sub in (1, 2):
+        d = matched_set(1500, 8, physics=("e",), drift_std=0.0, sub=sub)
+        for name, m in models.items():
+            if isinstance(m, ConstantVelocity):
+                continue
+            rep["frame_rate"].setdefault(name, {})[f"{60 // sub} Hz"] = min(
+                float(np.nanmedian(matched_errors(m, d, noise_kw("q_scale", q), against="truth"))) * 1e3
+                for q in (4, 8, 16, 32))
+    print("frame rate check (p50 vs truth, mm):", rep["frame_rate"], flush=True)
     return rep
 
 
@@ -137,7 +152,7 @@ def offsets_from_tracks(tracks, half: float) -> tuple[float, float]:
 def with_contacts(src: Path, dst: Path) -> Path:
     """A copy of a checkpoint that runs with the contact layer (v3 without retraining)."""
     ck = torch.load(src, map_location="cpu")
-    ck["contacts"] = True
+    ck["contacts"], ck["contact_rest"] = True, V["rest"]
     torch.save(ck, dst)
     return dst
 
@@ -181,8 +196,13 @@ def run_real(root: Path, obj: str) -> dict:
         print(f"[{tag}] identified {par}", flush=True)
         return net, path, par
 
-    out = RESULTS / f"e5_{obj}.json"
+    out = RESULTS / f"{V['name']}_{obj}.json"
     rep = json.loads(out.read_text()) if out.exists() else {"object": obj, "rows": {}, "params": {}}
+    first = RESULTS / f"e5_{obj}.json"               # the arms without a hybrid are shared with E5
+    if V["name"] != "e5" and first.exists():
+        for k in ("constant velocity", "v3 s0", "v3 s1"):
+            if k in json.loads(first.read_text())["rows"]:
+                rep["rows"].setdefault(k, json.loads(first.read_text())["rows"][k])
     rep["start_offsets_mm"] = {"rail": rail0 * 1e3, "support": sup0 * 1e3}
 
     rep["masks"] = [m.tolist() for m in masks]
@@ -203,20 +223,20 @@ def run_real(root: Path, obj: str) -> dict:
         arm(f"v3 s{s}", lambda s=s: load(str(CHECKPOINTS / f"v3_s{s}.pt"), torch.device("cpu")))
 
         def v3c(s=s):
-            src = with_contacts(CHECKPOINTS / f"v3_s{s}.pt", OUT / "models" / f"v3contacts_s{s}.pt")
-            net, _, rep["params"][f"v3 + contacts s{s}"] = identify(src, f"e5_{obj}_v3contacts_s{s}")
+            src = with_contacts(CHECKPOINTS / f"v3_s{s}.pt", OUT / "models" / f"v3contacts_{V['name']}_s{s}.pt")
+            net, _, rep["params"][f"v3 + contacts s{s}"] = identify(src, f"{V['name']}_{obj}_v3contacts_s{s}")
             return net
         arm(f"v3 + contacts s{s}", v3c)
     for s in SEEDS:
-        if not (OUT / "models" / f"v5hyb_s{s}.json").exists():     # still training: never score a partial model
-            print(f"v5hyb_s{s} not finished: the hybrid arms wait", flush=True)
+        if not (OUT / "models" / f"{V['hybrid']}_s{s}.json").exists():   # still training: never score a partial model
+            print(f"{V['hybrid']}_s{s} not finished: the hybrid arms wait", flush=True)
             return rep
     for s in SEEDS:
-        hyb_path = OUT / "models" / f"e5_{obj}_hybrid_s{s}.pt"
+        hyb_path = OUT / "models" / f"{V['name']}_{obj}_hybrid_s{s}.pt"
 
         def hyb(s=s):
-            net, _, rep["params"][f"hybrid s{s}"] = identify(OUT / "models" / f"v5hyb_s{s}.pt",
-                                                             f"e5_{obj}_hybrid_s{s}")
+            net, _, rep["params"][f"hybrid s{s}"] = identify(OUT / "models" / f"{V['hybrid']}_s{s}.pt",
+                                                             f"{V['name']}_{obj}_hybrid_s{s}")
             return net
         arm(f"hybrid s{s}", hyb)
 
@@ -226,7 +246,7 @@ def run_real(root: Path, obj: str) -> dict:
                 mix = from_sim(simulate(2000, seed=0, world="v1"), noise=0.003, every=round(60 / tr_args[3]))
             torch.set_grad_enabled(True)
             net, _ = fine_tune(str(hyb_path), obs.seqs, steps=2000, batch=64, lr=1e-4, seed=s,
-                               tag=f"e5_{obj}_hybrid_anchored_s{s}", validate=obs.validate, every=250, mix=mix,
+                               tag=f"{V['name']}_{obj}_hybrid_anchored_s{s}", validate=obs.validate, every=250, mix=mix,
                                mix_weight=1.0)
             return net
         arm(f"hybrid, data-anchored fine-tune s{s}", hyb_anchored)
@@ -277,14 +297,17 @@ def verdicts(sim: dict | None, real: dict) -> dict:
 
 
 def report(publish: bool) -> None:
-    sim = json.loads((RESULTS / "e5_sim.json").read_text()) if (RESULTS / "e5_sim.json").exists() else None
-    real = {o: json.loads((RESULTS / f"e5_{o}.json").read_text()) for o in ("eggs", "balls")
-            if (RESULTS / f"e5_{o}.json").exists()}
+    n = V["name"]
+    sim = json.loads((RESULTS / f"{n}_sim.json").read_text()) if (RESULTS / f"{n}_sim.json").exists() else None
+    real = {o: json.loads((RESULTS / f"{n}_{o}.json").read_text()) for o in ("eggs", "balls")
+            if (RESULTS / f"{n}_{o}.json").exists()}
     real = {o: r for o, r in real.items() if "E4 self-trained s1" in r["rows"]}     # complete runs only
     ci = lambda r, k="vs_ref": (f"[{r[k]['p50_diff_ci_mm'][0]:+.1f}, {r[k]['p50_diff_ci_mm'][1]:+.1f}]"   # noqa: E731
                                 if k in r else "-")
-    L = ["# E5: a hybrid process model, contacts applied explicitly", "",
-         "Generated by `python -m lrn.e5 report`. Pre-registered in "
+    title = {"e5": "E5: a hybrid process model, contacts applied explicitly",
+             "e5b": "E5b: the hybrid with the simulator's resting threshold"}[n]
+    L = [f"# {title}", "",
+         f"Generated by `python -m lrn.e5 report --variant {n}`. Pre-registered in "
          "`papers/self-training-physical-ai/experiments/plan.md` (E5). Median 0.5 s forecast error (p50, mm) "
          "on the windows with an abrupt change (smoothed acceleration above 1.5 m/s²) and on the rest; "
          "intervals: paired bootstrap 95 % over tracks against v3 of the same seed (negative: better).", ""]
@@ -295,6 +318,9 @@ def report(publish: bool) -> None:
         for k, r in sim["rows"].items():
             L.append(f"| {k} | {r['abrupt']['p50_mm']:.1f} | {ci(r['abrupt'])} | {r['rest']['p50_mm']:.1f} | "
                      f"{ci(r['rest'])} |")
+        if "frame_rate" in sim:
+            L += ["", "Frame-rate check (no drift, scored on the truth, p50 mm): " + "; ".join(
+                f"{k} {r['60 Hz']:.1f} at 60 Hz, {r['30 Hz']:.1f} at 30 Hz" for k, r in sim["frame_rate"].items()) + "."]
         L.append("")
     for o, r in real.items():
         T = real_tables(r)
@@ -312,7 +338,7 @@ def report(publish: bool) -> None:
             for s in SEEDS for t in SEEDS) + ".", ""]
     L += ["**Predictions** (set before the runs):", ""] + [
         f"- {k}: **{'holds' if x else 'fails'}**" for k, x in verdicts(sim, real).items()]
-    md = (Path(__file__).resolve().parent.parent / "docs" if publish else RESULTS) / "results_e5.md"
+    md = (Path(__file__).resolve().parent.parent / "docs" if publish else RESULTS) / f"results_{n}.md"
     md.write_text("\n".join(L) + "\n")
     print("\n".join(L))
     print(f"-> {md}")
@@ -324,11 +350,13 @@ def main() -> None:
     ap.add_argument("takes", nargs="?")
     ap.add_argument("--object", choices=("eggs", "balls"), default="eggs")
     ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--variant", choices=tuple(VARIANTS), default="e5")
     a = ap.parse_args()
+    V.update(name=a.variant, **VARIANTS[a.variant])
     RESULTS.mkdir(parents=True, exist_ok=True)
     if a.what == "sim":
         rep = run_sim()
-        (RESULTS / "e5_sim.json").write_text(json.dumps(rep))
+        (RESULTS / f"{V['name']}_sim.json").write_text(json.dumps(rep))
     elif a.what == "real":
         run_real(Path(a.takes), a.object)
     report(a.publish)
