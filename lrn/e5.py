@@ -185,6 +185,8 @@ def run_real(root: Path, obj: str) -> dict:
     rep = json.loads(out.read_text()) if out.exists() else {"object": obj, "rows": {}, "params": {}}
     rep["start_offsets_mm"] = {"rail": rail0 * 1e3, "support": sup0 * 1e3}
 
+    rep["masks"] = [m.tolist() for m in masks]
+
     def save():
         out.write_text(json.dumps(rep))
 
@@ -231,7 +233,6 @@ def run_real(root: Path, obj: str) -> dict:
     e4 = json.loads((RESULTS / f"e4_{obj}.json").read_text())
     for s in SEEDS:
         rep["rows"][f"E4 self-trained s{s}"] = {"errors": e4["rows"][f"self-trained on the training day, s{s}"]["errors"]}
-    rep["masks"] = [m.tolist() for m in masks]
     save()
     return rep
 
@@ -279,6 +280,7 @@ def report(publish: bool) -> None:
     sim = json.loads((RESULTS / "e5_sim.json").read_text()) if (RESULTS / "e5_sim.json").exists() else None
     real = {o: json.loads((RESULTS / f"e5_{o}.json").read_text()) for o in ("eggs", "balls")
             if (RESULTS / f"e5_{o}.json").exists()}
+    real = {o: r for o, r in real.items() if "E4 self-trained s1" in r["rows"]}     # complete runs only
     ci = lambda r, k="vs_ref": (f"[{r[k]['p50_diff_ci_mm'][0]:+.1f}, {r[k]['p50_diff_ci_mm'][1]:+.1f}]"   # noqa: E731
                                 if k in r else "-")
     L = ["# E5: a hybrid process model, contacts applied explicitly", "",
