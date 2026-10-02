@@ -324,8 +324,8 @@ def report(publish: bool) -> None:
         L.append("")
     for o, r in real.items():
         T = real_tables(r)
-        n = T["v3 s0"]
-        L += [f"## Real: {o} (test day 23 Sep; {n['abrupt']['n']} abrupt and {n['rest']['n']} other forecasts)", "",
+        n0 = T["v3 s0"]
+        L += [f"## Real: {o} (test day 23 Sep; {n0['abrupt']['n']} abrupt and {n0['rest']['n']} other forecasts)", "",
               "| model | abrupt p50 | vs v3 | rest p50 | vs v3 |", "|---|---|---|---|---|"]
         for k, t in T.items():
             L.append(f"| {k} | {t['abrupt']['p50_mm']:.1f} | {ci(t['abrupt'])} | {t['rest']['p50_mm']:.1f} | "
