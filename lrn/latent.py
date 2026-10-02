@@ -102,19 +102,23 @@ class LatentNet(nn.Module):
     # E5: the contact parameters per installation, e_table (groups, 4): the rail and support
     # restitution (logits) and the rail and support offsets (cm; the contact geometry as the sensor
     # sees it: the rails' face further out, the support higher), and e_group; without them, the
-    # scene's e (the simulator's truth) for both contacts and no offsets
+    # scene's e (the simulator's truth) for both contacts and no offsets (also for the rows whose group
+    # is -1: simulated sequences mixed into a fine-tune)
     e_table = None
     e_group = None
 
     def contact_params(self, scene: torch.Tensor) -> tuple[torch.Tensor, ...]:
         """-> (e_rail, e_support, rail offset (m), support offset (m)), one per row."""
-        if self.e_table is not None:
-            g = self.e_group if self.e_group is not None and len(self.e_group) == len(scene) \
-                else torch.zeros(len(scene), dtype=torch.long)
-            t = self.e_table[g].to(scene.device)
-            return torch.sigmoid(t[:, 0]), torch.sigmoid(t[:, 1]), 0.01 * t[:, 2], 0.01 * t[:, 3]
         z = torch.zeros_like(scene[:, 0])
-        return scene[:, S["e"]], scene[:, S["e"]], z, z
+        if self.e_table is None:
+            return scene[:, S["e"]], scene[:, S["e"]], z, z
+        g = self.e_group if self.e_group is not None and len(self.e_group) == len(scene) \
+            else torch.zeros(len(scene), dtype=torch.long)
+        sim_row = (g < 0).to(scene.device)                    # group -1: a simulated row, the scene's truth
+        t = self.e_table[g.clamp(min=0)].to(scene.device)
+        e_sc = scene[:, S["e"]]
+        return (torch.where(sim_row, e_sc, torch.sigmoid(t[:, 0])), torch.where(sim_row, e_sc, torch.sigmoid(t[:, 1])),
+                torch.where(sim_row, z, 0.01 * t[:, 2]), torch.where(sim_row, z, 0.01 * t[:, 3]))
 
     def init_latent(self, n: int, device) -> torch.Tensor:
         if self.h0_table is not None and self.h0_group is not None and len(self.h0_group) == n:

@@ -40,10 +40,12 @@ WINDOW = (60, 180)             # model frames used: the body has landed and roll
 WHITE, DRIFT, TAU = 0.001, 0.004, 1.0     # m, m, s: the matched sensor
 
 
-def matched_set(n: int, seed: int, sub: int = SUB, white: float = WHITE, drift_std: float = DRIFT) -> dict:
+def matched_set(n: int, seed: int, sub: int = SUB, white: float = WHITE, drift_std: float = DRIFT,
+                physics: tuple = ()) -> dict:
     """Simulated spheres between rails that stay on the belt through WINDOW, observed at 60 / sub
     Hz by a sensor with white noise and an Ornstein-Uhlenbeck drift (defaults: the matched sensor,
-    30 fps). -> truth (B, F, 3), observations (B, F, 3), scenes (B, n_scene), sub."""
+    30 fps); physics: hidden columns kept in the scene (E5: "e", for a hybrid given the true
+    restitution). -> truth (B, F, 3), observations (B, F, 3), scenes (B, n_scene), sub."""
     ep = sim.simulate(n, seed=seed, world="v1")
     S = sim.S
     sc = ep.scene
@@ -60,7 +62,7 @@ def matched_set(n: int, seed: int, sub: int = SUB, white: float = WHITE, drift_s
         drift[:, f] = a * drift[:, f - 1] + np.sqrt(1 - a * a) * rng.normal(0, drift_std, pos[:, f].shape)
     obs = pos + drift + rng.normal(0, white, pos.shape)
     scene = np.zeros_like(sc[keep])                            # the geometry only: physics hidden
-    for k in ("x_end", "z_floor", "hx", "hy", "hz", "shape", "rail_w", "rail_h"):
+    for k in ("x_end", "z_floor", "hx", "hy", "hz", "shape", "rail_w", "rail_h") + tuple(physics):
         scene[:, S[k]] = sc[keep, S[k]]
     return {"truth": pos.astype(np.float32), "obs": obs.astype(np.float32), "scene": scene, "sub": sub}
 

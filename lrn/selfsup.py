@@ -251,7 +251,15 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
             loss = rollout_obs_nll(net, d, i, t) + loop_obs_nll(net, d, li, lt)
         if draw_mix is not None:
             i, t, li, lt = draw_mix()
-            loss = loss + mix_weight * (rollout_obs_nll(net, mix, i, t) + loop_obs_nll(net, mix, li, lt))
+            hybrid = getattr(net, "e_table", None) is not None    # E5: simulated rows use the scene's truth
+            if hybrid:
+                net.e_group = torch.full((len(i),), -1, dtype=torch.long)
+            m = rollout_obs_nll(net, mix, i, t)
+            if hybrid:
+                net.e_group = torch.full((len(li),), -1, dtype=torch.long)
+            loss = loss + mix_weight * (m + loop_obs_nll(net, mix, li, lt))
+            if hybrid:
+                net.e_group = None
         if start is not None:
             loss = loss + anchor_l2 * sum(((p_ - s_) ** 2).sum() for p_, s_ in zip(params, start, strict=True))
         opt.zero_grad(set_to_none=True)

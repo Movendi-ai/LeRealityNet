@@ -3,7 +3,7 @@ in free motion. Reuses E4's saved errors (out/results/e4_<object>.json, the test
 
     python scripts/contact_error_split.py ~/dev/Movendi/conveyor-takes-sep
 
-Each forecast starts at an observed frame f and is scored at f + 15 (0.5 s at 30 fps). Its window
+Each forecast starts at an observed frame f and is scored at f + 15 (0.5 s at 30 fps). Its window (the labels: lrn.e5.labels)
 [f, f + 15] is labelled from the observed track (interpolated over gaps, never the model):
 - rail: the object comes within 10 mm of a rail (the gap between its side and the rail), or its lateral
   velocity reverses (> 0.05 m/s either side, 5-frame fits) near one (within 20 mm);
@@ -23,43 +23,9 @@ from pathlib import Path
 import numpy as np
 
 from lrn.e4 import OBJECTS, load_day
+from lrn.e5 import labels
 from lrn.model import OUT
 from lrn.tracklets import paired_bootstrap
-
-H = 15                        # frames: 0.5 s at 30 fps
-
-
-def starts(frames: np.ndarray) -> list[int]:
-    """The forecast start frames, in the order lrn.take.track emits them."""
-    seen = set(frames.tolist())
-    first, last = int(frames[0]), int(frames[-1])
-    return [f for f in range(first + 1, last + 1) if f in seen and f - first >= 10 and f + H <= last
-            and f + H in seen]
-
-
-def labels(t, half: float, fps: float) -> dict[int, dict]:
-    f = t.frames
-    ff = np.arange(f[0], f[-1] + 1)
-    z = np.stack([np.interp(ff, f, t.z[:, a].astype(float)) for a in range(3)], 1)
-    dt = 1 / fps
-    r = float(np.mean(t.extent[:2]))
-    gap = half - np.abs(z[:, 1]) - r if half > 0.08 else np.full(len(ff), np.inf)
-    rev = np.zeros(len(ff), bool)
-    for k in range(5, len(ff) - 5):
-        vin = np.polyfit(np.arange(5) * dt, z[k - 5:k, 1], 1)[0]
-        vout = np.polyfit(np.arange(5) * dt, z[k + 1:k + 6, 1], 1)[0]
-        rev[k] = vin * vout < 0 and min(abs(vin), abs(vout)) > 0.05 and gap[k] < 0.02
-    air = z[:, 2] > np.quantile(z[:, 2], 0.2) + 0.010
-    ker = np.ones(5) / 5
-    v = np.stack([np.convolve(np.gradient(z[:, a], dt), ker, "same") for a in range(3)], 1)
-    acc = np.linalg.norm(np.stack([np.convolve(np.gradient(v[:, a], dt), ker, "same") for a in range(3)], 1), axis=1)
-    out = {}
-    for s in starts(f):
-        w = slice(s - ff[0], s - ff[0] + H + 1)
-        rail = bool((gap[w] < 0.010).any() or rev[w].any())
-        vert = bool(air[w].any())
-        out[s] = {"rail": rail, "vertical": vert, "contact": rail or vert, "abrupt": bool((acc[w] > 1.5).any())}
-    return out
 
 
 def main() -> None:

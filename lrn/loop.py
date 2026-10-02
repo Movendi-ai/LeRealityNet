@@ -131,25 +131,25 @@ class Tracker:
         p, v = self.p, self.v
         inside = (p[:, 0] < sc[:, S["x_end"]])
         live = (rw > 0) & inside & (p[:, 2] - r - d_sup < rh) & (y_before.abs() < rw)
-        hit = torch.zeros_like(p, dtype=torch.bool)
-        e_axis = torch.ones_like(p)
-        new_p, new_v = p.clone(), v.clone()
+        y, vy = p[:, 1], v[:, 1]
+        hit_y = torch.zeros_like(live)
         for sgn in (1.0, -1.0):
             h = live & (sgn * p[:, 1] + r > rw) & (sgn * v[:, 1] > 0)
             depth = sgn * p[:, 1] + r - rw
-            new_p[:, 1] = torch.where(h, sgn * (rw - r - e_rail * depth), new_p[:, 1])
-            new_v[:, 1] = torch.where(h, -e_rail * v[:, 1], new_v[:, 1])
-            hit[:, 1] |= h
-        e_axis[:, 1] = torch.where(hit[:, 1], e_rail, e_axis[:, 1])
+            y = torch.where(h, sgn * (rw - r - e_rail * depth), y)
+            vy = torch.where(h, -e_rail * v[:, 1], vy)
+            hit_y = hit_y | h
         s = support_z(p[:, 0], sc) + d_sup
         depth = s + r - p[:, 2]
-        h = (depth > 0) & (v[:, 2] < 0)
-        new_p[:, 2] = torch.where(h, s + r + e_belt * depth, new_p[:, 2])
-        new_v[:, 2] = torch.where(h, -e_belt * v[:, 2], new_v[:, 2])
-        hit[:, 2] = h
-        e_axis[:, 2] = torch.where(h, e_belt, e_axis[:, 2])
+        hit_z = (depth > 0) & (v[:, 2] < 0)
+        z = torch.where(hit_z, s + r + e_belt * depth, p[:, 2])
+        vz = torch.where(hit_z, -e_belt * v[:, 2], v[:, 2])
+        one = torch.ones_like(e_rail)
+        hit = torch.stack([torch.zeros_like(live), hit_y, hit_z], 1)
+        e_axis = torch.stack([one, torch.where(hit_y, e_rail, one), torch.where(hit_z, e_belt, one)], 1)
         v_in = torch.where(hit, v.abs(), torch.zeros_like(v))
-        self.p, self.v = new_p, new_v
+        self.p = torch.stack([p[:, 0], y, z], 1)
+        self.v = torch.stack([v[:, 0], vy, vz], 1)
         self.P01 = torch.where(hit, -e_axis * self.P01, self.P01)
         self.P11 = torch.where(hit, e_axis ** 2 * self.P11 + (CONTACT_SIGMA_E * v_in) ** 2, self.P11)
 
