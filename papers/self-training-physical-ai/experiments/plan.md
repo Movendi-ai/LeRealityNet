@@ -313,6 +313,46 @@ training distribution.
   the median); balls: 1 fails, 2-4 hold. v3 ties constant velocity on both clean single-object sets; the
   anchored and physics-given models are never worse than v3. See `../notes/evidence.md` ("E4").
 
+## E5. A hybrid process model: contacts applied explicitly (set before the runs, 1 Oct 2026)
+
+An external reviewer (iMODE track) argued that a network represents contact forces badly, because they
+are singular (zero except at contact), and that smooth and singular forces should be handled
+separately. The post-hoc split of E4's errors (`docs/results_contact_split.md`) agrees: the real-take
+error sits in windows with an abrupt change, and the self-trained models win exactly there.
+
+- **The hybrid:** the filter applies rail and support contacts explicitly, as the simulator does (the
+  penetration mirrored, the normal velocity reversed, both scaled by the restitution; the impulse's
+  uncertainty added to the velocity covariance). The network models what remains. Contact parameters
+  per installation: rail and support restitution and two offsets (the rails' face and the support as
+  the sensor sees them: on the real takes the objects' centres come 7-10 mm closer to the rails than
+  the measured rail position allows, and sit 3-8 mm above the support).
+- **Training:** v3's recipe (world v1, 20 k steps, 2 seeds) with the contact layer in the loop; in
+  simulation the contacts use the scene's true restitution and no offsets.
+- **On the real takes:** the contact parameters are identified on the training day by the observation
+  likelihood, every weight frozen (initial restitution 0.3; the offsets start from the training day's
+  tracks: the median of (the 20th-percentile height minus the radius) and of the closest approach to a
+  rail). E4's days, protocol and test sets, both objects.
+- **Arms:** constant velocity; v3; v3 with the contact layer and identified parameters (no retraining);
+  the hybrid with identified parameters; the hybrid with identified parameters then the data-anchored
+  fine-tune on the training day (E4's recipe). E4's self-trained models as the reference.
+- **Scoring:** E4's errors split into the abrupt windows (smoothed observed acceleration above 1.5 m/s²
+  in the 0.5 s window) and the rest, exactly as in the contact split; paired bootstrap over tracks.
+  In simulation: the protocol-matched benchmark (spheres between rails, 30 fps, drift), with the true
+  restitution given, split the same way on the truth.
+- **Predictions:**
+  1. (simulation) the hybrid beats v3 on the abrupt windows (both seeds, interval below zero) and is
+     not worse on the rest (interval not above zero);
+  2. (real, the main one) the hybrid with identified parameters beats v3 on the abrupt windows, on
+     both objects, both seeds, and is not worse on the rest;
+  3. it ties or beats E4's self-trained models on the abrupt windows (interval not above zero for at
+     least one self-trained seed per object): the explicit contacts recover what self-training learned;
+  4. the data-anchored fine-tune of the hybrid beats the hybrid on the abrupt windows (self-training
+     still adds something beyond the explicit contacts);
+  5. v3 with the contact layer (no retraining) beats v3 on the abrupt windows.
+- **Decision:** if 2 holds, the hybrid is the next release candidate; if 2 fails on both objects, the
+  explicit contact layer is dropped: the smooth/singular split may be right, but the real error is then
+  in what the layer does not model (hands, objects meeting, segmentation jumps).
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

@@ -160,8 +160,11 @@ def load(path: str | Path, device: torch.device) -> nn.Module:
                         actions=ck.get("actions", False), latent=ck.get("latent", 64),
                         world_v1=ck.get("world_v1", False),
                         shape_blind=ck.get("shape_blind", False),
-                        physics_given=ck.get("physics_given", False)).to(device)
+                        physics_given=ck.get("physics_given", False),
+                        contacts=ck.get("contacts", False)).to(device)
         net.load_state_dict(ck["state"])
+        if "e_table" in ck:                                # E5: identified contact parameters per installation
+            net.e_table = ck["e_table"].to(device)
         if "h0_table" in ck:                               # E2b: per-installation starting memories
             net.h0_table = ck["h0_table"].to(device)
         if "phys_table" in ck:                             # E2c: identified physics per installation

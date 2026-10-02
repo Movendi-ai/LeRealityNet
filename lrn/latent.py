@@ -62,8 +62,10 @@ class LatentNet(nn.Module):
 
     def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False,
                  latent: int = LATENT, world_v1: bool = False, shape_blind: bool = False,
-                 physics_given: bool = False):
-        """actions=True: the model also reads the commanded velocity impulse of each frame (an
+                 physics_given: bool = False, contacts: bool = False):
+        """contacts=True (E5, the hybrid): the filter applies rail and support contacts explicitly
+        (lrn.loop.Tracker.contact) and the network models what remains.
+        actions=True: the model also reads the commanded velocity impulse of each frame (an
         announced push), in the head (to predict its effect) and in the memory update."""
         super().__init__()
         self.g_given = g_given
@@ -73,6 +75,7 @@ class LatentNet(nn.Module):
         self.world_v1 = world_v1
         self.shape_blind = shape_blind
         self.physics_given = physics_given
+        self.contacts = contacts
         na = 3 if actions else 0
         ns = N_V1 if world_v1 else 0
         npz = len(PHYSICS) if physics_given else 0
@@ -95,6 +98,23 @@ class LatentNet(nn.Module):
     # place of the scene's physics columns; plain attributes as well
     phys_table = None
     phys_group = None
+
+    # E5: the contact parameters per installation, e_table (groups, 4): the rail and support
+    # restitution (logits) and the rail and support offsets (cm; the contact geometry as the sensor
+    # sees it: the rails' face further out, the support higher), and e_group; without them, the
+    # scene's e (the simulator's truth) for both contacts and no offsets
+    e_table = None
+    e_group = None
+
+    def contact_params(self, scene: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        """-> (e_rail, e_support, rail offset (m), support offset (m)), one per row."""
+        if self.e_table is not None:
+            g = self.e_group if self.e_group is not None and len(self.e_group) == len(scene) \
+                else torch.zeros(len(scene), dtype=torch.long)
+            t = self.e_table[g].to(scene.device)
+            return torch.sigmoid(t[:, 0]), torch.sigmoid(t[:, 1]), 0.01 * t[:, 2], 0.01 * t[:, 3]
+        z = torch.zeros_like(scene[:, 0])
+        return scene[:, S["e"]], scene[:, S["e"]], z, z
 
     def init_latent(self, n: int, device) -> torch.Tensor:
         if self.h0_table is not None and self.h0_group is not None and len(self.h0_group) == n:

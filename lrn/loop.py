@@ -37,9 +37,10 @@ import torch
 from . import sim
 from .data import REGIMES, EpisodeSet
 from .model import OUT, load, model_paths, output_paths
-from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T, ls_velocity
-from .sim import DT
+from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T, ls_velocity, support_z
+from .sim import DT, S
 
+CONTACT_SIGMA_E = 0.1             # E5: the uncertainty of a contact's restitution
 GATE_99 = 11.345                  # chi-square, 3 dof, 99 %
 GAPS = (6, 15, 30, 60)            # frames hidden: 0.1, 0.25, 0.5, 1.0 s
 DISTRACTOR_CM = (2.0, 20.0)       # log-uniform distance of the look-alike
@@ -103,12 +104,54 @@ class Tracker:
         if sa is None or not self.model_noise:
             sa = torch.full_like(a, self.sigma_a)
         q = (sa * self.q_scale) ** 2
+        y_before = self.p[:, 1]
         self.p = self.p + self.v * DT + 0.5 * a * DT * DT
         self.v = self.v + a * DT
         P00 = self.P00 + 2 * DT * self.P01 + DT * DT * self.P11 + q * DT ** 4 / 4
         P01 = self.P01 + DT * self.P11 + q * DT ** 3 / 2
         P11 = self.P11 + q * DT * DT
         self.P00, self.P01, self.P11 = P00, P01, P11
+        if getattr(self.pred, "contacts", False):
+            self.contact(y_before)
+
+    def contact(self, y_before: torch.Tensor) -> None:
+        """E5, the hybrid process model: the singular forces applied explicitly, as the simulator
+        does. A body whose predicted side crosses a guide rail (its centre inside the channel before
+        the step, its bottom below the rails' top, moving toward the rail) or whose bottom goes
+        below the support while falling is reflected: the penetration mirrored and the normal
+        velocity reversed, both scaled by the restitution (lrn.latent.LatentNet.contact_params). On the
+        reflected axis the velocity's covariance follows the map (P01 by -e, P11 by e^2) and gains
+        the impulse's own uncertainty, (CONTACT_SIGMA_E * the speed into the contact)^2. The rails'
+        face and the support sit where the installation's offsets put them (identified on the system;
+        zero in simulation)."""
+        sc = self.scene
+        e_rail, e_belt, d_rail, d_sup = self.pred.contact_params(sc)
+        r, rh = sc[:, S["hz"]], sc[:, S["rail_h"]]
+        rw = torch.where(sc[:, S["rail_w"]] > 0, sc[:, S["rail_w"]] + d_rail, sc[:, S["rail_w"]])
+        p, v = self.p, self.v
+        inside = (p[:, 0] < sc[:, S["x_end"]])
+        live = (rw > 0) & inside & (p[:, 2] - r - d_sup < rh) & (y_before.abs() < rw)
+        hit = torch.zeros_like(p, dtype=torch.bool)
+        e_axis = torch.ones_like(p)
+        new_p, new_v = p.clone(), v.clone()
+        for sgn in (1.0, -1.0):
+            h = live & (sgn * p[:, 1] + r > rw) & (sgn * v[:, 1] > 0)
+            depth = sgn * p[:, 1] + r - rw
+            new_p[:, 1] = torch.where(h, sgn * (rw - r - e_rail * depth), new_p[:, 1])
+            new_v[:, 1] = torch.where(h, -e_rail * v[:, 1], new_v[:, 1])
+            hit[:, 1] |= h
+        e_axis[:, 1] = torch.where(hit[:, 1], e_rail, e_axis[:, 1])
+        s = support_z(p[:, 0], sc) + d_sup
+        depth = s + r - p[:, 2]
+        h = (depth > 0) & (v[:, 2] < 0)
+        new_p[:, 2] = torch.where(h, s + r + e_belt * depth, new_p[:, 2])
+        new_v[:, 2] = torch.where(h, -e_belt * v[:, 2], new_v[:, 2])
+        hit[:, 2] = h
+        e_axis[:, 2] = torch.where(h, e_belt, e_axis[:, 2])
+        v_in = torch.where(hit, v.abs(), torch.zeros_like(v))
+        self.p, self.v = new_p, new_v
+        self.P01 = torch.where(hit, -e_axis * self.P01, self.P01)
+        self.P11 = torch.where(hit, e_axis ** 2 * self.P11 + (CONTACT_SIGMA_E * v_in) ** 2, self.P11)
 
     def nis(self, z: torch.Tensor, R: torch.Tensor | None = None) -> torch.Tensor:
         y = z - self.p
