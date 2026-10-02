@@ -576,3 +576,20 @@ training in this variant). Eggs: belt 0.172 m/s (0.179 before); on 30 tracks, v3
 (0.182 before); on 38 tracks, v3 19.0, constant velocity 18.1, physics-given 19.6 / 20.3, against v3
 [-2.3, +3.2] / [-2.1, +4.6]. **The conclusions are unchanged:** the physics-given model ties v3 on both
 objects (prediction 4 holds), and v3 ties constant velocity.
+
+## Contact split of E4's real-take errors (post hoc, 1 Oct; docs/results_contact_split.md)
+
+Prompted by an external reviewer (iMODE track): networks represent contact forces badly because they are
+singular; his group moved to separating smooth and singular forces. Splitting E4's test-day forecasts:
+- **near-rail windows don't separate the errors:** the objects ride the rails, a smooth sustained contact;
+- **windows with an abrupt change (acceleration > 1.5 m/s²) hold the error:** for eggs, 29 % of forecasts
+  and 63 % of v3's squared error; for balls, 2 % and 33 %. On smooth motion, every model, constant
+  velocity included, ties v3;
+- **self-training wins exactly there:** both self-trained seeds beat v3 on the abrupt windows for both
+  objects (eggs [-14.3, -6.8] and [-16.5, -9.8] mm; balls [-104, -33] and [-69, -16] mm) and tie or lose
+  slightly elsewhere.
+
+For the paper: this supports the thesis's split. The smooth laws come from simulation; the system-specific
+impulsive events (this rig's contacts, hands, collisions) are what self-training on the system adds. It is
+also related work: hybrid models with explicit impulse handling. Caveats: post hoc, "abrupt" is defined
+from the observations, and the ball subset is small (116 forecasts).
