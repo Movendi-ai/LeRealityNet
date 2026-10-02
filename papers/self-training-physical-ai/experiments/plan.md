@@ -353,6 +353,19 @@ error sits in windows with an abrupt change, and the self-trained models win exa
   explicit contact layer is dropped: the smooth/singular split may be right, but the real error is then
   in what the layer does not model (hands, objects meeting, segmentation jumps).
 
+- **Outcome of prediction 1 (2 Oct 2026): fails.** On the protocol-matched benchmark the hybrid is
+  worse than v3 on the abrupt windows (seed 1) and on the rest (both seeds, +2-3.5 mm). Diagnosis
+  (post hoc): (a) the layer had no resting threshold, unlike the simulator, so a ball rolling on the belt
+  bounced off it at every step; (b) independently, the hybrid networks are fragile at 30 fps: observed
+  every model step (60 Hz) the hybrid ties v3 (5.5 vs 5.8 mm against the truth, no drift), observed
+  every other step it is far worse (10.5 vs 5.9 mm), the error along the belt, with or without the
+  layer at test time. v3, trained the same way, carries over to 30 fps.
+- **E5b (set before the run, 2 Oct):** the hybrid retrained with the simulator's resting threshold
+  (`train --contacts --contact-rest`), v3's recipe otherwise, 2 seeds; the same arms, scoring and
+  predictions 1-4 (`v5hybr`). Also reported: each hybrid observed every step vs every other step, so
+  the 30 fps fragility is measured, not assumed away. If the fragility remains, the hybrid's contact
+  layer is kept only on top of v3 (prediction 5's arm), not as a retrained network.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

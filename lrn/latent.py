@@ -62,9 +62,11 @@ class LatentNet(nn.Module):
 
     def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False,
                  latent: int = LATENT, world_v1: bool = False, shape_blind: bool = False,
-                 physics_given: bool = False, contacts: bool = False):
+                 physics_given: bool = False, contacts: bool = False,
+                 contact_rest: bool = False):
         """contacts=True (E5, the hybrid): the filter applies rail and support contacts explicitly
-        (lrn.loop.Tracker.contact) and the network models what remains.
+        (lrn.loop.Tracker.contact) and the network models what remains; contact_rest (E5b): with the
+        simulator's resting threshold on the support.
         actions=True: the model also reads the commanded velocity impulse of each frame (an
         announced push), in the head (to predict its effect) and in the memory update."""
         super().__init__()
@@ -76,6 +78,7 @@ class LatentNet(nn.Module):
         self.shape_blind = shape_blind
         self.physics_given = physics_given
         self.contacts = contacts
+        self.contact_rest = contact_rest
         na = 3 if actions else 0
         ns = N_V1 if world_v1 else 0
         npz = len(PHYSICS) if physics_given else 0

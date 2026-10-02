@@ -38,7 +38,7 @@ from . import sim
 from .data import REGIMES, EpisodeSet
 from .model import OUT, load, model_paths, output_paths
 from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T, ls_velocity, support_z
-from .sim import DT, S
+from .sim import DT, REST_VZ, S
 
 CONTACT_SIGMA_E = 0.1             # E5: the uncertainty of a contact's restitution
 GATE_99 = 11.345                  # chi-square, 3 dof, 99 %
@@ -144,6 +144,13 @@ class Tracker:
         hit_z = (depth > 0) & (v[:, 2] < 0)
         z = torch.where(hit_z, s + r + e_belt * depth, p[:, 2])
         vz = torch.where(hit_z, -e_belt * v[:, 2], v[:, 2])
+        if getattr(self.pred, "contact_rest", False):
+            # E5b, the simulator's support exactly: a body in contact is put on the surface, a bounce
+            # slower than REST_VZ is absorbed (it rests); only a real bounce counts as an impulse
+            touch = depth > 0
+            z = torch.where(touch, s + r, p[:, 2])
+            vz = torch.where(touch & (vz < REST_VZ), torch.zeros_like(vz), vz)
+            hit_z = hit_z & (vz > 0)
         one = torch.ones_like(e_rail)
         hit = torch.stack([torch.zeros_like(live), hit_y, hit_z], 1)
         e_axis = torch.stack([one, torch.where(hit_y, e_rail, one), torch.where(hit_z, e_belt, one)], 1)
