@@ -593,3 +593,27 @@ For the paper: this supports the thesis's split. The smooth laws come from simul
 impulsive events (this rig's contacts, hands, collisions) are what self-training on the system adds. It is
 also related work: hybrid models with explicit impulse handling. Caveats: post hoc, "abrupt" is defined
 from the observations, and the ball subset is small (116 forecasts).
+
+## E5 / E5b: a hybrid with explicit contacts (pre-registered; docs/results_e5.md, docs/results_e5b.md)
+
+Following the reviewer's smooth/singular split: the filter applies rail and support contacts explicitly
+(restitution and two geometric offsets per installation, identified on the training day by the
+observation likelihood, every weight frozen); the network models the rest. E5 (first build) failed on
+an implementation gap (no resting threshold, which also made the trained networks fragile at 30 fps);
+E5b fixed it and was rerun under the same predictions.
+
+- **Spheres (balls): the split works.** The E5b hybrid halves v3's abrupt-window error (48 / 51 vs 99 /
+  105 mm) and ties or beats it elsewhere, matching the self-trained models; even the contact layer on
+  the unchanged v3 does nearly as well (50-55 mm). With the anchored fine-tune on top: 41 / 15 mm, the
+  best model on balls.
+- **Elongated objects (eggs): it does not.** The layer models every body as a sphere; on eggs it helps
+  the abrupt windows a little and costs 3-11 mm on smooth motion. Self-training remains best there.
+- **The identified contact parameters are physically plausible and stable across seeds:** rail
+  restitution 0.2-0.4 for the balls (0.22 from directly observed rail bounces), 0.55-0.75 for the eggs;
+  the rail offset 14-16 mm for the balls (their detected centres overshoot the measured rail), about 0
+  for the eggs.
+
+For the paper: explicit, simulated contact laws plus a handful of parameters identified on the system
+recover what self-training learns, when the contact model fits the objects (spheres). When it does not
+(eggs), self-training on the system is the more reliable route: the same argument as the digital twin's,
+at the scale of one contact model.

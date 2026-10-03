@@ -366,6 +366,18 @@ error sits in windows with an abrupt change, and the self-trained models win exa
   the 30 fps fragility is measured, not assumed away. If the fragility remains, the hybrid's contact
   layer is kept only on top of v3 (prediction 5's arm), not as a retrained network.
 
+- **Outcome of E5 and E5b (3 Oct 2026; `docs/results_e5.md`, `docs/results_e5b.md`).** E5b: predictions
+  1-4 fail, 5 holds. The resting threshold fixed the 30 fps fragility (simulation: the hybrid ties v3 at
+  30 fps). **The result splits by object.** Balls (spheres): both hybrid seeds halve v3's abrupt-window
+  error (48 and 51 vs 99 and 105 mm) and tie or beat it on the rest, matching the self-trained models;
+  the hybrid's anchored fine-tune (seed 1) is the best model on balls (41 / 15 mm). Eggs (elongated):
+  the hybrid does not beat v3 on the abrupt windows and costs 9-11 mm on the rest; the contact layer on
+  v3 helps the abrupt windows (-2 to -10 mm) but costs 3-11 mm on the rest; the self-trained models stay
+  best (43-45 mm abrupt). **Decision:** prediction 2 needs both objects, so the hybrid is not the next
+  release candidate. The contact layer is kept as an option for spherical objects; for other shapes it
+  needs the body's orientation (the layer treats every body as a sphere of one radius), which is the
+  next step if contacts are pursued.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4
