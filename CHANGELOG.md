@@ -84,6 +84,12 @@
 
 ## Model v3-actions: package 0.4.0 (19 Nov 2026)
 
+- **Open source** (in preparation): governance (GOVERNANCE.md, MAINTAINERS.md, Code of Conduct,
+  SECURITY.md, CODEOWNERS), contribution by Developer Certificate of Origin with a check on every pull
+  request, issue and pull-request templates; the repository moves to a neutral organisation; the paper
+  moves to its own repository, its pre-registrations stay as `docs/preregistration.md`; README sections
+  on the community and the data.
+
 - **v3-actions, the new default model** (`checkpoints/v3-actions/`, pre-registered in
   `docs/design.md`; all three predictions hold on every seed). v3's recipe, trained with half the
   trajectories pushed once and every push announced as an input. Announced pushes: 93.4-94.2 % of
@@ -102,18 +108,16 @@
   often (82-83 % against 84-85 %). No v3 reads actions yet. v2.1's probe moves to
   `results/probe_v2.1.json` and `docs/results_probe_v2.1.md`. The README's results are now v3's.
 
-- **E6b and E7** (pre-registered in the plan; `docs/results_e6b.md`, `docs/results_e7.md`): `lrn/e6b.py`, the anchored fine-tune on
-  10 to 406 real tosses and without its simulated mix; `lrn/e7.py`, a twin that tumbles
-  (`toss.simulate_tumbling`: a rigid cube with contacts at its corners by accumulated sequential
-  impulses). `python -m lrn.e6 twins` rebuilds E6's twins (`--tag` to check a rebuild): seed 0
-  rebuilt bit for bit.
-  E6b: fine-tuning on 10-406 tosses never makes the twin worse, but the budget needed varies by
-  seed by an order of magnitude, and the gain is between impacts, not at them. E7: the tumbling
-  twin ties E6's twin overall, better between impacts and worse at them; one of its two seeds
-  diverged in training.
-  The paper builds an arXiv source bundle (`make arxiv`).
+- **E6b and E7** (pre-registered in `docs/preregistration.md`; `docs/results_e6b.md`,
+  `docs/results_e7.md`): `lrn/e6b.py`, the anchored fine-tune on 10 to 406 real tosses and without its
+  simulated mix; `lrn/e7.py`, a twin that tumbles (`toss.simulate_tumbling`: a rigid cube with contacts
+  at its corners by accumulated sequential impulses). `python -m lrn.e6 twins` rebuilds E6's twins
+  (`--tag` to check a rebuild): seed 0 rebuilt bit for bit. E6b: fine-tuning on 10-406 tosses never
+  makes the twin worse, but the budget needed varies by seed by an order of magnitude, and the gain is
+  between impacts, not at them. E7: the tumbling twin ties E6's twin overall, better between impacts and
+  worse at them; one of its two seeds diverged in training.
 
-- **E6** (`lrn/toss.py`, `lrn/e6.py`, pre-registered in the plan; `docs/results_e6.md`): the public
+- **E6** (`lrn/toss.py`, `lrn/e6.py`, pre-registered in `docs/preregistration.md`; `docs/results_e6.md`): the public
   ContactNets cube tosses (570 real tosses tracked at 148 Hz, with orientation; not distributed here)
   as the first real data with ground truth. A designer's twin of their rig beats pure self-training at
   0.25 s (15.7 / 17.1 vs 19.3 / 29.5 mm); self-training is best at 0.1 s and away from impacts; the

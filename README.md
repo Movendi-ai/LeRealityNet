@@ -605,6 +605,24 @@ interventions, collisions, tumbling, track death, more real takes as a test set,
 long-horizon uncertainty. Contributions are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Community
+
+LeRealityNet is open to everyone: new predictors, benchmark tasks, baselines, real-data readers, bug
+reports and results are all welcome. [Movendi](https://movendi.ai) started the project and maintains
+it with contributors from other organisations; see [CONTRIBUTING.md](CONTRIBUTING.md) to get started,
+[GOVERNANCE.md](GOVERNANCE.md) for how decisions are made and how to become a maintainer, and the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Data
+
+Everything simulated is reproducible from this repository: the simulator, the benchmarks, the seeds
+and the checkpoints (all trained in simulation only). The real recordings (multi-camera conveyor
+takes) belong to Movendi and are not distributed here; their format is documented in
+[docs/data_format.md](docs/data_format.md), so the real-take harnesses run on any recordings in that
+format, and the results on Movendi's takes are reported in `docs/` as measured.
+<!-- TODO before launch: replace or extend this paragraph with the data option Movendi chooses
+(a released sample of takes, or a privately scored leaderboard); see docs/going_public.md. -->
+
 ## Citing
 
 If LeRealityNet is useful in your work, please cite it. GitHub's "Cite this repository" button uses
