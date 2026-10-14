@@ -1,8 +1,7 @@
 # Synthetic data, real takes: what predicts, what helps
 
 *27 Sep 2026. The full table and figure are in [results_sim2real.md](results_sim2real.md)
-(`python -m lrn.sim2real`), and the paper proposal built on these results is in
-[paper_proposal.md](paper_proposal.md).*
+(`python -m lrn.sim2real`).*
 
 ## Setup
 

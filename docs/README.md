@@ -35,13 +35,13 @@ by hand).
   ([co-trained](results_real_takes_cotrain.md), [filter noise](results_real_takes_filter_noise.md),
   [measurement noise](results_real_takes_obs_noise.md)).
 - Synthetic validation against real performance: [sim2real.md](sim2real.md) (summary),
-  [results_sim2real.md](results_sim2real.md) (table), [paper_proposal.md](paper_proposal.md).
+  [results_sim2real.md](results_sim2real.md) (table).
 - Where the real errors are: [results_contact_split.md](results_contact_split.md).
 
 ## Pre-registered experiments on self-training
 
-Each experiment's setup and decision rule were written before it ran
-(`papers/self-training-physical-ai/experiments/plan.md`).
+Each experiment's setup and decision rule were written before it ran:
+[preregistration.md](preregistration.md).
 
 - E1, a digital twin against self-training: [results_e1.md](results_e1.md),
   [results_e1b.md](results_e1b.md) (observation budget), [results_e1d.md](results_e1d.md) (diversity).

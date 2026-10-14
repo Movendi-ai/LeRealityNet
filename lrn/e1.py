@@ -1,4 +1,4 @@
-"""Experiment E1 (papers/self-training-physical-ai): when does a digital twin lose to self-training?
+"""Experiment E1 (docs/preregistration.md): when does a digital twin lose to self-training?
 
     python -m lrn.e1 queue                                # the training jobs, one command per line
     python -m lrn.e1 train --arm self --strength 1 --seed 0
@@ -21,7 +21,7 @@ held-out trajectories of the training sessions ("same system") and 4 sessions ne
 system"). The score is the deployment's: the loop at 30 fps on noisy observations, the noise scale
 tuned on held-out observations, the 0.5 s forecast compared with the true position.
 
-Decision rules, fixed before the runs (experiments/plan.md, E1):
+Decision rules, fixed before the runs (docs/preregistration.md, E1):
 - at strength 0, A is at least as good as B;
 - A's error grows faster with strength than B's, and B beats A somewhere in 0 < strength <= 1.5
   (the crossover); if it never does, the claim is not supported in this form;
@@ -318,7 +318,7 @@ def report(rep: dict, md: Path, png: Path | None) -> None:
     fig.savefig(png, dpi=110)
 
 
-# E1d: diversity against labels (papers/self-training-physical-ai/experiments/plan.md)
+# E1d: diversity against labels (docs/preregistration.md)
 E1D_SESSIONS = tuple(range(16))
 E1D_BUDGET, E1D_TEST, E1D_STRENGTH = 250, 75, 1.0
 E1D_RESULTS = OUT / "results" / "e1d.json"
@@ -412,7 +412,7 @@ def calibration() -> dict:
     return out
 
 
-# E1b: the observation budget (papers/self-training-physical-ai/experiments/plan.md)
+# E1b: the observation budget (docs/preregistration.md)
 E1B_BUDGETS = (30, 100, 300, 1000)
 E1B_STRENGTHS = (0.0, 1.5)
 E1B_RESULTS = OUT / "results" / "e1b.json"

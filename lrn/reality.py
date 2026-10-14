@@ -1,4 +1,4 @@
-"""A richer world that plays "reality" for experiment E1 (papers/self-training-physical-ai): world v1
+"""A richer world that plays "reality" for experiment E1 (docs/preregistration.md): world v1
 plus effects a twin designer does not model, at a chosen complexity.
 
     python -m lrn.reality --complexity 3 --session 0     # statistics of one session's trajectories

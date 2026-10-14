@@ -196,9 +196,9 @@
   chosen strength) and world v1 plays the digital twin. On its own system, a model self-trained on
   observations beats the twin-trained v3 at every strength (2.2 to 7.3 mm), but is far worse on new
   installations; self-training anchored to simulation is never worse than the twin and increasingly
-  better on new installations (up to 5.1 mm). Write-up: `papers/self-training-physical-ai/`.
+  better on new installations (up to 5.1 mm). Pre-registrations: `docs/preregistration.md`.
 - **Synthetic validation against real performance** (`lrn/sim2real.py`, `docs/sim2real.md`,
-  `docs/results_sim2real.md`, `docs/paper_proposal.md`). Every model is scored on the standard
+  `docs/results_sim2real.md`). Every model is scored on the standard
   synthetic benchmark, on a protocol-matched synthetic benchmark and on the real test takes. Over 24
   models never trained on real data, the rank correlation with real is +0.48 for the standard
   benchmark and +0.83 for the matched one; the deployment's objects carry most of it (ablation).

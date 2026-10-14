@@ -1,4 +1,4 @@
-"""Experiment E4 (papers/self-training-physical-ai): real data from other days, and a new shape (eggs).
+"""Experiment E4 (docs/preregistration.md): real data from other days, and a new shape (eggs).
 
     python -m lrn.e4 TAKES_DIR --object eggs|balls     # -> out/results/e4_<object>.json
 
@@ -87,7 +87,7 @@ class DayObs:
 
 
 def verdicts(rep: dict) -> dict:
-    """The four predictions (papers/self-training-physical-ai/experiments/plan.md, E4), from the paired
+    """The four predictions (docs/preregistration.md, E4), from the paired
     p50 intervals: (1) v3 beats constant velocity (its interval below zero); (2) no self-trained seed
     beats v3 (no interval below zero); (3) no data-anchored seed is worse than v3 (no interval above
     zero); (4) no physics-given seed is worse than v3 (no interval above zero)."""

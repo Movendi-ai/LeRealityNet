@@ -1,4 +1,4 @@
-"""Experiment E2c (papers/self-training-physical-ai): a twin that reads the physics, and identifies it
+"""Experiment E2c (docs/preregistration.md): a twin that reads the physics, and identifies it
 per installation from observations.
 
     python -m lrn.e2c run          # identify, evaluate -> out/results/e2c.json
@@ -15,7 +15,7 @@ The model is v3's architecture trained on world v1 with the physical parameters 
   early stopping);
 - default: mid-range values for every installation, nothing identified.
 
-Paired against v3 (E1's twin) on the same tracks. Prediction (experiments/plan.md, set before the
+Paired against v3 (E1's twin) on the same tracks. Prediction (docs/preregistration.md, set before the
 runs): identified beats v3 on the training installations (interval below zero), gains at least
 -4.0 mm there, and beats v3 on new installations (interval below zero).
 """

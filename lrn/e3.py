@@ -1,4 +1,4 @@
-"""Experiment E3 (papers/self-training-physical-ai): continual self-training across sessions.
+"""Experiment E3 (docs/preregistration.md): continual self-training across sessions.
 
     python -m lrn.e3 chain --arm free --seed 0      # one arm's chain over the 8 sessions
     python -m lrn.e3 eval                           # every model of every chain -> out/results/e3.json
@@ -18,7 +18,7 @@ Measured after session k, against the truth, each model's noise scale tuned on t
 session's held-out observations: the same session (k), the next, unseen one (k + 1, forward
 transfer), the earlier ones (backward transfer), and the standard synthetic benchmark (forgetting).
 
-Decision rule (experiments/plan.md, set before the runs): a continual scheme works if (1) its
+Decision rule (docs/preregistration.md, set before the runs): a continual scheme works if (1) its
 forward error on the next session beats the frozen twin's (paired interval below zero) from the
 fourth session on, (2) its forward gain over the twin averaged over sessions 5-7 is larger than over
 sessions 1-3, and (3) its standard synthetic score stays within 5 % of the twin's.

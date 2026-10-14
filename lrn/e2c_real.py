@@ -1,5 +1,5 @@
 """E2c on the real recordings: the physics-given model with its physical parameters identified from the
-real training takes (papers/self-training-physical-ai/experiments/plan.md).
+real training takes (docs/preregistration.md).
 
     python -m lrn.e2c_real TAKES --extra OTHER_SESSION     # -> out/results/e2c_real.json, a table
 

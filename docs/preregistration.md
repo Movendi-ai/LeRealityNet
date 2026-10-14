@@ -1,7 +1,9 @@
-# Experiments the paper needs
+# Pre-registered experiments (E1-E5)
 
-All of these run on the LeRealityNet code base (simulator, loop, models, harnesses). Each has its
-decision rule written before it runs.
+The experiments behind `lrn/e1.py` to `lrn/e5.py` and their `docs/results_e*.md`. Each one's setup,
+arms and decision rule were written here before it ran, and its outcome was added afterwards, failures
+included. They were designed for a paper on self-training physical models, in preparation separately;
+"the paper" and "the thesis" below refer to it.
 
 ## E1. The complexity crossover: when does a digital twin lose to self-training? (core)
 
@@ -67,7 +69,7 @@ while the models only ever see what a real deployment would give them.
 - **Budget:** 4 complexity levels x 4 arms x 2 seeds, about 2-3 CPU hours per run on a laptop.
   About 3 days on a laptop, or under a day on the 4-GPU workstation.
 
-- **Outcome (27 Sep 2026):** see `../notes/evidence.md` ("E1") and `docs/results_e1.md`. Rules 1
+- **Outcome (27 Sep 2026):** see `docs/results_e1.md`. Rules 1
   and 3 failed, rule 4 held, and there was no crossover because self-training won on its own system
   at every strength, its lead growing with complexity (2.2 to 7.3 mm). System-trained models do not
   transfer; anchored self-training beats the twin everywhere.
@@ -91,7 +93,7 @@ while the models only ever see what a real deployment would give them.
   If self-training wins at every budget, or if the crossover budget does not fall with complexity,
   the post-hoc explanation is in trouble, and the paper says so.
 
-- **Outcome (27 Sep 2026):** see `../notes/evidence.md` ("E1b") and `docs/results_e1b.md`. Half 1
+- **Outcome (27 Sep 2026):** see `docs/results_e1b.md`. Half 1
   failed (at strength 1.5 self-training wins at the smallest budget, 30 per installation; at strength
   0 the twin wins at 30 and self-training takes over from 300); half 2 held (the crossover budget
   falls from 300 to 30 or fewer).
@@ -127,7 +129,7 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
   below zero) and is not worse on new systems (paired interval not above zero). The prediction:
   small and structured, and the free arm the worst on transfer.
 
-- **Outcome (27 Sep 2026):** see `../notes/evidence.md` ("E2" and "E2 on the real recordings").
+- **Outcome (27 Sep 2026):** see `docs/results_e2.md` and `results/e2_real_*.json`.
   E1's reality: the rule picks the measurement noise (-1.1 mm); free fine-tuning from the twin is the
   best specialist (-8.1 mm) without a significant transfer loss; the data anchor the best balance.
   Real recordings: no arm beats the frozen model, and transfer worsens with the size of the adapted
@@ -143,7 +145,7 @@ twin. E2 maps the space between "adapt nothing" and "adapt everything".
   reality, none on the real recordings); (b) whether the free arm's same-system gain in E1's reality
   survives (paired interval below zero). The E2 results stay provisional until then.
 - **Outcome (27 Sep 2026):** (a) the winner is unchanged in both settings; (b) the free arm's gain
-  survives unchanged (-8.1 mm). See `../notes/evidence.md` ("E2 rerun").
+  survives unchanged (-8.1 mm). See `docs/results_e2_fixed.md`.
 - **Possible extension (not committed):** a per-installation latent arm (a few numbers per
   installation, learned from its observations), which the analysis points to as the missing rung.
 
@@ -163,7 +165,7 @@ That is an inference; E1d tests it.
   form.
 
 - **Outcome (28 Sep 2026):** holds for both arms (oracle -10.5 mm, self-trained -2.4 mm on new
-  systems, paired). See `../notes/evidence.md` ("E1d").
+  systems, paired). See `docs/results_e1d.md`.
 
 ## E1c. Is the twin-trained model confidently wrong at runtime? (claim 4.3; no training)
 
@@ -178,7 +180,7 @@ That is an inference; E1d tests it.
 
 - **Outcome (27 Sep 2026):** the prediction fails at the tuned noise scales (every model is
   under-confident; the twin's exceedance falls with strength). Secondary: at its simulation noise
-  scale the twin's exceedance rises from 6 % to 16 % with strength. See `../notes/evidence.md` ("E1c").
+  scale the twin's exceedance rises from 6 % to 16 % with strength. See `results/e1c.json`.
 
 ### E2b. A per-installation memory (the missing rung; set before the run)
 
@@ -194,8 +196,7 @@ That is an inference; E1d tests it.
 
 - **Outcome (28 Sep 2026):** fails; early stopping kept the zero memories for both seeds (the training
   likelihood improved, the held-out forecasts got worse). A starting state is overwritten within the
-  settling frames; a per-step installation input is the untested alternative. See `../notes/evidence.md`
-  ("E2b").
+  settling frames; a per-step installation input is the untested alternative. See the `memory` arm of `lrn/e2.py`.
 
 ### E2c. A twin that reads the physics, and self-identifies it per installation (set before the runs)
 
@@ -219,7 +220,7 @@ E2c tests both at once.
 
 - **Outcome (28 Sep 2026):** holds on all three (identified: -5.0 mm on the training installations,
   -4.5 on new ones; true physics -9.2 and -7.9, matching the oracle on its own systems). See
-  `../notes/evidence.md` ("E2c").
+  `docs/results_e2c.md`.
 
 ### E2c on the real recordings (set before the run)
 
@@ -233,7 +234,7 @@ E2c tests both at once.
 
 - **Outcome (28 Sep 2026):** fails. With default parameters the physics-given model is 10-12 mm worse
   than v3 on the real test takes; identification kept the defaults (seed 0) or found implausible values
-  and got worse (seed 1). See `../notes/evidence.md` ("E2c on the real recordings").
+  and got worse (seed 1). See `results/e2c_real*.json`.
 
 ### E2c on the real recordings with the parameters estimated directly (set before scoring)
 
@@ -276,7 +277,7 @@ seen yet, without forgetting the simulated physics.
 - **Outcome (28 Sep 2026):** no arm meets the rule; the prediction fails. The anchored arm gains about
   4 mm on the next unseen session from the first session on, but the gain does not grow, and its
   synthetic score is stable at 60-95 % above the twin's. Continual free self-training forgets
-  progressively. See `../notes/evidence.md` ("E3").
+  progressively. See `docs/results_e3.md`.
 
 ## E4. Real data from other days, and a new shape: eggs (set before the runs)
 
@@ -311,11 +312,11 @@ training distribution.
 
 - **Outcome (29 Sep 2026):** eggs: predictions 1-2 fail, 3-4 hold (one self-trained seed beats v3 on
   the median); balls: 1 fails, 2-4 hold. v3 ties constant velocity on both clean single-object sets; the
-  anchored and physics-given models are never worse than v3. See `../notes/evidence.md` ("E4").
+  anchored and physics-given models are never worse than v3. See `docs/results_e4_eggs.md` and `docs/results_e4_balls.md`.
 
 ## E5. A hybrid process model: contacts applied explicitly (set before the runs, 1 Oct 2026)
 
-An external reviewer (iMODE track) argued that a network represents contact forces badly, because they
+An external reviewer argued that a network represents contact forces badly, because they
 are singular (zero except at contact), and that smooth and singular forces should be handled
 separately. The post-hoc split of E4's errors (`docs/results_contact_split.md`) agrees: the real-take
 error sits in windows with an abrupt change, and the self-trained models win exactly there.

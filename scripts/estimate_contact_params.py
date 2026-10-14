@@ -1,7 +1,7 @@
 """Restitution and rolling resistance estimated directly from the real training takes (never the test
 takes): rail bounces (the ratio of lateral speed after and before a contact within 15 mm of a plausibly
 measured rail) and relaxations of the speed relative to the belt (its deceleration over g). The objects
-are irregular plastic balls. Used for E2c on the real recordings (papers/self-training-physical-ai).
+are irregular plastic balls. Used for E2c on the real recordings (docs/preregistration.md).
 
     python scripts/estimate_contact_params.py TAKES_DIR
 """
