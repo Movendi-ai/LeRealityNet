@@ -1,0 +1,7 @@
+# Every change needs a maintainer's review; the benchmark definition needs the lead maintainer's.
+*                       @TODO-maintainers
+/docs/benchmark.md      @TODO-lead
+/lrn/sim.py             @TODO-lead
+/lrn/bench.py           @TODO-lead
+/GOVERNANCE.md          @TODO-lead
+/LICENSE                @TODO-lead
