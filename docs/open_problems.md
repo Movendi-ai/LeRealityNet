@@ -153,5 +153,18 @@ has not yet seen (`lrn/take.py`).
   `docs/results_real_takes.md`); fine-tuning its weights on 31 real tracks, a separate filter noise
   and a tuned measurement noise all did worse. The number to beat is v3's 38 mm; the missing
   ingredient is more takes, varied in objects, speeds and paths.
+- **Since then: other days, a second object, and contacts.** On clean single-object tracks from
+  other days, v3 ties constant velocity: 18.4 mm on the balls, 31.6 mm on brown eggs (E4,
+  `docs/results_e4_balls.md`, `docs/results_e4_eggs.md`). The error sits in the windows with an
+  abrupt change: 29 % of the egg forecasts carry 63 % of v3's squared error, 2 % of the ball forecasts
+  a third (`docs/results_contact_split.md`). Rail and support contacts applied explicitly in the
+  filter, with their parameters identified on the rig from unlabelled observations, halve that error
+  for the balls (99 to 48 mm) but not for the eggs, and cost the eggs 6-11 mm on smooth motion
+  (E5b, `docs/results_e5b.md`).
+- **Contacts for objects that are not spheres.** The contact layer treats every object as a sphere
+  of one radius; an egg's distance to a rail depends on how it is turned. **Question:** can a contact
+  model that knows the object's orientation (estimated from its points, or carried by the filter)
+  keep E5b's gain on the balls and extend it to the eggs? The number to beat: v3's 56 mm on the eggs'
+  abrupt windows without losing its 24 mm elsewhere (`python -m lrn.e5 real TAKES --object eggs`).
 
 Proposals are welcome as issues before code.
