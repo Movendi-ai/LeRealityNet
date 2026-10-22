@@ -462,23 +462,27 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
 5. **Train it longer** (v2.1). 20k steps instead of 10k: landings at 0.5 s from 27 to 19 mm, and
    free flight from 11 to 9 mm.
 
-## Limits (v0 world, v2.1 model)
+## Limits
 
 - **Hand-specified structure.** The Kalman filter's state (position, velocity, covariance), the
   measurement model and the association (hard, greedy on NIS) are given. The support space is 3-D
   space. The dynamics and a compact per-body memory are learned.
 - **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
   97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1 and v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
-- **Bounces** remain the hardest regime (restitution is hidden): 36-38 mm at 0.5 s, against 12 mm
-  when gravity is given.
+- **Bounces** remain the hardest simulated regime (restitution is hidden; v0 world, v2.1): 36-38 mm at
+  0.5 s, against 12 mm when gravity is given.
 - **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1
   adds rotation (rolling spheres, spinning boxes) and guide rails, and the point-cloud pipeline
   covers both. Bodies do not collide with each other, and boxes do not tumble. The model runs at
   60 Hz: slower sensors are handled (a 30 fps take is every other step observed), irregular
   timestamps are not.
-- **Sim-to-real.** On the first real take the learned dynamics lose to constant velocity (a plastic ball
-  rolling and bouncing between guide rails, before world v1 existed), and the learned measurement
-  model jitters more on real points than on rendered ones. See `docs/design.md`.
+- **Sim-to-real.** On clean single-object real tracks from other days, v3 (trained in simulation)
+  ties constant velocity ([E4](docs/results_e4_balls.md)); its real error sits in the few windows
+  with an abrupt change, contacts above all ([contact split](docs/results_contact_split.md)).
+  Applying contacts explicitly halves that error for spheres but not for elongated objects, which the
+  model has no orientation for ([E5b](docs/results_e5b.md)). The standard synthetic benchmark ranks
+  models only weakly the way real takes do ([sim2real](docs/sim2real.md)), and the learned
+  measurement model jitters more on real points than on rendered ones (`docs/design.md`).
 - **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88 at
   0.5 s, against 0.683). In the loop, one noise scale is tuned per model.
 - **Simulated world.** The point is a clean, exact testbed for ideas that then have to survive real
