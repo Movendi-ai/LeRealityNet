@@ -930,3 +930,26 @@ def test_more_published_tables_regenerate_from_the_published_results():
             "results_selfsup_s1.md": selfsup.results_md(res("selfsup_s1.json"))}
     stale = [n for n, t in text.items() if t != (root / "docs" / n).read_text()]
     assert not stale, stale
+
+
+def test_experiment_tables_regenerate_from_the_published_results(tmp_path, monkeypatch, capsys):
+    """E1b's, E5's and E5b's published tables are rebuilt from results/*.json by their own report code
+    (E5's report reads its results directory, here a copy of the published files)."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    from lrn import e1, e5
+    root = Path(__file__).resolve().parent.parent
+    e1.e1b_report(json.loads((root / "results" / "e1b.json").read_text()), tmp_path / "results_e1b.md",
+                  tmp_path / "e1b.png")
+    for f in ("e5_sim", "e5b_sim", "e5_balls", "e5_eggs", "e5b_balls", "e5b_eggs"):
+        shutil.copy(root / "results" / f"{f}.json", tmp_path / f"{f}.json")
+    monkeypatch.setattr(e5, "RESULTS", tmp_path)
+    for v in ("e5", "e5b"):
+        monkeypatch.setattr(e5, "V", {"name": v, **e5.VARIANTS[v]})
+        e5.report(False)
+    capsys.readouterr()
+    names = ("results_e1b.md", "results_e5.md", "results_e5b.md")
+    stale = [n for n in names if (tmp_path / n).read_text() != (root / "docs" / n).read_text()]
+    assert not stale, stale
