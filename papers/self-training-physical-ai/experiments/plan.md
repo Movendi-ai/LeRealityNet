@@ -377,6 +377,14 @@ error sits in windows with an abrupt change, and the self-trained models win exa
   release candidate. The contact layer is kept as an option for spherical objects; for other shapes it
   needs the body's orientation (the layer treats every body as a sphere of one radius), which is the
   next step if contacts are pursued.
+- **Post hoc (22 Oct): v3 + contacts seed 0 on the balls' smooth motion (28 mm vs 17.5 for seed 1).**
+  Not the noise scale (28-29 mm at every scale from 0.5 to 32) and not the identified parameters (both
+  seeds' are nearly equal). On the balls' training day, switching off the resting threshold brings
+  seed 0 back to 18-21 mm and leaves seed 1 unchanged (19 mm); the rails play no part; the extra error
+  is along the belt (13 to 18 mm). v3 was never trained with the layer: the threshold clamps the
+  filter's height and vertical velocity, which changes what its memory sees, and seed 0's memory
+  copes worse. The hybrid trained with the threshold (v5hybr) shows no such cost (16.6 mm). So the
+  layer is safest on a network trained with it.
 
 ## Order
 

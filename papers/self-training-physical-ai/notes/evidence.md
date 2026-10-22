@@ -617,3 +617,9 @@ For the paper: explicit, simulated contact laws plus a handful of parameters ide
 recover what self-training learns, when the contact model fits the objects (spheres). When it does not
 (eggs), self-training on the system is the more reliable route: the same argument as the digital twin's,
 at the scale of one contact model.
+
+**Post hoc, E5b's one odd row (22 Oct).** v3 + contacts seed 0 was worse on the balls' smooth motion
+(28 vs 17.5 mm for seed 1). The cause is the resting threshold acting on a network never trained with
+it: switched off, seed 0 returns to 18-21 mm on the training day, seed 1 is unaffected, and the hybrid
+trained with the threshold has no such cost. For the paper: bolting a physics layer onto a learned
+model can interact with its memory in seed-dependent ways; train with the layer in the loop.
