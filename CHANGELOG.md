@@ -3,10 +3,23 @@
 ## Unreleased
 
 - **Licence: Apache-2.0** (with NOTICE), replacing MIT.
-- **Code health:** lint clean for CI (`ruff check lrn tests examples scripts`); scripts take the
-  takes directory as an argument; tests for E5's contact layer (rail reflection, a resting ball rests,
-  gradients to the identified parameters) and for the docs (every relative link and quoted path
-  resolves); README file tables cover every module, Limits updated with the real-take results.
+- **Code health:** lint clean for CI (`ruff check lrn tests examples scripts`), CI on Python 3.12 and
+  3.13; dependencies bounded by the oldest versions tested (torch 2.2, numpy 1.26), ruff pinned;
+  checkpoints load with `weights_only=True`; scripts take the takes directory as an argument; dead code
+  removed. A clean clone installs and passes the suite on Python 3.12 and 3.13.
+- **Tests (44 to 61):** E5's contact layer (rail reflection, a resting ball rests, gradients to the
+  identified parameters, the identified table round-trips), E5's window labels and their alignment
+  with the scored forecasts, E4's verdicts and belt speed, the take selection, the bootstrap, the
+  examples, bit-for-bit reproducible training, the version in sync, no local paths in published files,
+  every doc link and quoted path resolves, and **every generated table in `docs/` (34 of them) rebuilt
+  from `results/*.json` must match exactly**; the reports' figures are optional so this runs without
+  matplotlib.
+- **Harnesses:** each builds its table with `results_md(rep)` from the JSON alone; `paired_bootstrap`
+  4-5x faster with bit-identical results; `python -m lrn` lists every harness; `results_attend.md`
+  regenerated (rows identical, header updated); E5's raw results in `results/`.
+- **Docs:** an index (`docs/README.md`), the shipped models (`checkpoints/README.md`), README file
+  tables cover every module, Limits and open problems updated with the real-take results (E4, the
+  contact split, E5b).
 - **E5 / E5b** (`lrn/e5.py`, `docs/results_e5.md`, `docs/results_e5b.md`, `scripts/contact_error_split.py`,
   `docs/results_contact_split.md`): the real-take error sits in windows with an abrupt change; a hybrid
   process model that applies rail and support contacts explicitly in the filter (restitution and
