@@ -987,3 +987,14 @@ def test_published_files_hold_no_local_paths():
                            "scripts", "examples", "checkpoints", "README.md"],
                           cwd=root, capture_output=True, text=True).stdout.split()
     assert not hits, hits
+
+
+def test_examples_run():
+    """The examples in examples/ run to the end (they are the first code a newcomer runs)."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    for ex in sorted((root / "examples").glob("*.py")):
+        r = subprocess.run([sys.executable, str(ex)], cwd=root, capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0, (ex.name, r.stderr[-2000:])
