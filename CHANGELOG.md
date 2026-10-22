@@ -11,7 +11,7 @@
   identified parameters, the identified table round-trips), E5's window labels and their alignment
   with the scored forecasts, E4's verdicts and belt speed, the take selection, the bootstrap, the
   examples, bit-for-bit reproducible training, the version in sync, no local paths in published files,
-  every doc link and quoted path resolves, and **every generated table in `docs/` (34 of them) rebuilt
+  every doc link and quoted path resolves, and **all 31 generated tables in `docs/` (of 33; the other two are written analyses) rebuilt
   from `results/*.json` must match exactly**; the reports' figures are optional so this runs without
   matplotlib.
 - **Harnesses:** each builds its table with `results_md(rep)` from the JSON alone; `paired_bootstrap`
