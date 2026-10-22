@@ -781,3 +781,66 @@ def test_docs_links_and_paths_resolve():
             if not (root / t).exists() and not (here / t).exists():
                 missing.append(f"{f}: `{t}`")
     assert not missing, missing
+
+
+def _track(frames, z, extent=(0.03, 0.03, 0.03), take="t"):
+    from lrn.tracklets import Track
+    frames = np.asarray(frames)
+    return Track(take, frames, np.asarray(z, np.float32), np.asarray(extent), False, np.full(len(frames), 50))
+
+
+def test_forecast_windows_align_with_the_scored_forecasts():
+    """E5's window labels are matched to the real benchmark's forecast errors by position: the forecast
+    start frames (lrn.e5.starts) must be exactly the frames lrn.take.track scores from, gaps included."""
+    from lrn.e5 import starts
+    from lrn.tracklets import noise_kw, track_errors
+    frames = np.r_[0:40, 44:70, 71:90]                                    # two gaps
+    z = np.stack([0.15 * frames / 30, np.zeros(len(frames)), np.full(len(frames), 0.03)], 1)
+    tr = _track(frames, z)
+    errs = track_errors([tr], {"t": 100}, ConstantVelocity(), noise_kw("sigma_a", 1.0), 1.0, 0.1, 0.05, 30.0)
+    s = starts(frames)
+    assert len(errs[0]) == len(s) > 0
+    assert all(f in set(frames.tolist()) and f + 15 in set(frames.tolist()) for f in s)
+
+
+def test_window_labels_find_rail_contacts_and_abrupt_changes():
+    """E5's labels from the observations: a ball that rolls along the middle of the belt is free; one
+    that bounces off a rail is a rail contact and abrupt; one that drops onto the belt is vertical."""
+    from lrn.e5 import labels
+    f = np.arange(90)
+    t = f / 30
+    free = _track(f, np.stack([0.2 * t, np.zeros(90), np.full(90, 0.03)], 1))
+    y = np.where(t < 0.5, 0.07 - 0.25 * (0.5 - t), 0.07 - 0.08 * (t - 0.5))   # into the rail, e about 0.3
+    bounce = _track(f[:60], np.stack([0.2 * t, y, np.full(90, 0.03)], 1)[:60])
+    # held 7 cm up, then let go
+    zdrop = np.where(t < 0.5, 0.10, np.maximum(0.03, 0.10 - 0.5 * 9.81 * (t - 0.5) ** 2))
+    drop = _track(f, np.stack([0.2 * t, np.zeros(90), zdrop], 1))
+    lf, lb, ld = (labels(x, 0.1, 30.0) for x in (free, bounce, drop))
+    assert not any(v["contact"] or v["abrupt"] for v in lf.values())
+    assert any(v["rail"] and v["abrupt"] for v in lb.values())
+    assert any(v["vertical"] for v in ld.values()) and not any(v["rail"] for v in ld.values())
+
+
+def test_contact_offsets_from_the_training_tracks():
+    """E5's starting offsets: the support offset is the tracks' resting height above their radius; the
+    rail offset is how far the tracks come past the measured rail (zero if they never do)."""
+    from lrn.e5 import offsets_from_tracks
+    f = np.arange(30)
+    rest = [_track(f, np.stack([0.01 * f, np.full(30, y), np.full(30, 0.035)], 1))
+            for y in (0.0, 0.075, -0.08)]
+    rail, sup = offsets_from_tracks(rest, 0.1)
+    assert abs(sup - 0.005) < 1e-6 and abs(rail - 0.0075) < 1e-6        # median of 5 mm and 10 mm past
+    rail, _ = offsets_from_tracks(rest[:1], 0.1)
+    assert rail == 0.0
+
+
+def test_e4_verdicts_read_the_intervals():
+    """E4's four predictions from the paired intervals (negative: better than the reference)."""
+    from lrn.e4 import verdicts
+    ci = lambda lo, hi: {"p50_diff_ci_mm": [lo, hi]}                                       # noqa: E731
+    rows = {"v3": {"vs_constant_velocity": ci(-3.0, -1.0)},
+            "self-trained s0": {"vs_v3": ci(-1.0, 2.0)}, "self-trained s1": {"vs_v3": ci(-4.0, -0.5)},
+            "data-anchored s0": {"vs_v3": ci(-2.0, 1.0)},
+            "physics-given s0": {"vs_v3": ci(0.5, 3.0)}}
+    v = verdicts({"rows": rows})
+    assert list(v.values()) == [True, False, True, False]
