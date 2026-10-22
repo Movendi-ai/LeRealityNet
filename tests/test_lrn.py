@@ -1029,3 +1029,14 @@ def test_take_selection_by_colour_size_and_travel():
             row("rec-20260916-4", brown, (9.0, 5.0, 5.0)), row("rec-20260925-1", green, (8.0, 7.0, 7.0))]
     out = st.select(rows)
     assert out == {"egg_takes.txt": ["rec-20260916-1"], "ball_takes.txt": ["rec-20260922-1"]}
+
+
+def test_training_is_reproducible(tmp_path, monkeypatch):
+    """The same seed gives the same weights, bit for bit (CPU): a published checkpoint can be rebuilt."""
+    from lrn import train as tr
+    states = []
+    for run in ("a", "b"):
+        monkeypatch.setattr(tr, "OUT", tmp_path / run)
+        tr.train(seed=0, steps=10, batch=64, eval_every=10, device="cpu", n_train=100, n_val=50, world="v1")
+        states.append(torch.load(tmp_path / run / "models" / "learned_s0.pt", map_location="cpu")["state"])
+    assert all(torch.equal(states[0][k], states[1][k]) for k in states[0])
