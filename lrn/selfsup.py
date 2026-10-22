@@ -261,7 +261,8 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
             if hybrid:
                 net.e_group = None
         if start is not None:
-            loss = loss + anchor_l2 * sum(((p_ - s_) ** 2).sum() for p_, s_ in zip(params, start, strict=True))
+            loss = loss + anchor_l2 * sum(((p_ - s_) ** 2).sum()
+                                          for p_, s_ in zip(params, start, strict=True))
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(params, 1.0)

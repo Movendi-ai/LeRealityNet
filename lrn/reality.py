@@ -34,7 +34,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import sim
-from .sim import DT, S, SUBSTEPS, Episodes
+from .sim import DT, SUBSTEPS, Episodes, S
 
 COMPLEXITIES = (0, 1, 2, 3)
 INSTALLATION = ("x_end", "z_floor", "g", "vb", "e", "mu", "rail_w", "rail_h")

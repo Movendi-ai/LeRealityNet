@@ -73,7 +73,8 @@ def labels(t, half: float, fps: float) -> dict[int, dict]:
         w = slice(s - ff[0], s - ff[0] + H + 1)
         rail = bool((gap[w] < 0.010).any() or rev[w].any())
         vert = bool(air[w].any())
-        out[s] = {"rail": rail, "vertical": vert, "contact": rail or vert, "abrupt": bool((acc[w] > ABRUPT).any())}
+        out[s] = {"rail": rail, "vertical": vert, "contact": rail or vert,
+                  "abrupt": bool((acc[w] > ABRUPT).any())}
     return out
 
 
@@ -223,12 +224,14 @@ def run_real(root: Path, obj: str) -> dict:
         arm(f"v3 s{s}", lambda s=s: load(str(CHECKPOINTS / f"v3_s{s}.pt"), torch.device("cpu")))
 
         def v3c(s=s):
-            src = with_contacts(CHECKPOINTS / f"v3_s{s}.pt", OUT / "models" / f"v3contacts_{V['name']}_s{s}.pt")
+            src = with_contacts(CHECKPOINTS / f"v3_s{s}.pt",
+                                OUT / "models" / f"v3contacts_{V['name']}_s{s}.pt")
             net, _, rep["params"][f"v3 + contacts s{s}"] = identify(src, f"{V['name']}_{obj}_v3contacts_s{s}")
             return net
         arm(f"v3 + contacts s{s}", v3c)
     for s in SEEDS:
-        if not (OUT / "models" / f"{V['hybrid']}_s{s}.json").exists():   # still training: never score a partial model
+        # still training: never score a partial model
+        if not (OUT / "models" / f"{V['hybrid']}_s{s}.json").exists():
             print(f"{V['hybrid']}_s{s} not finished: the hybrid arms wait", flush=True)
             return rep
     for s in SEEDS:
@@ -240,19 +243,20 @@ def run_real(root: Path, obj: str) -> dict:
             return net
         arm(f"hybrid s{s}", hyb)
 
-        def hyb_anchored(s=s):
+        def hyb_anchored(s=s, hyb_path=hyb_path):
             nonlocal mix
             if mix is None:
                 mix = from_sim(simulate(2000, seed=0, world="v1"), noise=0.003, every=round(60 / tr_args[3]))
             torch.set_grad_enabled(True)
             net, _ = fine_tune(str(hyb_path), obs.seqs, steps=2000, batch=64, lr=1e-4, seed=s,
-                               tag=f"{V['name']}_{obj}_hybrid_anchored_s{s}", validate=obs.validate, every=250, mix=mix,
-                               mix_weight=1.0)
+                               tag=f"{V['name']}_{obj}_hybrid_anchored_s{s}", validate=obs.validate,
+                               every=250, mix=mix, mix_weight=1.0)
             return net
         arm(f"hybrid, data-anchored fine-tune s{s}", hyb_anchored)
     e4 = json.loads((RESULTS / f"e4_{obj}.json").read_text())
     for s in SEEDS:
-        rep["rows"][f"E4 self-trained s{s}"] = {"errors": e4["rows"][f"self-trained on the training day, s{s}"]["errors"]}
+        rep["rows"][f"E4 self-trained s{s}"] = {
+            "errors": e4["rows"][f"self-trained on the training day, s{s}"]["errors"]}
     save()
     return rep
 
@@ -268,7 +272,8 @@ def real_tables(rep: dict) -> dict:
         out[k] = split_scores(ref, e, masks)
     for s in SEEDS:                                         # predictions 3 and 4
         for t in SEEDS:
-            out[f"hybrid s{s}"][f"vs_self_s{t}"] = split_scores(E[f"E4 self-trained s{t}"], E[f"hybrid s{s}"], masks)
+            out[f"hybrid s{s}"][f"vs_self_s{t}"] = split_scores(E[f"E4 self-trained s{t}"], E[f"hybrid s{s}"],
+                                                                masks)
         out[f"hybrid, data-anchored fine-tune s{s}"]["vs_hybrid"] = split_scores(
             E[f"hybrid s{s}"], E[f"hybrid, data-anchored fine-tune s{s}"], masks)
     return out
@@ -288,9 +293,11 @@ def verdicts(sim: dict | None, real: dict) -> dict:
             hi(T[o][f"hybrid s{s}"]["abrupt"]) < 0 and lo(T[o][f"hybrid s{s}"]["rest"]) <= 0
             for o in T for s in SEEDS)
         v["3 hybrid ties or beats a self-trained model on abrupt, each object"] = all(
-            any(lo(T[o][f"hybrid s{s}"][f"vs_self_s{t}"]["abrupt"]) <= 0 for s in SEEDS for t in SEEDS) for o in T)
+            any(lo(T[o][f"hybrid s{s}"][f"vs_self_s{t}"]["abrupt"]) <= 0 for s in SEEDS for t in SEEDS)
+            for o in T)
         v["4 the anchored fine-tune beats the hybrid on abrupt"] = all(
-            hi(T[o][f"hybrid, data-anchored fine-tune s{s}"]["vs_hybrid"]["abrupt"]) < 0 for o in T for s in SEEDS)
+            hi(T[o][f"hybrid, data-anchored fine-tune s{s}"]["vs_hybrid"]["abrupt"]) < 0
+            for o in T for s in SEEDS)
         v["5 v3 + contacts beats v3 on abrupt"] = all(
             hi(T[o][f"v3 + contacts s{s}"]["abrupt"]) < 0 for o in T for s in SEEDS)
     return v
@@ -298,7 +305,8 @@ def verdicts(sim: dict | None, real: dict) -> dict:
 
 def report(publish: bool) -> None:
     n = V["name"]
-    sim = json.loads((RESULTS / f"{n}_sim.json").read_text()) if (RESULTS / f"{n}_sim.json").exists() else None
+    sim = (json.loads((RESULTS / f"{n}_sim.json").read_text()) if (RESULTS / f"{n}_sim.json").exists()
+           else None)
     real = {o: json.loads((RESULTS / f"{n}_{o}.json").read_text()) for o in ("eggs", "balls")
             if (RESULTS / f"{n}_{o}.json").exists()}
     real = {o: r for o, r in real.items() if "E4 self-trained s1" in r["rows"]}     # complete runs only
@@ -320,18 +328,21 @@ def report(publish: bool) -> None:
                      f"{ci(r['rest'])} |")
         if "frame_rate" in sim:
             L += ["", "Frame-rate check (no drift, scored on the truth, p50 mm): " + "; ".join(
-                f"{k} {r['60 Hz']:.1f} at 60 Hz, {r['30 Hz']:.1f} at 30 Hz" for k, r in sim["frame_rate"].items()) + "."]
+                f"{k} {r['60 Hz']:.1f} at 60 Hz, {r['30 Hz']:.1f} at 30 Hz"
+                for k, r in sim["frame_rate"].items()) + "."]
         L.append("")
     for o, r in real.items():
         T = real_tables(r)
         n0 = T["v3 s0"]
-        L += [f"## Real: {o} (test day 23 Sep; {n0['abrupt']['n']} abrupt and {n0['rest']['n']} other forecasts)", "",
+        L += [f"## Real: {o} (test day 23 Sep; {n0['abrupt']['n']} abrupt and "
+              f"{n0['rest']['n']} other forecasts)", "",
               "| model | abrupt p50 | vs v3 | rest p50 | vs v3 |", "|---|---|---|---|---|"]
         for k, t in T.items():
             L.append(f"| {k} | {t['abrupt']['p50_mm']:.1f} | {ci(t['abrupt'])} | {t['rest']['p50_mm']:.1f} | "
                      f"{ci(t['rest'])} |")
         L += ["", "Identified contact parameters (training day): " + "; ".join(
-            f"{k}: e rail {p['e_rail']:.2f}, e support {p['e_support']:.2f}, rail offset {p['rail_offset_mm']:.1f} mm, "
+            f"{k}: e rail {p['e_rail']:.2f}, e support {p['e_support']:.2f}, "
+            f"rail offset {p['rail_offset_mm']:.1f} mm, "
             f"support offset {p['support_offset_mm']:.1f} mm" for k, p in r["params"].items()) + ".", ""]
         L += ["Hybrid against E4's self-trained models, abrupt windows: " + "; ".join(
             f"hybrid s{s} vs self-trained s{t} {ci(T[f'hybrid s{s}'][f'vs_self_s{t}']['abrupt'])}"

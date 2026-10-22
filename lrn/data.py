@@ -53,7 +53,8 @@ class EpisodeSet:
             drift = np.empty_like(ep.pos)
             drift[:, 0] = rng.normal(0, 0.004, drift[:, 0].shape)
             for f in range(1, self.frames):
-                drift[:, f] = a * drift[:, f - 1] + np.sqrt(1 - a * a) * rng.normal(0, 0.004, drift[:, f].shape)
+                drift[:, f] = (a * drift[:, f - 1]
+                               + np.sqrt(1 - a * a) * rng.normal(0, 0.004, drift[:, f].shape))
             noisy = ep.pos + drift + rng.normal(0, 0.001, ep.pos.shape)
             self.obs = torch.from_numpy(noisy.astype(np.float32)).to(device)
             self.every, self.R = 2, 0.01 ** 2

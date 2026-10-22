@@ -51,7 +51,8 @@ def matched_set(n: int, seed: int, sub: int = SUB, white: float = WHITE, drift_s
     sc = ep.scene
     pos = ep.pos[:, WINDOW[0]:WINDOW[1]:sub]
     r = sc[:, S["hx"]]
-    on_belt = (np.abs(pos[:, :, 2] - r[:, None]) < 0.01).all(1) & (pos[:, :, 0] < sc[:, None, S["x_end"]]).all(1)
+    on_belt = ((np.abs(pos[:, :, 2] - r[:, None]) < 0.01).all(1)
+               & (pos[:, :, 0] < sc[:, None, S["x_end"]]).all(1))
     keep = (sc[:, S["shape"]] == 1) & (sc[:, S["rail_w"]] > 0) & on_belt
     pos = pos[keep]
     rng = np.random.default_rng(seed + 77)
@@ -67,7 +68,8 @@ def matched_set(n: int, seed: int, sub: int = SUB, white: float = WHITE, drift_s
     return {"truth": pos.astype(np.float32), "obs": obs.astype(np.float32), "scene": scene, "sub": sub}
 
 
-def matched_errors(pred, d: dict, kw: dict, sigma_obs: float = CENTROID_SIGMA, against: str = "obs") -> np.ndarray:
+def matched_errors(pred, d: dict, kw: dict, sigma_obs: float = CENTROID_SIGMA,
+                   against: str = "obs") -> np.ndarray:
     """All tracks at once: per track (row), the 0.5 s forecast errors (m) against the observation
     (or the truth), from every frame after 10 settling frames (NaN where there is none later)."""
     z = torch.from_numpy(d["obs"])
@@ -159,7 +161,8 @@ def ablation(rep: dict, out: Path) -> None:
         todo = [v for v in list(VARIANTS) + list(STANDARD_CUTS) if v not in abl.get(name, {})]
         if not todo:
             continue
-        pred = ConstantVelocity() if name == "constant velocity" else load(model_path(name), torch.device("cpu"))
+        pred = (ConstantVelocity() if name == "constant velocity"
+                else load(model_path(name), torch.device("cpu")))
         row = abl.setdefault(name, {})
         for v in todo:
             if v == "standard: spheres only":
@@ -264,7 +267,7 @@ def correlations(rows: dict, real_key: str = "real_p50_mm", keep=None) -> dict:
     """Spearman's rho of each synthetic score against the real one, with a 95 % bootstrap interval
     over models; keep(name, row): the models included."""
     names, seen = [], set()
-    for n in rows:                              # an exact duplicate (early stopping kept the start) counts once
+    for n in rows:                              # exact duplicates (early stopping kept the start) count once
         sig = (rows[n].get(real_key), rows[n].get("standard_v1_mm"))
         if real_key in rows[n] and (keep is None or keep(n, rows[n])) and sig not in seen:
             names.append(n)
@@ -293,7 +296,8 @@ ARMS = [("constant velocity", "baseline", lambda n: n == "constant velocity"),
         ("sim v1, 4k trajectories", "sim", lambda n: "sim4k" in n),
         ("sim v1, 1k trajectories", "sim", lambda n: "sim1k" in n),
         ("sim v1, matched sensor", "sim", lambda n: "sensor" in n),
-        ("sim, then real (fine-tuned, simulation mixed in)", "sim+real", lambda n: "real_selfsup_cotrain" in n),
+        ("sim, then real (fine-tuned, simulation mixed in)", "sim+real",
+         lambda n: "real_selfsup_cotrain" in n),
         ("sim, then real (fine-tuned)", "sim+real",
          lambda n: "real_selfsup" in n and not any(k in n for k in ("motion", "cotrain", "bias", "l2x"))),
         ("sim, then real (motion only)", "sim+real", lambda n: "real_selfsup_motion" in n),
@@ -364,7 +368,8 @@ def report(rep: dict, md_path: Path, png_path: Path) -> None:
             rv = [spearman(x[i], real[i]) for i in idx]
             d = np.array(rv) - np.array(rs)
             L.append(f"| {v} | {spearman(x, real):+.2f} | [{np.quantile(rv, 0.025):+.2f}, "
-                     f"{np.quantile(rv, 0.975):+.2f}] | [{np.quantile(d, 0.025):+.2f}, {np.quantile(d, 0.975):+.2f}] |")
+                     f"{np.quantile(rv, 0.975):+.2f}] | [{np.quantile(d, 0.025):+.2f}, "
+                     f"{np.quantile(d, 0.975):+.2f}] |")
     L += ["", "**Robustness**, models not trained on real data (rho for standard v1 / matched):", ""]
     for lab, keep in SUBSETS.items():
         cs = correlations(rows, keep=keep)
@@ -481,7 +486,8 @@ def main() -> None:
         row = {"standard_v1_mm": standard_score(pred, *std["v1"]),
                "standard_v0_mm": standard_score(pred, *std["v0"])}
         ms = matched_score(pred, tune_set, test_set)
-        row.update({"matched_p50_mm": ms["p50_mm"], "matched_p90_mm": ms["p90_mm"], "matched_tuned": ms["tuned"]})
+        row.update({"matched_p50_mm": ms["p50_mm"], "matched_p90_mm": ms["p90_mm"],
+                    "matched_tuned": ms["tuned"]})
         rs = real_score(pred, rd)
         row.update({"real_p50_mm": rs["p50_mm"], "real_p90_mm": rs["p90_mm"], "real_tuned": rs["tuned"],
                     "real_track_median_mm": rs["track_median_p50_mm"], "real_errors": rs["errors"],

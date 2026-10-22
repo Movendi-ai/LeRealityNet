@@ -21,8 +21,17 @@ import torch
 from .model import CHECKPOINTS, OUT, load
 from .selfsup import PHYS_DEFAULT
 from .take import Take
-from .tracklets import (Q_SCALE_GRID, extract, noise_kw, paired_bootstrap, sequences, split, summary,
-                        track_errors, tune)
+from .tracklets import (
+    Q_SCALE_GRID,
+    extract,
+    noise_kw,
+    paired_bootstrap,
+    sequences,
+    split,
+    summary,
+    track_errors,
+    tune,
+)
 
 SEEDS = (0, 1)
 
@@ -41,11 +50,13 @@ def main() -> None:
     ap.add_argument("--fix-g", action="store_true",
                     help="post hoc: gravity known (9.81 m/s^2) and fixed; the other 4 parameters identified")
     ap.add_argument("--set", nargs="*", default=[], metavar="NAME=VALUE",
-                    help="parameter values estimated directly (g, vb, mu, e, crr); used as they are with --no-identify")
+                    help="parameter values estimated directly (g, vb, mu, e, crr); "
+                         "used as they are with --no-identify")
     ap.add_argument("--no-identify", action="store_true", help="score the given values only")
     ap.add_argument("--name", help="results file name (out/results/<name>.json)")
     ap.add_argument("--belt-speed", type=float,
-                    help="post hoc: the belt speed measured (m/s) and fixed, with gravity; 3 parameters identified")
+                    help="post hoc: the belt speed measured (m/s) and fixed, with gravity; "
+                         "3 parameters identified")
     a = ap.parse_args()
     init = PHYS_DEFAULT.clone()
     if a.fix_g or a.belt_speed:
@@ -106,7 +117,8 @@ def main() -> None:
             r = rep["rows"][f"default_s{seed}"]
             r["vs_v3"] = paired_bootstrap([np.asarray(e) for e in rep["rows"]["v3"]["errors"]],
                                           [np.asarray(e) for e in r["errors"]])
-            print(f"given_s{seed}: p50 {r['p50_mm']:.1f} p90 {r['p90_mm']:.1f} vs v3 {r['vs_v3']['p50_diff_ci_mm']} "
+            print(f"given_s{seed}: p50 {r['p50_mm']:.1f} p90 {r['p90_mm']:.1f} "
+                  f"vs v3 {r['vs_v3']['p50_diff_ci_mm']} "
                   + " ".join(f"{n} {r[n]['p50_mm']:.1f}" for n in extra), flush=True)
             continue
         torch.set_grad_enabled(True)

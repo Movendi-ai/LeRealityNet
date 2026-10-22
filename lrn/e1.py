@@ -40,7 +40,7 @@ import torch
 from . import reality, sim
 from .model import OUT, load
 from .selfsup import Sequences, _fill
-from .sim import S, Episodes
+from .sim import Episodes, S
 from .sim2real import matched_errors
 from .tracklets import noise_kw
 
@@ -134,7 +134,8 @@ class RealityObs:
                    for q in qs) * 1e3
 
 
-def tag(arm: str, strength: float, seed: int, budget: int = N_TRAIN, n_sessions: int = len(TRAIN_SESSIONS)) -> str:
+def tag(arm: str, strength: float, seed: int, budget: int = N_TRAIN,
+        n_sessions: int = len(TRAIN_SESSIONS)) -> str:
     """E1's names; a smaller observation budget (E1b) adds _b<budget>, more installations (E1d) _i<n>."""
     return (f"e1_{arm}_st{strength:g}_s{seed}" + ("" if budget == N_TRAIN else f"_b{budget}")
             + ("" if n_sessions == len(TRAIN_SESSIONS) else f"_i{n_sessions}"))
@@ -194,7 +195,8 @@ def evaluate(net, sets: dict) -> dict:
         e = matched_errors(net, sets[name], noise_kw("q_scale", q), SIGMA_R, against="truth")
         o = matched_errors(net, sets[name], noise_kw("q_scale", q), SIGMA_R, against="obs")
         out[name] = {"truth_p50_mm": float(np.nanmedian(e)) * 1e3,
-                     "truth_p90_mm": float(np.nanquantile(e, 0.9)) * 1e3, "obs_p50_mm": float(np.nanmedian(o)) * 1e3,
+                     "truth_p90_mm": float(np.nanquantile(e, 0.9)) * 1e3,
+                     "obs_p50_mm": float(np.nanmedian(o)) * 1e3,
                      "per_track_mm": (np.nanmedian(e, axis=1) * 1e3).tolist()}
     return out
 
@@ -280,10 +282,11 @@ def report(rep: dict, md: Path, png: Path) -> None:
     for st in STRENGTHS:
         cells = [fmt(sm.get(a, {}).get(st, {}).get(k, [])) for k in ("same", "new") for a in ARMS]
         L.append(f"| {st:g} | " + " | ".join(cells) + " |")
-    L += ["", "**Against the twin** (paired over the same test trajectories: each arm's per-track median minus "
-          "the twin's, mean over seeds; the median over tracks and its 95 % bootstrap interval, mm; "
+    L += ["", "**Against the twin** (paired over the same test trajectories: each arm's per-track median "
+          "minus the twin's, mean over seeds; the median over tracks and its 95 % bootstrap interval, mm; "
           "negative: better than the twin):", "",
-          "| strength | self: same system | anchored: same system | self: new system | anchored: new system |",
+          "| strength | self: same system | anchored: same system | self: new system | "
+          "anchored: new system |",
           "|---|---|---|---|---|"]
     for st in STRENGTHS:
         cells = []
@@ -332,13 +335,15 @@ def e1d_eval() -> dict:
     e1rows = json.loads(RESULTS.read_text())["rows"]
     torch.set_grad_enabled(False)
     n = len(E1D_SESSIONS)
-    sets = {"val": observe(world(E1D_SESSIONS, N_VAL * len(TRAIN_SESSIONS) // n, E1D_STRENGTH, "val"), seed=12),
+    sets = {"val": observe(world(E1D_SESSIONS, N_VAL * len(TRAIN_SESSIONS) // n, E1D_STRENGTH, "val"),
+                           seed=12),
             "same system": observe(world(E1D_SESSIONS, E1D_TEST, E1D_STRENGTH, "test"), seed=13),
             "new system": observe(world(NEW_SESSIONS, N_TEST, E1D_STRENGTH, "test"), seed=14)}
     for arm in ("self", "oracle"):
         for seed in SEEDS:
             rep["rows"][tag(arm, E1D_STRENGTH, seed)] = e1rows[tag(arm, E1D_STRENGTH, seed)]
-            k, path = tag(arm, E1D_STRENGTH, seed, E1D_BUDGET, n), model_path(arm, E1D_STRENGTH, seed, E1D_BUDGET, n)
+            k, path = (tag(arm, E1D_STRENGTH, seed, E1D_BUDGET, n),
+                       model_path(arm, E1D_STRENGTH, seed, E1D_BUDGET, n))
             if k in rep["rows"] or not finished(arm, path):
                 continue
             rep["rows"][k] = evaluate(load(str(path), torch.device("cpu")), sets)
@@ -365,7 +370,8 @@ def nis_values(net, d: dict, q: float) -> np.ndarray:
     B, F, _ = z.shape
     sub = d.get("sub", 2)
     R = torch.full((B, 3), SIGMA_R ** 2)
-    trk = Tracker(net, z[:, :1].expand(B, T, 3).clone(), torch.from_numpy(d["scene"]), **noise_kw("q_scale", q))
+    trk = Tracker(net, z[:, :1].expand(B, T, 3).clone(), torch.from_numpy(d["scene"]),
+                  **noise_kw("q_scale", q))
     trk.reset(torch.arange(B), z[:, 0], R)
     seen = torch.ones(B, dtype=torch.bool)
     out = []
@@ -490,8 +496,10 @@ def e1b_report(rep: dict, md: Path, png: Path) -> dict:
     L += ["", "**Decision rule** (set before the runs; both halves must hold):", "",
           f"- crossover budget (the smallest budget where self-training is better with the interval below "
           f"zero): strength 0: {verdict[0.0]}, strength 1.5: {verdict[1.5]} trajectories per installation;",
-          f"- 1. the twin wins at small budgets and self-training takes over: **{'holds' if part1 else 'fails'}**;",
-          f"- 2. the crossover budget is smaller at strength 1.5 than at 0: **{'holds' if part2 else 'fails'}**."]
+          f"- 1. the twin wins at small budgets and self-training takes over: "
+          f"**{'holds' if part1 else 'fails'}**;",
+          f"- 2. the crossover budget is smaller at strength 1.5 than at 0: "
+          f"**{'holds' if part2 else 'fails'}**."]
     md.write_text("\n".join(L) + "\n")
     import matplotlib
     matplotlib.use("Agg")
@@ -521,7 +529,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--publish", action="store_true")
     ap.add_argument("--steps", type=int, help="override the arm's steps (smoke tests)")
-    ap.add_argument("--budget", type=int, default=N_TRAIN, help="observed trajectories per session (E1b, E1d)")
+    ap.add_argument("--budget", type=int, default=N_TRAIN,
+                    help="observed trajectories per session (E1b, E1d)")
     ap.add_argument("--sessions", type=int, default=len(TRAIN_SESSIONS), help="training installations (E1d)")
     a = ap.parse_args()
     if a.cmd == "queue":

@@ -123,7 +123,8 @@ def extract(take: Take, name: str, obs_net=None, link: Linking = BENCHMARK) -> l
         if m.sum() >= MIN_POINTS:
             P = take.to_model(fr.xyz[m])
             C = fr.cam[m]
-            groups = [g for g in cluster(P, radius=0.02, min_points=MIN_POINTS) if single_object(P[g], link.max_top)]
+            groups = [g for g in cluster(P, radius=0.02, min_points=MIN_POINTS)
+                      if single_object(P[g], link.max_top)]
             centres = (learned_centres(obs_net, [(P[g], C[g]) for g in groups], cams, rng)
                        if obs_net is not None and groups else [P[g].mean(0) for g in groups])
             for g, c in zip(groups, centres, strict=True):
@@ -316,7 +317,8 @@ def main() -> None:
     ap.add_argument("--motion-only", action="store_true",
                     help="fine-tune only the acceleration output (sigma and memory frozen)")
     ap.add_argument("--mode", choices=("all", "motion", "bias"), default="all",
-                    help="which weights fine-tuning may change (E2): all, the acceleration rows, the output biases")
+                    help="which weights fine-tuning may change (E2): all, the acceleration rows, "
+                         "the output biases")
     ap.add_argument("--anchor-l2", type=float, default=0.0, help="L2 anchor to v3's weights (E2)")
     ap.add_argument("--select-tuned", action="store_true",
                     help="early stopping scores each candidate at its best noise scale (the E2 rerun)")
@@ -432,7 +434,8 @@ def main() -> None:
             models[row], kws[row], obs[row] = pred, noise_kw(key, best), so
             tuned[row] = {"key": f"sigma_obs {so * 1e3:g} mm, {key}", "value": best,
                           "train_p50_mm": {f"{k[0]}|{k[1]}": v for k, v in scores.items()}}
-            print(f"{row}: sigma_obs {so}, {key} {best} ({scores[(so, best)]:.1f} mm on training)", flush=True)
+            print(f"{row}: sigma_obs {so}, {key} {best} ({scores[(so, best)]:.1f} mm on training)",
+                  flush=True)
     errs = {n: track_errors(test_tracks, frames_of, p, kws[n], *args, obs[n]) for n, p in models.items()}
     res = {n: summary(e) for n, e in errs.items()}
     for n in models:
@@ -477,7 +480,8 @@ class RealData:
     out-of-session take are never read): the fit takes' tracks as self-supervised sequences, and a
     validation score on the other training takes (every third, as in the fine-tuning runs)."""
 
-    def __init__(self, takes: str | Path, shape: str = "sphere", q_scale: float = 8.0, n_fit: int | None = None):
+    def __init__(self, takes: str | Path, shape: str = "sphere", q_scale: float = 8.0,
+                 n_fit: int | None = None):
         root = Path(takes)
         names = sorted(d.name for d in root.iterdir() if (d / "index.json").exists())
         train, _ = split(names)
@@ -592,7 +596,7 @@ def save_rerun(path: str | Path, out: str | Path, q_scale: float = 8.0) -> None:
             if len(past) > 1:
                 rr.log(f"{base}/measured", rr.LineStrips3D([past], colors=[(250, 250, 250)], radii=0.003))
             r = float(np.mean(tr.extent))
-            alpha = 64 if run["observed"][i] else 25       # 75 % transparent when observed, 90 % when predicted
+            alpha = 64 if run["observed"][i] else 25       # 75 % transparent if observed, 90 % if predicted
             rr.log(f"{base}/belief", rr.Ellipsoids3D(centers=[run["belief"][i]], half_sizes=[(r, r, r)],
                                                      colors=[col + (alpha,)], fill_mode="solid"))
             rr.log(f"{base}/forecast", rr.LineStrips3D([run["forecast"][i]], colors=[col], radii=0.006))

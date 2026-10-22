@@ -164,7 +164,7 @@ def load(path: str | Path, device: torch.device) -> nn.Module:
                         contacts=ck.get("contacts", False),
                         contact_rest=ck.get("contact_rest", False)).to(device)
         net.load_state_dict(ck["state"])
-        if "e_table" in ck:                                # E5: identified contact parameters per installation
+        if "e_table" in ck:                                # E5: identified per-installation contact params
             net.e_table = ck["e_table"].to(device)
         if "h0_table" in ck:                               # E2b: per-installation starting memories
             net.h0_table = ck["h0_table"].to(device)

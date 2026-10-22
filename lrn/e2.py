@@ -137,15 +137,18 @@ def evaluate_memory(net, sets: dict) -> dict:
     from zero (the twin)."""
     from .tracklets import noise_kw as nk
     groups = {"val": torch.arange(len(e1.TRAIN_SESSIONS)).repeat_interleave(e1.N_VAL),
-              "same system": torch.arange(len(e1.TRAIN_SESSIONS)).repeat_interleave(e1.N_TEST), "new system": None}
+              "same system": torch.arange(len(e1.TRAIN_SESSIONS)).repeat_interleave(e1.N_TEST),
+              "new system": None}
     net.h0_group = groups["val"]
-    scores = {g: float(np.nanmedian(matched_errors(net, sets["val"], nk("q_scale", g), e1.SIGMA_R))) for g in e1.Q_GRID}
+    scores = {g: float(np.nanmedian(matched_errors(net, sets["val"], nk("q_scale", g), e1.SIGMA_R)))
+              for g in e1.Q_GRID}
     q = min(scores, key=scores.get)
     out = {"q_scale": q}
     for name in ("same system", "new system"):
         net.h0_group = groups[name]
         e = matched_errors(net, sets[name], nk("q_scale", q), e1.SIGMA_R, against="truth")
-        out[name] = {"truth_p50_mm": float(np.nanmedian(e)) * 1e3, "truth_p90_mm": float(np.nanquantile(e, 0.9)) * 1e3,
+        out[name] = {"truth_p50_mm": float(np.nanmedian(e)) * 1e3,
+                     "truth_p90_mm": float(np.nanquantile(e, 0.9)) * 1e3,
                      "per_track_mm": (np.nanmedian(e, axis=1) * 1e3).tolist()}
     return out
 
@@ -201,7 +204,7 @@ def report(rep: dict, md: Path) -> dict:
         same = np.mean([r["same system"]["truth_p50_mm"] for r in rows])
         new = np.mean([r["new system"]["truth_p50_mm"] for r in rows])
         ds, dn = paired(rep, arm, "same system"), paired(rep, arm, "new system")
-        c = lambda d: "-" if arm == "frozen" else f"{d[0]:+.1f} [{d[1]:+.1f}, {d[2]:+.1f}]"   # noqa: E731
+        c = lambda d, arm=arm: "-" if arm == "frozen" else f"{d[0]:+.1f} [{d[1]:+.1f}, {d[2]:+.1f}]"   # noqa: E731
         L.append(f"| {arm} | {same:.1f} | {c(ds)} | {new:.1f} | {c(dn)} |")
         if winner is None and arm in LADDER[1:] and ds[2] < 0 and dn[1] <= 0:
             winner = arm

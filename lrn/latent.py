@@ -120,7 +120,8 @@ class LatentNet(nn.Module):
         sim_row = (g < 0).to(scene.device)                    # group -1: a simulated row, the scene's truth
         t = self.e_table[g.clamp(min=0)].to(scene.device)
         e_sc = scene[:, S["e"]]
-        return (torch.where(sim_row, e_sc, torch.sigmoid(t[:, 0])), torch.where(sim_row, e_sc, torch.sigmoid(t[:, 1])),
+        return (torch.where(sim_row, e_sc, torch.sigmoid(t[:, 0])),
+                torch.where(sim_row, e_sc, torch.sigmoid(t[:, 1])),
                 torch.where(sim_row, z, 0.01 * t[:, 2]), torch.where(sim_row, z, 0.01 * t[:, 3]))
 
     def init_latent(self, n: int, device) -> torch.Tensor:

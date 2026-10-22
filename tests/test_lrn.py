@@ -645,7 +645,8 @@ def test_e1_observation_and_evaluation():
     from lrn.model import load
     ep = e1.concat([reality.simulate(40, 3, s, seed=s, strength=1.0) for s in (0, 1)])
     d = e1.observe(ep, seed=0)
-    assert d["obs"].shape == (80, 90, 3) and d["seqs"].seen[:, ::2].all() and not d["seqs"].seen[:, 1::2].any()
+    assert (d["obs"].shape == (80, 90, 3) and d["seqs"].seen[:, ::2].all()
+            and not d["seqs"].seen[:, 1::2].any())
     assert (d["scene"][:, sim.S["g"]] == 0).all()                   # the physics stays hidden
     sets = {"val": d, "same system": d, "new system": d}
     r = e1.evaluate(load("checkpoints/v3/v3_s0.pt", CPU), sets)
@@ -667,7 +668,8 @@ def test_rig_params_from_the_templates(tmp_path):
     est = rp.estimate(tmp_path)
     assert abs(est["vb"][0] - 0.2) < 1e-9 and abs(est["e_belt_0.2m"][0] - 0.5) < 1e-9
     assert abs(est["e"][0] - 0.25) < 1e-9
-    assert abs(est["crr"][0] - np.tan(np.radians(1.0))) < 1e-9 and abs(est["mu"][0] - np.tan(np.radians(20))) < 1e-9
+    assert (abs(est["crr"][0] - np.tan(np.radians(1.0))) < 1e-9
+            and abs(est["mu"][0] - np.tan(np.radians(20))) < 1e-9)
 
 
 class _Contacts:

@@ -73,7 +73,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
         ep_tr = sim.simulate(5 * n_train, seed=0, kick_frac=train_kicks, mu_range=(mu_min, 0.8), world=world)
         keep = np.flatnonzero((ep_tr.scene[:, sim.S["shape"]] == 1) & (ep_tr.scene[:, sim.S["rail_w"]] > 0))
         keep = keep[:n_train]
-        ep_tr = sim.Episodes(**{k: (v[keep] if isinstance(v, np.ndarray) else v) for k, v in vars(ep_tr).items()})
+        ep_tr = sim.Episodes(**{k: (v[keep] if isinstance(v, np.ndarray) else v)
+                                for k, v in vars(ep_tr).items()})
         print(f"training scenes: {len(keep)} spheres between rails", flush=True)
     tr = EpisodeSet(ep_tr, dev, sensor=sensor)
     vs = EpisodeSet(val_episodes if val_episodes is not None else sim.simulate(n_val, seed=1, world=world),
@@ -156,7 +157,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             print(f"[{name}] step {step:6d} loss {loss.item():8.3f} val p50 h8 {p8 * 1e3:6.2f} "
                   f"h30 {p30 * 1e3:6.2f} mm" + (f", real {point['real_val_p50_mm']:.1f} mm" if rd else "")
                   + f" ({time.time() - t1:.0f} s)", flush=True)
-            meta = {"g_given": g_given, "physics_given": physics_given, "contacts": contacts, "contact_rest": contact_rest, "width": width, "arch": arch,
+            meta = {"g_given": g_given, "physics_given": physics_given, "contacts": contacts,
+                    "contact_rest": contact_rest, "width": width, "arch": arch,
                     "actions": actions, "latent": latent,
                     "world_v1": world_v1, "shape_blind": shape_blind, "hist_len": hist_len,
                     "fit_inputs": getattr(net, "fit_inputs", False), "residual": residual}
@@ -222,7 +224,8 @@ def main() -> None:
     ap.add_argument("--shape-blind", action="store_true",
                     help="world v1 without telling the model each body's shape "
                          "(the ablation; rails still given)")
-    ap.add_argument("--real", help="a directory of recorded takes: also train on its training takes (no truth)")
+    ap.add_argument("--real",
+                    help="a directory of recorded takes: also train on its training takes (no truth)")
     ap.add_argument("--real-weight", type=float, default=0.5)
     ap.add_argument("--real-takes", type=int, help="use only the first n real fit takes (learning curve)")
     ap.add_argument("--sim-weight", type=float, default=1.0, help="0: train on the real takes only")
@@ -231,7 +234,8 @@ def main() -> None:
     ap.add_argument("--scenes", default="all", choices=("all", "spheres-rails"),
                     help="spheres-rails: train only on the deployment's scenes (spheres between rails)")
     ap.add_argument("--physics-given", action="store_true",
-                    help="the model reads the physical parameters (g, belt speed, friction, restitution, crr)")
+                    help="the model reads the physical parameters "
+                         "(g, belt speed, friction, restitution, crr)")
     ap.add_argument("--contacts", action="store_true",
                     help="E5, the hybrid: rail and support contacts applied explicitly in the filter")
     ap.add_argument("--contact-rest", action="store_true",
