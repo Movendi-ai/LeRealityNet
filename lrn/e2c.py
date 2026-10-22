@@ -142,9 +142,10 @@ def run() -> dict:
     return rep
 
 
-def report(rep: dict, md: Path) -> dict:
-    e1rows = json.loads(e1.RESULTS.read_text())["rows"]
-    e2f = json.loads((OUT / "results" / "e2f.json").read_text())["rows"]
+def report(rep: dict, md: Path, e1rows: dict | None = None, e2f: dict | None = None) -> dict:
+    """e1rows, e2f: E1's and the E2 rerun's result rows (default: read from out/results)."""
+    e1rows = e1rows or json.loads(e1.RESULTS.read_text())["rows"]
+    e2f = e2f or json.loads((OUT / "results" / "e2f.json").read_text())["rows"]
     ref = {s: e1rows[e1.tag("twin", STRENGTH, s)] for s in SEEDS}
     rng = np.random.default_rng(0)
 

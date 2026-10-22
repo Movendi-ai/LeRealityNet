@@ -314,7 +314,7 @@ def arm_of(name: str) -> str:
     return next((a for a, _, f in ARMS if f(name)), "other")
 
 
-def report(rep: dict, md_path: Path, png_path: Path) -> None:
+def report(rep: dict, md_path: Path, png_path: Path | None) -> None:
     """The table by arm (real test p50 / p90, paired bootstrap against v3 seed 0, out of session,
     both synthetic scores), the rank correlations, and the scatter plots."""
     from .tracklets import paired_bootstrap
@@ -386,6 +386,8 @@ def report(rep: dict, md_path: Path, png_path: Path) -> None:
              f"{min(lo['standard_v1_mm']):+.2f} to {max(lo['standard_v1_mm']):+.2f}, matched "
              f"{min(lo['matched_p50_mm']):+.2f} to {max(lo['matched_p50_mm']):+.2f}")
     md_path.write_text("\n".join(L) + "\n")
+    if png_path is None:      # the table only: the figure needs the optional "plots" extra
+        return
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

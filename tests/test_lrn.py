@@ -894,15 +894,16 @@ def test_published_tables_regenerate_from_the_published_results(tmp_path):
             "results_hypotheses.md": hypotheses.results_md(res("hypotheses.json"))}
     for name in ("real_takes", "real_takes_cotrain", "real_takes_filter_noise", "real_takes_obs_noise"):
         text[f"results_{name}.md"] = tracklets.results_md(res(f"{name}.json"))
-    reports = [("results_e1.md", lambda md: e1.report(res("e1.json"), md, tmp_path / "e1.png")),
+    reports = [("results_e1.md", lambda md: e1.report(res("e1.json"), md, None)),
                ("results_e2.md", lambda md: e2.report(res("e2.json"), md, fixed=False)),
                ("results_e2_fixed.md", lambda md: e2.report(res("e2f.json"), md, fixed=True)),
-               ("results_e2c.md", lambda md: e2c.report(res("e2c.json"), md)),
-               ("results_e3.md", lambda md: e3.report(res("e3.json"), md, tmp_path / "e3.png")),
+               ("results_e2c.md", lambda md: e2c.report(res("e2c.json"), md, res("e1.json")["rows"],
+                                                        res("e2f.json")["rows"])),
+               ("results_e3.md", lambda md: e3.report(res("e3.json"), md, None)),
                ("results_e4_balls.md", lambda md: e4.report(res("e4_balls.json"), md)),
                ("results_e4_eggs.md", lambda md: e4.report(res("e4_eggs.json"), md)),
                ("results_sim2real.md",
-                lambda md: sim2real.report(res("sim2real.json"), md, tmp_path / "sim2real.png"))]
+                lambda md: sim2real.report(res("sim2real.json"), md, None))]
     for name, make in reports:
         make(tmp_path / name)
         text[name] = (tmp_path / name).read_text()
@@ -941,8 +942,7 @@ def test_experiment_tables_regenerate_from_the_published_results(tmp_path, monke
 
     from lrn import e1, e5
     root = Path(__file__).resolve().parent.parent
-    e1.e1b_report(json.loads((root / "results" / "e1b.json").read_text()), tmp_path / "results_e1b.md",
-                  tmp_path / "e1b.png")
+    e1.e1b_report(json.loads((root / "results" / "e1b.json").read_text()), tmp_path / "results_e1b.md", None)
     for f in ("e5_sim", "e5b_sim", "e5_balls", "e5_eggs", "e5b_balls", "e5b_eggs"):
         shutil.copy(root / "results" / f"{f}.json", tmp_path / f"{f}.json")
     monkeypatch.setattr(e5, "RESULTS", tmp_path)
