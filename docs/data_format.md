@@ -58,7 +58,7 @@ inferred from the data, to be confirmed:
 |---|---|---|
 | 0 | static, low confidence, everywhere | unknown |
 | 1 | static, z ~ 0, the brightest surface | belt |
-| 2 | moves along the belt | **object** (`OBJECT_LABELS`) |
+| 2 | moves along the belt; also an operator's hands | **object** (`OBJECT_LABELS`); hands and touching objects are filtered out by shape (`lrn/tracklets.py`, `single_object`) |
 | 3 | static, up to 16 cm | structure |
 | 4 | static, up to 20 cm (rails and frame) | structure |
 
