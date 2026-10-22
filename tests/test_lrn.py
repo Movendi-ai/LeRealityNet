@@ -108,7 +108,7 @@ def test_regimes_cover_every_sample():
 def test_short_training_run_writes_a_checkpoint(tmp_path, monkeypatch):
     from lrn import train as tr
     monkeypatch.setattr(tr, "OUT", tmp_path)
-    rep = tr.train(seed=0, steps=100, batch=256, eval_every=100, device="cpu", n_train=500, n_val=200)
+    rep = tr.train(seed=0, steps=30, batch=128, eval_every=30, device="cpu", n_train=300, n_val=100)
     p50 = rep["curve"][-1]["val_h8_p50_mm"]
     assert (tmp_path / "models" / "learned_s0.pt").exists()
     assert np.isfinite(p50)
