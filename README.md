@@ -473,4 +473,4 @@ If LeRealityNet is useful in your work, please cite it. GitHub's "Cite this repo
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

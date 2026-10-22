@@ -32,7 +32,7 @@ physics as input unless the row is labelled as a ceiling; train on the train spl
 
 ## License
 
-By contributing you agree that your contributions are licensed under the MIT License of this
-repository.
+Contributions are licensed under the project's [Apache License 2.0](LICENSE): what you submit is
+under the same licence, including its patent grant (section 5).
 
 Thanks!

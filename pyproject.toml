@@ -6,8 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "lerealitynet"
 version = "0.3.1"
 description = "LeRealityNet: a minimal, reproducible testbed for reality models (package lrn)"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["numpy", "torch"]

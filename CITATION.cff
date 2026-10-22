@@ -12,7 +12,7 @@ authors:
   - name: "Movendi"
   - family-names: "Leroy"
     given-names: "Luc"
-license: MIT
+license: Apache-2.0
 repository-code: "https://github.com/Movendi-ai/LeRealityNet"
 version: "0.3.1"
 keywords:
