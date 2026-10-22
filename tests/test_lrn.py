@@ -1040,3 +1040,10 @@ def test_training_is_reproducible(tmp_path, monkeypatch):
         tr.train(seed=0, steps=10, batch=64, eval_every=10, device="cpu", n_train=100, n_val=50, world="v1")
         states.append(torch.load(tmp_path / run / "models" / "learned_s0.pt", map_location="cpu")["state"])
     assert all(torch.equal(states[0][k], states[1][k]) for k in states[0])
+
+
+def test_package_lists_its_harnesses():
+    """python -m lrn lists every runnable harness with a one-sentence description."""
+    from lrn.__main__ import harnesses
+    rows = dict(harnesses())
+    assert {"train", "gate", "loop", "e5", "tracklets"} <= set(rows) and all(rows.values())
