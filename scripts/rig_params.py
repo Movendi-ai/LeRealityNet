@@ -88,7 +88,8 @@ def main() -> None:
         label = names.get(k) or f"restitution on the belt, dropped from {k.removeprefix('e_belt_')}"
         print(f"{label}: {text}")
     given = ["g=9.81"] + [f"{k}={est[k][0]:.3f}" for k in ("vb", "mu", "e", "crr") if k in est]
-    print("\nfor the physics-given model:\n  python -m lrn.e2c_real TAKES --set " + " ".join(given) + " --no-identify")
+    print("\nfor the physics-given model:\n  python -m lrn.e2c_real TAKES --set " + " ".join(given)
+          + " --no-identify")
 
 
 if __name__ == "__main__":

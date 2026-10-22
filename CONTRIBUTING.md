@@ -10,7 +10,7 @@ bug reports, clearer docs.
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test,viz]"
 pytest -q            # must pass
-ruff check lrn tests examples
+ruff check lrn tests examples scripts
 ```
 
 ## Ground rules
