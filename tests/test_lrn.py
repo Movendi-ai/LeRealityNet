@@ -777,7 +777,7 @@ def test_docs_links_and_paths_resolve():
                 missing.append(f"{f}: {t}")
         quoted = r"`((?:lrn|docs|scripts|tests|examples|results|checkpoints)/[^`\s*<>{}]+)`"
         for t in re.findall(quoted, text):
-            t = t.rstrip(".,;:")
+            t = t.split("::")[0].rstrip(".,;:")                 # a pytest node id names its file
             if not (root / t).exists() and not (here / t).exists():
                 missing.append(f"{f}: `{t}`")
     assert not missing, missing
