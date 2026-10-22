@@ -308,7 +308,7 @@ def main() -> None:
     t0 = time.time()
     ep_tr = sim.simulate(a.n_train, seed=0, mu_range=(a.mu_min, 0.8))
     d = from_sim(ep_tr, every=a.every, seed=0)
-    ss, ss_path = fine_tune(a.init, d, steps=a.steps, seed=a.seed, tag=f"selfsup_slip{sfx}")
+    _, ss_path = fine_tune(a.init, d, steps=a.steps, seed=a.seed, tag=f"selfsup_slip{sfx}")
     # the reference: the same trajectories with their truth (lrn/train.py's objective, same steps)
     rep_sup = supervised(seed=a.seed, steps=a.steps, lr=5e-4, init=a.init, mu_min=a.mu_min,
                          n_train=a.n_train, tag=f"supervised_slip{sfx}")

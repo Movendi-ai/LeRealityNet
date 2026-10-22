@@ -35,7 +35,6 @@ from .tracklets import Q_SCALE_GRID, SIGMA_A_GRID, noise_kw
 
 FPS = 30
 SUB = 2                        # model steps per camera frame (60 Hz model, 30 fps camera)
-HORIZON = 15                   # camera frames: 0.5 s
 WINDOW = (60, 180)             # model frames used: the body has landed and rolls
 WHITE, DRIFT, TAU = 0.001, 0.004, 1.0     # m, m, s: the matched sensor
 

@@ -19,7 +19,6 @@ correlated); without one the observation noise is added in quadrature.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Protocol
 
 import torch
@@ -39,10 +38,6 @@ def n_in(hist_len: int) -> int:
 
 
 N_IN = n_in(8)
-
-AccelFn = Callable[[torch.Tensor, torch.Tensor, torch.Tensor],
-                   tuple[torch.Tensor, torch.Tensor | None]]
-
 
 class Predictor(Protocol):
     name: str
