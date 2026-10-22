@@ -413,7 +413,7 @@ No pipeline confirmed a track on support clutter.
 
 ## Real takes: the first recording (24 Sep 2026)
 
-**What.** `lrn/take.py` reads recordings in the format our partners receive and contribute
+**What.** `lrn/take.py` reads recordings in the format of Movendi's multi-camera capture pipeline
 (`movendi-cloudtake-1`, `docs/data_format.md`). Each take holds fused clouds from four calibrated
 stereo cameras at 30 fps, in the belt frame, with per-point labels. The first take is 8.6 s long,
 with one green object of about 7 cm crossing the belt in 2.5 s (first taken for a box; it is a
