@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Licence: Apache-2.0** (with NOTICE), replacing MIT.
+- **Code health:** lint clean for CI (`ruff check lrn tests examples scripts`); scripts take the
+  takes directory as an argument; tests for E5's contact layer (rail reflection, a resting ball rests,
+  gradients to the identified parameters) and for the docs (every relative link and quoted path
+  resolves); README file tables cover every module, Limits updated with the real-take results.
+- **E5 / E5b** (`lrn/e5.py`, `docs/results_e5.md`, `docs/results_e5b.md`, `scripts/contact_error_split.py`,
+  `docs/results_contact_split.md`): the real-take error sits in windows with an abrupt change; a hybrid
+  process model that applies rail and support contacts explicitly in the filter (restitution and
+  offsets identified per installation from unlabelled observations, `train --contacts --contact-rest`)
+  halves that error for the balls but not for the elongated eggs.
+
 - **E4** (`lrn/e4.py`, `docs/results_e4_eggs.md`, `docs/results_e4_balls.md`, `scripts/select_takes.py`):
   real data from other days, split by day, and a new object found on the store by colour and shape
   (brown, egg-shaped). On clean single-object tracks v3 ties constant velocity for both objects; the
