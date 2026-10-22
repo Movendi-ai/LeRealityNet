@@ -998,3 +998,23 @@ def test_examples_run():
     for ex in sorted((root / "examples").glob("*.py")):
         r = subprocess.run([sys.executable, str(ex)], cwd=root, capture_output=True, text=True, timeout=300)
         assert r.returncode == 0, (ex.name, r.stderr[-2000:])
+
+
+def test_take_selection_by_colour_size_and_travel():
+    """scripts/select_takes.py, which fixed E4's and E5's data: brown and small is an egg, green is a
+    ball, too few frames, too little travel or too big is neither, and the 25 Sep ball takes stay out."""
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "scripts" / "select_takes.py"
+    spec = importlib.util.spec_from_file_location("select_takes", path)
+    st = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(st)
+    row = lambda take, rgb, ext=(6.0, 5.0, 5.0), frames=120, travel=0.4: {          # noqa: E731
+        "take": take, "rgb_median": rgb, "extent_cm": list(ext), "object_frames": frames,
+        "travel_x_m": travel}
+    brown, green = [150, 100, 60], [80, 160, 70]
+    rows = [row("rec-20260916-1", brown), row("rec-20260922-1", green, (8.0, 7.0, 7.0)),
+            row("rec-20260916-2", brown, frames=60), row("rec-20260916-3", brown, travel=0.1),
+            row("rec-20260916-4", brown, (9.0, 5.0, 5.0)), row("rec-20260925-1", green, (8.0, 7.0, 7.0))]
+    out = st.select(rows)
+    assert out == {"egg_takes.txt": ["rec-20260916-1"], "ball_takes.txt": ["rec-20260922-1"]}
