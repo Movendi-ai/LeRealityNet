@@ -875,3 +875,36 @@ def test_version_is_the_same_everywhere():
     project = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
     cff = re.search(r'^version: "([^"]+)"', (root / "CITATION.cff").read_text(), re.M).group(1)
     assert lrn.__version__ == project == cff
+
+
+def test_published_tables_regenerate_from_the_published_results(tmp_path):
+    """docs/results*.md are generated, never edited by hand: each table below is rebuilt from its
+    results/*.json by the harness's own report code and must match the published one exactly."""
+    import json
+    from pathlib import Path
+
+    from lrn import e1, e2, e2c, e3, e4, gate, hypotheses, loop, multi, sim2real, tracklets
+    root = Path(__file__).resolve().parent.parent
+    res = lambda n: json.loads((root / "results" / n).read_text())                          # noqa: E731
+    text = {"results.md": gate.results_md(res("gate.json")),
+            "results_gate_v1.md": gate.results_md(res("gate_v1.json")),
+            "results_loop.md": loop.results_md(res("loop.json")),
+            "results_loop_v1.md": loop.results_md(res("loop_v1.json")),
+            "results_multi.md": multi.results_md(res("multi.json")),
+            "results_hypotheses.md": hypotheses.results_md(res("hypotheses.json"))}
+    for name in ("real_takes", "real_takes_cotrain", "real_takes_filter_noise", "real_takes_obs_noise"):
+        text[f"results_{name}.md"] = tracklets.results_md(res(f"{name}.json"))
+    reports = [("results_e1.md", lambda md: e1.report(res("e1.json"), md, tmp_path / "e1.png")),
+               ("results_e2.md", lambda md: e2.report(res("e2.json"), md, fixed=False)),
+               ("results_e2_fixed.md", lambda md: e2.report(res("e2f.json"), md, fixed=True)),
+               ("results_e2c.md", lambda md: e2c.report(res("e2c.json"), md)),
+               ("results_e3.md", lambda md: e3.report(res("e3.json"), md, tmp_path / "e3.png")),
+               ("results_e4_balls.md", lambda md: e4.report(res("e4_balls.json"), md)),
+               ("results_e4_eggs.md", lambda md: e4.report(res("e4_eggs.json"), md)),
+               ("results_sim2real.md",
+                lambda md: sim2real.report(res("sim2real.json"), md, tmp_path / "sim2real.png"))]
+    for name, make in reports:
+        make(tmp_path / name)
+        text[name] = (tmp_path / name).read_text()
+    stale = [n for n, t in text.items() if t != (root / "docs" / n).read_text()]
+    assert not stale, stale
