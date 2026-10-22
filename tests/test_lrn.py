@@ -846,6 +846,17 @@ def test_e4_verdicts_read_the_intervals():
     assert list(v.values()) == [True, False, True, False]
 
 
+
+def test_e4_belt_speed_is_the_median_track_speed():
+    """E4's belt speed, estimated from a day's tracks: the median over tracks of each track's median
+    forward speed, gaps in a track accounted for."""
+    from lrn.e4 import belt_speed
+    f = np.r_[0:20, 25:40]
+    tracks = [_track(f, np.stack([v * f / 30, np.zeros(len(f)), np.full(len(f), 0.03)], 1))
+              for v in (0.15, 0.17, 0.30)]
+    assert abs(belt_speed(tracks, 30.0) - 0.17) < 1e-6
+
+
 def test_identified_contact_table_round_trips(tmp_path, monkeypatch):
     """E5's identification (fine_tune mode "contact"): only the per-installation contact table is
     trained, every weight stays frozen, and the saved checkpoint loads with the table and the contact
