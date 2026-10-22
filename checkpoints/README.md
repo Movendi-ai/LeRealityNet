@@ -16,4 +16,6 @@ no models of your own in `out/models/`.
 
 To rebuild a process model, use the command in the README's "Train it" (for example
 `python -m lrn.train --seed 0 --world v1` for `v3/v3_s0.pt`). Training is deterministic on a CPU for
-a given seed (`tests/test_lrn.py::test_training_is_reproducible`).
+a given seed (`tests/test_lrn.py::test_training_is_reproducible`): retrained on 22 Oct 2026 with that
+command (macOS, Apple silicon, torch 2.14), `v3_s0` came out with bit-identical weights, the same
+validation curve and the same kept step (19,500) as the shipped file trained in September.

@@ -14,6 +14,8 @@
   every doc link and quoted path resolves, and **all 31 generated tables in `docs/` (of 33; the other two are written analyses) rebuilt
   from `results/*.json` must match exactly**; the reports' figures are optional so this runs without
   matplotlib.
+- **The release rebuilds bit for bit:** `v3_s0` retrained from its seed with today's code has
+  identical weights and validation curve to the shipped checkpoint (`checkpoints/README.md`).
 - **Harnesses:** each builds its table with `results_md(rep)` from the JSON alone; `paired_bootstrap`
   4-5x faster with bit-identical results; `python -m lrn` lists every harness; `results_attend.md`
   regenerated (rows identical, header updated); E5's raw results in `results/`.
