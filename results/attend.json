@@ -1,6 +1,6 @@
 {
  "harness": "lrn.attend",
- "date": "2026-09-24T12:00",
+ "date": "2026-10-22T00:03",
  "train_scenes": 150,
  "test_scenes": 50,
  "steps": 4000,
@@ -129,5 +129,8 @@
    "correct_after_push": 1.0,
    "covered_after_push": 1.0
   }
- ]
+ ],
+ "world": "v0",
+ "process": "checkpoints/v2.1/learned_s0.pt",
+ "measure": "PointObsNet"
 }

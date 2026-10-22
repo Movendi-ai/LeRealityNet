@@ -912,8 +912,7 @@ def test_published_tables_regenerate_from_the_published_results(tmp_path):
 
 
 def test_more_published_tables_regenerate_from_the_published_results():
-    """The same for the harnesses whose table is built by a `results_md(rep)` of their own. Not here:
-    docs/results_attend.md, written by an older lrn.attend (its json lacks process / measure)."""
+    """The same for the harnesses whose table is built by a `results_md(rep)` of their own."""
     import json
     from pathlib import Path
 
@@ -926,6 +925,7 @@ def test_more_published_tables_regenerate_from_the_published_results():
             "results_states_v1.md": states.results_md(res("states_v1.json")),
             "results_pointenc.md": pointenc.results_md(res("pointenc.json")),
             "results_objects.md": objects.results_md(res("objects.json")),
+            "results_attend.md": attend.results_md(res("attend.json")),
             "results_attend_v1.md": attend.results_md(res("attend_v1.json")),
             "results_selfsup.md": selfsup.results_md(res("selfsup.json")),
             "results_selfsup_s1.md": selfsup.results_md(res("selfsup_s1.json"))}
@@ -976,3 +976,14 @@ def test_paired_bootstrap_matches_concatenating_each_resample():
         q = lambda d: [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]      # noqa: E731
         return {"p50_diff_ci_mm": q(d50), "p90_diff_ci_mm": q(d90)}
     assert paired_bootstrap(a, b, n=300) == naive(a, b)
+
+
+def test_published_files_hold_no_local_paths():
+    """Nothing published (results, docs, checkpoints' metadata, code) records a path on someone's machine."""
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    hits = subprocess.run(["git", "grep", "-lIE", r"(/Users/|/home/)[A-Za-z]", "--", "results", "docs", "lrn",
+                           "scripts", "examples", "checkpoints", "README.md"],
+                          cwd=root, capture_output=True, text=True).stdout.split()
+    assert not hits, hits

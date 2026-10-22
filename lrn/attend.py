@@ -517,7 +517,9 @@ def main() -> None:
                                                        f"{k_} {v}" for k_, v in r.items()), flush=True)
     rep = {"harness": "lrn.attend", "date": _dt.datetime.now().isoformat(timespec="minutes"),
            "train_scenes": a.train_scenes, "test_scenes": a.test_scenes, "steps": a.steps, "rows": rows}
-    rep.update(world=a.world, process=str(a.process), measure=type(obs_net).__name__)
+    proc = Path(a.process).resolve()                 # recorded relative to the repository, no local path
+    proc = proc.relative_to(OUT.parent) if proc.is_relative_to(OUT.parent) else Path(proc.name)
+    rep.update(world=a.world, process=str(proc), measure=type(obs_net).__name__)
     js, md = output_paths(a.publish, f"attend{sfx}")
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep, source=str(js.relative_to(OUT.parent))))
