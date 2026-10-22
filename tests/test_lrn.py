@@ -908,3 +908,25 @@ def test_published_tables_regenerate_from_the_published_results(tmp_path):
         text[name] = (tmp_path / name).read_text()
     stale = [n for n, t in text.items() if t != (root / "docs" / n).read_text()]
     assert not stale, stale
+
+
+def test_more_published_tables_regenerate_from_the_published_results():
+    """The same for the harnesses whose table is built by a `results_md(rep)` of their own. Not here:
+    docs/results_attend.md, written by an older lrn.attend (its json lacks process / measure)."""
+    import json
+    from pathlib import Path
+
+    from lrn import actions, attend, objects, pointenc, probe, selfsup, states
+    root = Path(__file__).resolve().parent.parent
+    res = lambda n: json.loads((root / "results" / n).read_text())                          # noqa: E731
+    text = {"results_probe.md": probe.results_md(res("probe.json")),
+            "results_actions.md": actions.results_md(res("actions.json")),
+            "results_states.md": states.results_md(res("states.json")),
+            "results_states_v1.md": states.results_md(res("states_v1.json")),
+            "results_pointenc.md": pointenc.results_md(res("pointenc.json")),
+            "results_objects.md": objects.results_md(res("objects.json")),
+            "results_attend_v1.md": attend.results_md(res("attend_v1.json")),
+            "results_selfsup.md": selfsup.results_md(res("selfsup.json")),
+            "results_selfsup_s1.md": selfsup.results_md(res("selfsup_s1.json"))}
+    stale = [n for n, t in text.items() if t != (root / "docs" / n).read_text()]
+    assert not stale, stale
