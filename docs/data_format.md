@@ -1,7 +1,7 @@
 # Recorded takes: the data format
 
-LeRealityNet reads real recordings in the format our partners receive and contribute:
-`movendi-cloudtake-1`. A take is one directory covering a few seconds of a conveyor, seen by
+LeRealityNet reads real recordings in the format of Movendi's multi-camera capture pipeline,
+`movendi-cloudtake-1`; any recordings converted to it run through the same code. A take is one directory covering a few seconds of a conveyor, seen by
 several calibrated stereo cameras and fused into one point cloud per instant.
 `lrn/take.py` reads it (`Take`), writes it (`write_take`) and exports simulated scenes in it
 (`export_sim`), so code written against simulated takes runs unchanged on real ones.
