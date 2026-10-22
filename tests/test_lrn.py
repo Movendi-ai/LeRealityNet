@@ -1038,7 +1038,8 @@ def test_training_is_reproducible(tmp_path, monkeypatch):
     for run in ("a", "b"):
         monkeypatch.setattr(tr, "OUT", tmp_path / run)
         tr.train(seed=0, steps=10, batch=64, eval_every=10, device="cpu", n_train=100, n_val=50, world="v1")
-        states.append(torch.load(tmp_path / run / "models" / "learned_s0.pt", map_location="cpu")["state"])
+        ck = torch.load(tmp_path / run / "models" / "learned_s0.pt", map_location="cpu", weights_only=True)
+        states.append(ck["state"])
     assert all(torch.equal(states[0][k], states[1][k]) for k in states[0])
 
 

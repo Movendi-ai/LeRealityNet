@@ -17,10 +17,10 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-dependencies = ["numpy", "torch"]
+dependencies = ["numpy>=1.26", "torch>=2.2"]   # the oldest versions tested
 
 [project.optional-dependencies]
-test = ["pytest", "ruff"]
+test = ["pytest", "ruff>=0.17,<0.18"]           # ruff pinned: a new release can add lint rules
 viz = ["rerun-sdk>=0.22"]
 plots = ["matplotlib", "pillow"]
 
