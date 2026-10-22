@@ -152,7 +152,7 @@ def offsets_from_tracks(tracks, half: float) -> tuple[float, float]:
 
 def with_contacts(src: Path, dst: Path) -> Path:
     """A copy of a checkpoint that runs with the contact layer (v3 without retraining)."""
-    ck = torch.load(src, map_location="cpu")
+    ck = torch.load(src, map_location="cpu", weights_only=True)
     ck["contacts"], ck["contact_rest"] = True, V["rest"]
     torch.save(ck, dst)
     return dst

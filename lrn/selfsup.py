@@ -198,7 +198,7 @@ def fine_tune(init: str, d: Sequences, steps: int = 3000, batch: int = 256, lr: 
         mode = "motion"
     torch.manual_seed(seed)
     net = load(init, torch.device("cpu")).train()
-    ck = torch.load(init, map_location="cpu")
+    ck = torch.load(init, map_location="cpu", weights_only=True)
     params = list(net.parameters())
     if mode in ("motion", "bias"):
         last = net.head[-1]

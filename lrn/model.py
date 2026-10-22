@@ -153,7 +153,7 @@ def output_paths(publish: bool, name: str) -> tuple[Path, Path]:
 
 
 def load(path: str | Path, device: torch.device) -> nn.Module:
-    ck = torch.load(path, map_location=device)
+    ck = torch.load(path, map_location=device, weights_only=True)     # tensors and plain data only
     if ck.get("arch") == "latent":
         from .latent import LatentNet
         net = LatentNet(width=ck.get("width", 128), g_given=ck["g_given"],
