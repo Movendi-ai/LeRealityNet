@@ -958,8 +958,7 @@ def test_experiment_tables_regenerate_from_the_published_results(tmp_path, monke
         shutil.copy(root / "results" / f"{f}.json", tmp_path / f"{f}.json")
     monkeypatch.setattr(e5, "RESULTS", tmp_path)
     for v in ("e5", "e5b"):
-        monkeypatch.setattr(e5, "V", {"name": v, **e5.VARIANTS[v]})
-        e5.report(False)
+        e5.report(False, v)
     capsys.readouterr()
     names = ("results_e1b.md", "results_e5.md", "results_e5b.md")
     stale = [n for n in names if (tmp_path / n).read_text() != (root / "docs" / n).read_text()]

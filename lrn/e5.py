@@ -29,7 +29,11 @@ SEEDS = (0, 1)
 RESULTS = OUT / "results"
 # the variant run: E5 (the hybrid as first built) or E5b (with the simulator's resting threshold)
 VARIANTS = {"e5": {"hybrid": "v5hyb", "rest": False}, "e5b": {"hybrid": "v5hybr", "rest": True}}
-V = {"name": "e5", **VARIANTS["e5"]}
+
+
+def variant(name: str) -> dict:
+    """The variant's settings: its name, the hybrid's checkpoint prefix, the resting threshold."""
+    return {"name": name, **VARIANTS[name]}
 
 
 # --- the window labels (shared with scripts/contact_error_split.py) ------------------------------
@@ -93,7 +97,8 @@ def split_scores(ref: list[np.ndarray], errs: list[np.ndarray], masks: list[np.n
 
 # --- simulation ----------------------------------------------------------------------------------
 
-def run_sim() -> dict:
+def run_sim(name: str = "e5") -> dict:
+    V = variant(name)
     from .sim2real import matched_errors, matched_set
     from .tracklets import Q_SCALE_GRID, SIGMA_A_GRID, noise_kw
     tune_set, test_set = matched_set(3000, 7, physics=("e",)), matched_set(6000, 8, physics=("e",))
@@ -150,15 +155,17 @@ def offsets_from_tracks(tracks, half: float) -> tuple[float, float]:
     return rail, sup
 
 
-def with_contacts(src: Path, dst: Path) -> Path:
-    """A copy of a checkpoint that runs with the contact layer (v3 without retraining)."""
+def with_contacts(src: Path, dst: Path, rest: bool = False) -> Path:
+    """A copy of a checkpoint that runs with the contact layer (v3 without retraining); rest: with the
+    resting threshold (E5b)."""
     ck = torch.load(src, map_location="cpu", weights_only=True)
-    ck["contacts"], ck["contact_rest"] = True, V["rest"]
+    ck["contacts"], ck["contact_rest"] = True, rest
     torch.save(ck, dst)
     return dst
 
 
-def run_real(root: Path, obj: str) -> dict:
+def run_real(root: Path, obj: str, name: str = "e5") -> dict:
+    V = variant(name)
     from .e4 import OBJECTS, DayObs, load_day
     from .selfsup import E_LOGIT_DEFAULT, fine_tune, from_sim
     from .sim import simulate
@@ -225,7 +232,7 @@ def run_real(root: Path, obj: str) -> dict:
 
         def v3c(s=s):
             src = with_contacts(CHECKPOINTS / f"v3_s{s}.pt",
-                                OUT / "models" / f"v3contacts_{V['name']}_s{s}.pt")
+                                OUT / "models" / f"v3contacts_{V['name']}_s{s}.pt", V["rest"])
             net, _, rep["params"][f"v3 + contacts s{s}"] = identify(src, f"{V['name']}_{obj}_v3contacts_s{s}")
             return net
         arm(f"v3 + contacts s{s}", v3c)
@@ -303,8 +310,8 @@ def verdicts(sim: dict | None, real: dict) -> dict:
     return v
 
 
-def report(publish: bool) -> None:
-    n = V["name"]
+def report(publish: bool, name: str = "e5") -> None:
+    n = name
     sim = (json.loads((RESULTS / f"{n}_sim.json").read_text()) if (RESULTS / f"{n}_sim.json").exists()
            else None)
     real = {o: json.loads((RESULTS / f"{n}_{o}.json").read_text()) for o in ("eggs", "balls")
@@ -363,14 +370,13 @@ def main() -> None:
     ap.add_argument("--publish", action="store_true")
     ap.add_argument("--variant", choices=tuple(VARIANTS), default="e5")
     a = ap.parse_args()
-    V.update(name=a.variant, **VARIANTS[a.variant])
     RESULTS.mkdir(parents=True, exist_ok=True)
     if a.what == "sim":
-        rep = run_sim()
-        (RESULTS / f"{V['name']}_sim.json").write_text(json.dumps(rep))
+        rep = run_sim(a.variant)
+        (RESULTS / f"{a.variant}_sim.json").write_text(json.dumps(rep))
     elif a.what == "real":
-        run_real(Path(a.takes), a.object)
-    report(a.publish)
+        run_real(Path(a.takes), a.object, a.variant)
+    report(a.publish, a.variant)
 
 
 if __name__ == "__main__":
