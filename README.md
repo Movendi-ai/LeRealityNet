@@ -392,7 +392,7 @@ counts as cheating, how to report) are in [docs/benchmark.md](docs/benchmark.md)
   on validation: an acceleration std for the baselines, a scale on the network's own sigma for
   LeRealityNet.
 
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -421,6 +421,30 @@ flowchart LR
 | [`lrn/gate.py`](lrn/gate.py), [`lrn/bench.py`](lrn/bench.py) | the forecasting benchmark and the public benchmarking API |
 | [`lrn/baselines.py`](lrn/baselines.py) | chooses each baseline's fit length on validation |
 | [`lrn/view.py`](lrn/view.py) | the Rerun viewer |
+| [`lrn/data.py`](lrn/data.py) | episodes on the device, sampled as (trajectory, frame) windows; the regimes the tables split by |
+| [`lrn/states.py`](lrn/states.py) | motion states (static, carried, moving, airborne) read from the model's memory |
+
+Point clouds and real recordings:
+
+| file | what it holds |
+|---|---|
+| [`lrn/cloud.py`](lrn/cloud.py) | what stereo depth cameras see of the simulated world, and a classical frontend (clusters to centroids) |
+| [`lrn/pointenc.py`](lrn/pointenc.py), [`lrn/objects.py`](lrn/objects.py) | learned measurement models: an object's points to its position, uncertainty and extent (ObjectNet adds kind and heading) |
+| [`lrn/attend.py`](lrn/attend.py) | points attributed to tracks by attention, and tracks born from unclaimed points |
+| [`lrn/take.py`](lrn/take.py), [`lrn/tracklets.py`](lrn/tracklets.py) | real recordings ([format](docs/data_format.md)): reading a take, per-object tracks, the real-data test set and its viewer |
+| [`lrn/selfsup.py`](lrn/selfsup.py) | self-supervised training from the loop's own prediction errors, on observations only |
+| [`lrn/sim2real.py`](lrn/sim2real.py) | whether synthetic validation predicts real performance ([summary](docs/sim2real.md)) |
+
+Pre-registered experiments on self-training (each one's rules written before it ran):
+
+| file | what it holds |
+|---|---|
+| [`lrn/reality.py`](lrn/reality.py) | a richer world that plays "reality" against world v1 as the "digital twin", at a chosen complexity |
+| [`lrn/e1.py`](lrn/e1.py) | E1: when a twin loses to self-training, the observation budget (E1b), calibration (E1c), diversity (E1d) |
+| [`lrn/e2.py`](lrn/e2.py), [`lrn/e2c.py`](lrn/e2c.py), [`lrn/e2c_real.py`](lrn/e2c_real.py) | E2: which part of a model to self-train; E2c: a model that reads physical parameters and identifies them |
+| [`lrn/e3.py`](lrn/e3.py) | E3: continual self-training across installations |
+| [`lrn/e4.py`](lrn/e4.py) | E4: real data from other days, and a new shape (eggs) |
+| [`lrn/e5.py`](lrn/e5.py) | E5: a hybrid with contacts applied explicitly in the filter |
 
 How the model got here, each step measured ([docs/design.md](docs/design.md)):
 
