@@ -16,7 +16,11 @@ ruff check lrn tests examples scripts
 ## Ground rules
 
 - **Numbers come from harnesses.** Every number in a doc names the command that printed it.
-  `docs/results*.md` and `results/*.json` are generated; never edit them by hand.
+  `docs/results*.md` and `results/*.json` are generated; never edit them by hand. The tests rebuild
+  the published tables from `results/*.json` and fail if one differs. Two analyses are written from a
+  results file rather than generated, and say so at the top: `docs/results_e1d.md` and
+  `docs/results_contact_split.md`; `docs/results_attend.md` predates its harness's current header
+  (rerun `python -m lrn.attend --publish` to regenerate it).
 - **Keep it CPU-friendly.** A full training run should stay under about two hours on a laptop CPU,
   and each benchmark under a minute.
 - **Keep the benchmark stable.** A change that moves a benchmark number (the world, the seeds, the
