@@ -20,8 +20,8 @@ ruff check lrn tests examples scripts
   the published tables from `results/*.json` and fail if one differs. Two analyses are written from a
   results file rather than generated, and say so at the top: `docs/results_e1d.md` and
   `docs/results_contact_split.md`.
-- **Keep it CPU-friendly.** A full training run should stay under about two hours on a laptop CPU,
-  and each benchmark under a minute.
+- **Keep it CPU-friendly.** A full training run should stay within a few hours on a laptop CPU (v3:
+  3.4 h), and each benchmark under a minute.
 - **Keep the benchmark stable.** A change that moves a benchmark number (the world, the seeds, the
   metrics) needs a new benchmark version in `docs/benchmark.md` and a note in the pull request.
 - **Tests.** A bug fix comes with a regression test. `tests/` has examples: the belt-end teleport,
