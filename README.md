@@ -50,7 +50,8 @@ the first experiments, with exact ground truth and honest baselines:
 
 Everything runs on a CPU: two to four hours to train one model (v2.1 1.9 h, v3 3.6 h), and minutes
 for each benchmark.
-The world is simulated, so the ground truth is exact and nothing needs downloading.
+The world is simulated, so the ground truth is exact and nothing needs downloading. All the
+documentation is indexed in [docs/README.md](docs/README.md).
 
 ## How it works
 
