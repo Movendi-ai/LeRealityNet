@@ -222,18 +222,43 @@ def summary(errs: list[np.ndarray]) -> dict:
             "track_median_p50_mm": float(np.median(med))}
 
 
+def _pooled(errs: list[np.ndarray], keep: list[int]) -> tuple[np.ndarray, np.ndarray]:
+    """The kept tracks' errors pooled and sorted, and the position in keep of each value's track."""
+    vals = np.concatenate([errs[k] for k in keep])
+    owner = np.concatenate([np.full(len(errs[k]), i) for i, k in enumerate(keep)])
+    o = np.argsort(vals, kind="stable")
+    return vals[o], owner[o]
+
+
+def _median_p90(vals: np.ndarray, owner: np.ndarray, counts: np.ndarray) -> tuple[float, float]:
+    """np.median and np.quantile(., 0.9) of a resample's pooled errors (kept track i repeated counts[i]
+    times), from the sorted pool with NumPy's own formulas (linear method), so the results are
+    bit-identical to concatenating the resample."""
+    cw = np.cumsum(counts[owner])
+    n = int(cw[-1])
+    at = lambda k: vals[np.searchsorted(cw, k, side="right")]                       # noqa: E731
+    med = at(n // 2) if n % 2 else (at(n // 2 - 1) + at(n // 2)) / 2
+    v = (n - 1) * 0.9
+    lo = int(np.floor(v))
+    a, b = at(lo), at(min(lo + 1, n - 1))
+    g, d = v - lo, b - a
+    return med, (b - d * (1 - g) if g >= 0.5 else a + d * g)
+
+
 def paired_bootstrap(a: list[np.ndarray], b: list[np.ndarray], n: int = 2000, seed: int = 0) -> dict:
     """Tracks resampled with replacement: the 95 % interval of the pooled p50 and p90 differences
-    (b - a, mm); negative means b is better."""
+    (b - a, mm); negative means b is better. Each resample's statistics are computed from the sorted
+    pools and the tracks' repeat counts, not by concatenating the resample (same numbers, faster)."""
     rng = np.random.default_rng(seed)
     keep = [k for k in range(len(a)) if len(a[k]) and len(b[k])]
+    draws = rng.choice(np.arange(len(keep)), (n, len(keep)))     # the same draws as n calls of size len(keep)
+    pa, pb = _pooled(a, keep), _pooled(b, keep)
     d50, d90 = [], []
-    for _ in range(n):
-        idx = rng.choice(keep, len(keep))
-        ea = np.concatenate([a[k] for k in idx])
-        eb = np.concatenate([b[k] for k in idx])
-        d50.append((np.median(eb) - np.median(ea)) * 1e3)
-        d90.append((np.quantile(eb, 0.9) - np.quantile(ea, 0.9)) * 1e3)
+    for row in draws:
+        c = np.bincount(row, minlength=len(keep))
+        (ma, qa), (mb, qb) = _median_p90(*pa, c), _median_p90(*pb, c)
+        d50.append((mb - ma) * 1e3)
+        d90.append((qb - qa) * 1e3)
     q = lambda d: [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]      # noqa: E731
     return {"p50_diff_ci_mm": q(d50), "p90_diff_ci_mm": q(d90)}
 

@@ -953,3 +953,26 @@ def test_experiment_tables_regenerate_from_the_published_results(tmp_path, monke
     names = ("results_e1b.md", "results_e5.md", "results_e5b.md")
     stale = [n for n in names if (tmp_path / n).read_text() != (root / "docs" / n).read_text()]
     assert not stale, stale
+
+
+def test_paired_bootstrap_matches_concatenating_each_resample():
+    """The bootstrap computes each resample's median and 90th percentile from sorted pools and repeat
+    counts; it must give exactly what concatenating every resample gives (empty tracks and ties
+    included)."""
+    from lrn.tracklets import paired_bootstrap
+    rng = np.random.default_rng(1)
+    a = [np.round(rng.gamma(2, 0.01, rng.integers(0, 30)), 3) for _ in range(25)]
+    b = [np.round(x * rng.uniform(0.7, 1.2), 3) for x in a]
+
+    def naive(a, b, n=300, seed=0):
+        r = np.random.default_rng(seed)
+        keep = [k for k in range(len(a)) if len(a[k]) and len(b[k])]
+        d50, d90 = [], []
+        for _ in range(n):
+            idx = r.choice(keep, len(keep))
+            ea, eb = np.concatenate([a[k] for k in idx]), np.concatenate([b[k] for k in idx])
+            d50.append((np.median(eb) - np.median(ea)) * 1e3)
+            d90.append((np.quantile(eb, 0.9) - np.quantile(ea, 0.9)) * 1e3)
+        q = lambda d: [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]      # noqa: E731
+        return {"p50_diff_ci_mm": q(d50), "p90_diff_ci_mm": q(d90)}
+    assert paired_bootstrap(a, b, n=300) == naive(a, b)
