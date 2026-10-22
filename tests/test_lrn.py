@@ -862,3 +862,16 @@ def test_identified_contact_table_round_trips(tmp_path, monkeypatch):
     back = model.load(path, CPU)
     assert back.contacts and torch.equal(back.e_table, net.e_table.detach())
     assert not torch.equal(back.e_table, torch.tensor([[selfsup.E_LOGIT_DEFAULT] * 2 + [0.0, 0.0]]))
+
+
+def test_version_is_the_same_everywhere():
+    """The package version is written in three places; they must agree."""
+    import re
+    import tomllib
+    from pathlib import Path
+
+    import lrn
+    root = Path(__file__).resolve().parent.parent
+    project = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    cff = re.search(r'^version: "([^"]+)"', (root / "CITATION.cff").read_text(), re.M).group(1)
+    assert lrn.__version__ == project == cff
