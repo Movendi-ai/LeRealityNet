@@ -10,6 +10,13 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
 requires-python = ">=3.12"
+keywords = ["physical AI", "world model", "reality model", "Kalman filter", "learned dynamics", "benchmark"]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy", "torch"]
 
 [project.optional-dependencies]
