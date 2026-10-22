@@ -668,3 +668,90 @@ def test_rig_params_from_the_templates(tmp_path):
     assert abs(est["vb"][0] - 0.2) < 1e-9 and abs(est["e_belt_0.2m"][0] - 0.5) < 1e-9
     assert abs(est["e"][0] - 0.25) < 1e-9
     assert abs(est["crr"][0] - np.tan(np.radians(1.0))) < 1e-9 and abs(est["mu"][0] - np.tan(np.radians(20))) < 1e-9
+
+
+class _Contacts:
+    """A process model for the contact-layer tests: a fixed acceleration, and E5's contact layer with
+    fixed parameters (restitution e for both contacts, no offsets)."""
+    contacts = True
+
+    def __init__(self, a, e=0.5, rest=False):
+        self.a, self.e, self.contact_rest = torch.tensor(a), e, rest
+
+    def accel(self, hist, v, scene):
+        return self.a.expand_as(v).clone(), torch.full_like(v, 1.0)
+
+    def contact_params(self, scene):
+        e, z = torch.full_like(scene[:, 0], self.e), torch.zeros_like(scene[:, 0])
+        return e, e, z, z
+
+
+def _contact_scene(r=0.03, rail_w=0.1, rail_h=0.05):
+    sc = torch.zeros(1, len(S))
+    sc[0, S["x_end"]], sc[0, S["z_floor"]] = 1.5, -0.5
+    sc[0, S["hx"]] = sc[0, S["hy"]] = sc[0, S["hz"]] = r
+    sc[0, S["shape"]], sc[0, S["rail_w"]], sc[0, S["rail_h"]] = 1.0, rail_w, rail_h
+    return sc
+
+
+def _start(trk, p, v):
+    trk.p, trk.v = torch.tensor([p]), torch.tensor([v])
+
+
+def test_contact_layer_reflects_off_a_rail():
+    """E5: a sphere whose predicted side crosses a guide rail is put back inside the channel, its
+    sideways velocity reversed and scaled by the restitution; the velocity's covariance follows the
+    reflection and gains the impulse's uncertainty."""
+    from lrn.loop import CONTACT_SIGMA_E, Tracker
+    from lrn.predict import T
+    trk = Tracker(_Contacts([0.0, 0.0, 0.0], e=0.5), torch.zeros(1, T, 3), _contact_scene())
+    _start(trk, [0.0, 0.069, 0.03], [0.0, 0.5, 0.0])          # 1 mm from the rail, moving toward it
+    P11 = (trk.P11 + (trk.sigma_a * trk.q_scale) ** 2 * DT * DT)[0, 1]
+    trk.predict()
+    assert trk.p[0, 1] + 0.03 <= 0.1 and abs(trk.v[0, 1] + 0.25) < 1e-6
+    assert torch.isclose(trk.P11[0, 1], 0.25 * P11 + (CONTACT_SIGMA_E * 0.5) ** 2)
+    _start(trk, [0.0, 0.0, 0.03], [0.0, 0.5, 0.0])             # far from the rail: untouched
+    trk.predict()
+    assert abs(trk.v[0, 1] - 0.5) < 1e-6
+
+
+def test_contact_layer_lets_a_resting_ball_rest():
+    """E5b's fix: under gravity, a ball resting on the belt stays on it with no vertical velocity and
+    no impulse uncertainty, step after step. Without the resting threshold (E5 as first built) it
+    bounces off the belt at every step: the failure that made E5's hybrid fragile at 30 fps."""
+    from lrn.loop import Tracker
+    from lrn.predict import T
+    trk = Tracker(_Contacts([0.0, 0.0, -9.81], e=0.5, rest=True), torch.zeros(1, T, 3), _contact_scene())
+    _start(trk, [0.0, 0.0, 0.03], [0.0, 0.0, 0.0])
+    ref = Tracker(ConstantVelocity(), torch.zeros(1, T, 3), _contact_scene(), sigma_a=1.0)
+    _start(ref, [0.0, 0.0, 0.03], [0.0, 0.0, 0.0])
+    ref.P11 = trk.P11.clone()
+    for _ in range(60):
+        trk.predict()
+        ref.predict()
+        assert abs(trk.p[0, 2] - 0.03) < 1e-6 and trk.v[0, 2] == 0.0
+    assert torch.allclose(trk.P11, ref.P11)                       # only the process noise
+    trk.pred.contact_rest = False
+    _start(trk, [0.0, 0.0, 0.03], [0.0, 0.0, 0.0])
+    vz = []
+    for _ in range(60):
+        trk.predict()
+        vz.append(float(trk.v[0, 2]))
+    assert max(vz) > 0.05                                         # it chatters
+
+
+def test_contact_parameters_get_gradients():
+    """E5's identification trains only the contact parameters (two restitutions, two offsets) by the
+    observation likelihood: each must receive a finite, non-zero gradient through the loop (the
+    contact layer once broke autograd with an in-place edit)."""
+    from lrn.model import CHECKPOINTS, load
+    from lrn.selfsup import from_sim, loop_obs_nll
+    net = load(CHECKPOINTS / "v3_s0.pt", CPU)
+    net.contacts, net.contact_rest = True, True
+    for p in net.parameters():
+        p.requires_grad_(False)
+    object.__setattr__(net, "e_table", torch.nn.Parameter(torch.tensor([[-0.8, -0.8, 1.0, 0.5]])))
+    d = from_sim(sim.simulate(64, seed=3, world="v1"), noise=0.003, every=2)
+    loop_obs_nll(net, d, torch.arange(32), torch.full((32,), 40)).backward()
+    g = net.e_table.grad[0]
+    assert torch.isfinite(g).all() and (g != 0).all(), g
