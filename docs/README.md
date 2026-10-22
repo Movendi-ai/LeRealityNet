@@ -10,6 +10,7 @@ by hand).
 - [data_format.md](data_format.md): the format of recorded takes.
 - [design.md](design.md): how the model got here, each design step measured.
 - [open_problems.md](open_problems.md): research questions, each with the number to beat.
+- [../checkpoints/README.md](../checkpoints/README.md): the shipped models, what each is and how it was trained.
 - [rig_measurement_protocol.md](rig_measurement_protocol.md): drop and tilt tests for a rig's contact
   parameters (templates in [rig_templates/](rig_templates/)).
 
