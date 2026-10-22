@@ -416,7 +416,7 @@ No pipeline confirmed a track on support clutter.
 **What.** `lrn/take.py` reads recordings in the format of Movendi's multi-camera capture pipeline
 (`movendi-cloudtake-1`, `docs/data_format.md`). Each take holds fused clouds from four calibrated
 stereo cameras at 30 fps, in the belt frame, with per-point labels. The first take is 8.6 s long,
-with one green object of about 7 cm crossing the belt in 2.5 s (first taken for a box; it is a
+with one green object of about 7 cm crossing the belt in 2.5 s (first taken for a box; it is an
 irregular plastic ball, see "World v1 and model v3"). Only label 2 moves, so it is used as
 "object" (the class names are inferred). A label-free mode (background = voxels occupied in at
 least half the frames) agrees with the labels on 73 of 76 frames, with 6 small spurious blobs and a
