@@ -844,3 +844,21 @@ def test_e4_verdicts_read_the_intervals():
             "physics-given s0": {"vs_v3": ci(0.5, 3.0)}}
     v = verdicts({"rows": rows})
     assert list(v.values()) == [True, False, True, False]
+
+
+def test_identified_contact_table_round_trips(tmp_path, monkeypatch):
+    """E5's identification (fine_tune mode "contact"): only the per-installation contact table is
+    trained, every weight stays frozen, and the saved checkpoint loads with the table and the contact
+    layer switched on."""
+    from lrn import model, selfsup
+    from lrn.e5 import with_contacts
+    monkeypatch.setattr(selfsup, "OUT", tmp_path)
+    src = with_contacts(model.CHECKPOINTS / "v3_s0.pt", tmp_path / "v3c.pt")
+    d = selfsup.from_sim(sim.simulate(16, frames=180, seed=4, world="v1"), every=2)
+    d.group = torch.zeros(len(d), dtype=torch.long)
+    net, path = selfsup.fine_tune(str(src), d, steps=3, batch=8, lr=0.1, mode="contact")
+    start = model.load(src, CPU).state_dict()
+    assert all(torch.equal(v, start[k]) for k, v in net.state_dict().items())        # weights frozen
+    back = model.load(path, CPU)
+    assert back.contacts and torch.equal(back.e_table, net.e_table.detach())
+    assert not torch.equal(back.e_table, torch.tensor([[selfsup.E_LOGIT_DEFAULT] * 2 + [0.0, 0.0]]))
