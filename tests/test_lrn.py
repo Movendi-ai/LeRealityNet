@@ -757,3 +757,27 @@ def test_contact_parameters_get_gradients():
     loop_obs_nll(net, d, torch.arange(32), torch.full((32,), 40)).backward()
     g = net.e_table.grad[0]
     assert torch.isfinite(g).all() and (g != 0).all(), g
+
+
+def test_docs_links_and_paths_resolve():
+    """Every relative link in the Markdown docs, and every repository path quoted in backticks
+    (`lrn/...`, `docs/...`, ...), points to a file that exists."""
+    import re
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    files = subprocess.check_output(["git", "ls-files", "*.md"], cwd=root, text=True).split()
+    missing = []
+    for f in files:
+        here = (root / f).parent
+        text = (root / f).read_text()
+        for t in re.findall(r"\]\(([^)\s]+)\)", text):
+            t = t.split("#")[0]
+            if t and not t.startswith(("http", "mailto:")) and not (here / t).exists():
+                missing.append(f"{f}: {t}")
+        quoted = r"`((?:lrn|docs|scripts|tests|examples|results|checkpoints)/[^`\s*<>{}]+)`"
+        for t in re.findall(quoted, text):
+            t = t.rstrip(".,;:")
+            if not (root / t).exists() and not (here / t).exists():
+                missing.append(f"{f}: `{t}`")
+    assert not missing, missing
