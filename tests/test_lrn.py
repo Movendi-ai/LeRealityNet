@@ -1047,3 +1047,36 @@ def test_package_lists_its_harnesses():
     from lrn.__main__ import harnesses
     rows = dict(harnesses())
     assert {"train", "gate", "loop", "e5", "tracklets"} <= set(rows) and all(rows.values())
+
+
+def test_cube_lowest_point_from_its_orientation():
+    """E6: how far a cube reaches below its centre: its half-width lying on a face, sqrt(2) times it
+    on an edge, sqrt(3) times it on a corner."""
+    from lrn.toss import HALF, lowest_point
+    c, s = np.cos(np.pi / 8), np.sin(np.pi / 8)                     # 45 degrees about x
+    corner = np.array([0.8881, 0.3251, 0.3251, 0.0])                 # a diagonal up: about 54.7 degrees
+    got = lowest_point(np.array([[1.0, 0, 0, 0], [c, s, 0, 0]]))
+    assert np.allclose(got, [HALF, HALF * np.sqrt(2)], atol=1e-6)
+    assert abs(lowest_point(corner / np.linalg.norm(corner)) - HALF * np.sqrt(3)) < 2e-4
+
+
+def test_contact_layer_rests_a_body_on_its_lowest_point():
+    """E6: given how far the body reaches below its centre (r_support), the support contact holds its
+    centre that high above the support, not at its half-height."""
+    from lrn.loop import Tracker
+    from lrn.predict import T
+    trk = Tracker(_Contacts([0.0, 0.0, -9.81], e=0.5, rest=True), torch.zeros(1, T, 3), _contact_scene(),
+                  r_support=torch.tensor([0.05]))
+    _start(trk, [0.0, 0.0, 0.04], [0.0, 0.0, 0.0])
+    for _ in range(30):
+        trk.predict()
+    assert abs(trk.p[0, 2] - 0.05) < 1e-6 and trk.v[0, 2] == 0.0
+
+
+def test_toss_twin_lands_and_rests():
+    """E6's twin: boxes of the cube's size thrown onto a still table land, and end resting on a face."""
+    from lrn.toss import HALF, simulate_tosses
+    ep = simulate_tosses(50, seed=0)
+    assert ep.contact.any(1).all()
+    assert np.allclose(ep.pos[:, -1, 2], HALF, atol=1e-3)
+    assert np.abs(np.diff(ep.pos[:, -10:], axis=1)).max() < 1e-3          # at rest by the end

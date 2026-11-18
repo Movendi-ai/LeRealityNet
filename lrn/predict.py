@@ -80,12 +80,14 @@ def ls_velocity(hist: torch.Tensor, n: int = 4) -> torch.Tensor:
 
 
 def rollout(pred: Predictor, hist: torch.Tensor, scene: torch.Tensor, horizon: int,
-            act_hist: torch.Tensor | None = None, act_future: torch.Tensor | None = None
-            ) -> tuple[torch.Tensor, torch.Tensor | None]:
-    """-> means (B, H, 3) and position sigmas (B, H, 3) (None for predictors without a variance)."""
+            act_hist: torch.Tensor | None = None, act_future: torch.Tensor | None = None,
+            r_support: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor | None]:
+    """-> means (B, H, 3) and position sigmas (B, H, 3) (None for predictors without a variance).
+    r_support: (B,) how far each body reaches below its centre, for a model with E5's contact layer
+    (E6: from an observed orientation); default its half-height."""
     if getattr(pred, "recurrent", False):          # a latent model predicts through its own loop
         from .loop import Tracker
-        trk = Tracker(pred, hist, scene, act_hist=act_hist)
+        trk = Tracker(pred, hist, scene, act_hist=act_hist, r_support=r_support)
         unseen = torch.zeros(len(hist), dtype=torch.bool, device=hist.device)
         means, sigmas = [], []
         for k in range(horizon):

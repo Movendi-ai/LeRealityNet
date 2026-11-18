@@ -51,11 +51,13 @@ class Tracker:
     """A batch of independent Kalman filters, one body each, with a pluggable process model."""
 
     def __init__(self, pred, hist: torch.Tensor, scene: torch.Tensor, q_scale: float = 1.0,
-                 sigma_a: float = 1.0, act_hist: torch.Tensor | None = None, model_noise: bool = True):
+                 sigma_a: float = 1.0, act_hist: torch.Tensor | None = None, model_noise: bool = True,
+                 r_support: torch.Tensor | None = None):
         """model_noise False: the filter's process noise is the fixed sigma_a * q_scale, whatever sigma
         the model forecasts (the model still gives the mean acceleration)."""
         self.pred, self.scene = pred, scene
         self.q_scale, self.sigma_a, self.model_noise = q_scale, sigma_a, model_noise
+        self.r_support = r_support         # E6: see contact()
         self.hist = hist.clone()
         self.p = hist[:, -1].clone()
         self.v = ls_velocity(hist)
@@ -140,15 +142,18 @@ class Tracker:
             vy = torch.where(h, -e_rail * v[:, 1], vy)
             hit_y = hit_y | h
         s = support_z(p[:, 0], sc) + d_sup
-        depth = s + r - p[:, 2]
+        # E6: how far the body reaches below its centre; its half-height unless the harness gives the
+        # lowest point from an observed orientation (r_support, (B,), held through a forecast)
+        r_sup = self.r_support if getattr(self, "r_support", None) is not None else r
+        depth = s + r_sup - p[:, 2]
         hit_z = (depth > 0) & (v[:, 2] < 0)
-        z = torch.where(hit_z, s + r + e_belt * depth, p[:, 2])
+        z = torch.where(hit_z, s + r_sup + e_belt * depth, p[:, 2])
         vz = torch.where(hit_z, -e_belt * v[:, 2], v[:, 2])
         if getattr(self.pred, "contact_rest", False):
             # E5b, the simulator's support exactly: a body in contact is put on the surface, a bounce
             # slower than REST_VZ is absorbed (it rests); only a real bounce counts as an impulse
             touch = depth > 0
-            z = torch.where(touch, s + r, p[:, 2])
+            z = torch.where(touch, s + r_sup, p[:, 2])
             vz = torch.where(touch & (vz < REST_VZ), torch.zeros_like(vz), vz)
             hit_z = hit_z & (vz > 0)
         one = torch.ones_like(e_rail)

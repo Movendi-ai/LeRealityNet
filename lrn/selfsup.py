@@ -46,6 +46,7 @@ class Sequences:
     scene: torch.Tensor      # (N, n_scene) geometry (the hidden physics columns are not used)
     every: int = 1           # observed every n-th frame (windows start on an observed frame)
     group: torch.Tensor | None = None   # (N,) installation of each sequence (E2b's per-installation memory)
+    support_r: torch.Tensor | None = None   # (N, F) E6: how far the body reaches below its centre, observed
 
     def __len__(self) -> int:
         return len(self.z)
@@ -105,11 +106,16 @@ def loop_obs_nll(net, d: Sequences, i: torch.Tensor, t0: torch.Tensor) -> torch.
     """In the loop: the observations of SEG frames under the filter's predicted distribution."""
     back = torch.arange(-T + 1, 1)
     trk = Tracker(net, _gather(d.z, i, t0[:, None] + back), d.scene[i])
+    def orient(k):                       # E6: the lowest point from the last observed orientation
+        if d.support_r is not None:
+            trk.r_support = d.support_r[i, t0 + k - 1]
     for k in range(1, WARMUP + 1):
+        orient(k)
         trk.predict()
         trk.correct(d.z[i, t0 + k], d.seen[i, t0 + k], d.R[i, t0 + k])
     loss, count = 0.0, 0.0
     for k in range(WARMUP + 1, WARMUP + 1 + SEG):
+        orient(k)
         trk.predict()
         z, R, s = d.z[i, t0 + k], d.R[i, t0 + k], d.seen[i, t0 + k]
         S = trk.P00 + R
@@ -123,7 +129,8 @@ def loop_obs_nll(net, d: Sequences, i: torch.Tensor, t0: torch.Tensor) -> torch.
 def rollout_obs_nll(net, d: Sequences, i: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
     """Open loop: from T observations up to t, the next H observations under the rollout."""
     back, ahead = torch.arange(-T + 1, 1), torch.arange(1, H + 1)
-    mean, sig = rollout(net, _gather(d.z, i, t[:, None] + back), d.scene[i], H)
+    r_sup = None if d.support_r is None else d.support_r[i, t]           # E6: held through the rollout
+    mean, sig = rollout(net, _gather(d.z, i, t[:, None] + back), d.scene[i], H, r_support=r_sup)
     z, R, s = (_gather(x, i, t[:, None] + ahead) for x in (d.z, d.R, d.seen))
     S = sig ** 2 + R
     nll = ((z - mean) ** 2 / (2 * S) + 0.5 * torch.log(S)).mean(-1)
