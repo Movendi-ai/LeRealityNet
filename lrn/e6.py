@@ -2,6 +2,7 @@
 
     python -m lrn.e6 run PATH/TO/contact-nets      # the arms (after the twins) -> out/results/e6.json
     python -m lrn.e6 report [--publish]            # the tables and the predictions
+    python -m lrn.e6 view PATH/TO/contact-nets     # four test tosses in Rerun -> out/e6_tosses.rrd
 
 The ContactNets tosses (lrn/toss.py) scored the way the pre-registration (plan.md, E6) set: the loop's
 forecast 0.1 s and 0.25 s ahead from every observed step after 10 settling steps, against the tracked
@@ -76,6 +77,32 @@ class Tosses:
                         out[h][0][b].append(float(e[b]))
                         out[h][1][b].append(bool(self.impact[b, f + 1:f + h + 1].any()))
         return {h: {"errors": err, "impact": imp} for h, (err, imp) in out.items()}
+
+    def paths(self, pred, kw: dict, oriented: bool = False, h: int = 15) -> np.ndarray:
+        """(B, F, h, 3) the forecast path from every step (NaN where none is scored)."""
+        B, F, _ = self.z.shape
+        R = torch.full((B, 3), SIGMA_TRACK ** 2)
+        trk = Tracker(pred, self.z[:, :1].expand(B, T, 3).clone(), self.scene, **kw)
+        trk.reset(torch.arange(B), self.z[:, 0], R)
+        unseen = torch.zeros(B, dtype=torch.bool)
+        out = np.full((B, F, h, 3), np.nan, np.float32)
+        with torch.no_grad():
+            for f in range(1, F):
+                if oriented:
+                    trk.r_support = self.depth[:, f - 1]
+                trk.predict()
+                trk.correct(self.z[:, f], self.seen[:, f], R)
+                if f < WARMUP:
+                    continue
+                c = _clone(trk)
+                if oriented:
+                    c.r_support = self.depth[:, f]
+                for k in range(h):
+                    c.predict()
+                    c.correct(c.p, unseen)
+                    out[:, f, k] = c.p.numpy()
+                out[f >= self.length, f] = np.nan
+        return out
 
     def p50(self, pred, kw: dict, oriented: bool = False, h: int = 15) -> float:
         e = self.errors(pred, kw, oriented)[h]["errors"]
@@ -185,6 +212,112 @@ def load_ck(path: Path):
     return load(str(path), torch.device("cpu"))
 
 
+# --- viewer --------------------------------------------------------------------------------------
+
+VIEW_COLOURS = {"constant velocity": (150, 150, 150), "v3 s0": (80, 140, 255), "twin s0": (250, 170, 40),
+                "self-trained s0": (60, 200, 120), "hybrid oriented s0": (230, 70, 160)}
+VIEW_CHECKPOINTS = {"v3 s0": CHECKPOINTS / "v3_s0.pt", "twin s0": OUT / "models" / "e6_twin_s0.pt",
+                    "self-trained s0": OUT / "models" / "e6_self_s0.pt",
+                    "hybrid oriented s0": OUT / "models" / "e6_hybrid_oriented_s0.pt"}
+
+
+def save_rerun(root: Path, out: Path, n: int = 4) -> None:
+    """The n longest test tosses among those with at least 3 impacts, side by side on one timeline
+    (60 Hz): the tracked cube (its pose, a trail, a flash at each impact) and each model's 0.25 s
+    forecast path; one error plot per toss. Models whose checkpoint is not finished are left out; each
+    model's noise scale is the one E6 tuned (4 if E6 has not scored it)."""
+    import rerun as rr
+
+    from .toss import HALF, load
+    d = load(root)
+    test = Tosses(d, "test")
+    lively = np.flatnonzero(test.impact.sum(1) >= 3)
+    pick = lively[np.argsort(-test.length[lively], kind="stable")[:n]]
+    tuned = json.loads(RESULTS.read_text())["rows"] if RESULTS.exists() else {}
+    models = {"constant velocity": ConstantVelocity()}
+    models.update({k: load_ck(p) for k, p in VIEW_CHECKPOINTS.items()     # finished models only
+                   if p.exists() and (p.with_suffix(".json").exists() or p.parent == CHECKPOINTS)})
+    paths = {}
+    for k, m in models.items():
+        key = "sigma_a" if k == "constant velocity" else "q_scale"
+        kw = noise_kw(key, tuned.get(k, {}).get(key, 10 if key == "sigma_a" else 4.0))
+        paths[k] = test.paths(m, kw, oriented="oriented" in k)[pick]
+        print(f"{k}: forecast paths for {len(pick)} tosses", flush=True)
+    i_test = np.flatnonzero(d["split"] == "test")[pick]
+    import rerun.blueprint as rrb
+    gap = 0.9                                          # m between the tosses' tables
+    span = gap * (len(pick) - 1)
+    blueprint = rrb.Blueprint(
+        rrb.Horizontal(
+            rrb.Spatial3DView(origin="/world", name="real cube tosses (test set)",
+                              eye_controls=rrb.EyeControls3D(position=(-1.1, -0.6, 0.65), eye_up=(0, 0, 1),
+                                                             look_target=(0.0, span / 2, 0.05))),
+            rrb.Vertical(*[rrb.TimeSeriesView(origin=f"/forecast_error_mm/toss_{t}",
+                                              name=f"toss {t}: 0.25 s forecast error (mm)",
+                                              axis_y=rrb.ScalarAxis(range=(0, 150))) for t in i_test],
+                         rrb.TextDocumentView(origin="/info", name="how to read")),
+            column_shares=[3, 1]),
+        rrb.TimePanel(state="expanded"), rrb.BlueprintPanel(state="collapsed"),
+        rrb.SelectionPanel(state="collapsed"))
+    rr.init("lerealitynet_e6_tosses")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rr.save(str(out), default_blueprint=blueprint)
+    rr.log("world", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+    legend = "\n".join(f"- **{k}**: rgb{VIEW_COLOURS[k]}" for k in paths)
+    rr.log("info", rr.TextDocument(
+        "Real tosses of a 10.5 cm cube (the ContactNets dataset, test set), tracked at 148 Hz and shown at "
+        "60 Hz: the white box is the tracked cube, the white line its last 0.5 s, a red dot an impact. Each "
+        "coloured line is a model's forecast of the next 0.25 s from the current frame, made inside the "
+        "Kalman loop from the positions seen so far; the plots show each forecast's error when its target "
+        f"frame arrives.\n\n{legend}", media_type=rr.MediaType.MARKDOWN), static=True)
+    offsets = [np.array([0.0, gap * j, 0.0], np.float32) for j in range(len(pick))]
+    for t in i_test:                                     # each model's plot in its 3D colour
+        for k in paths:
+            rr.log(f"forecast_error_mm/toss_{t}/{k.replace(' ', '_')}",
+                   rr.SeriesLines(colors=[VIEW_COLOURS[k]], names=[k], widths=[2.0]), static=True)
+    for j, o in enumerate(offsets):
+        table = rr.Boxes3D(centers=[o + (-0.1, 0, -0.005)], half_sizes=[(0.55, 0.4, 0.005)],
+                           colors=[(120, 90, 60, 90)], fill_mode="solid")
+        rr.log(f"world/toss_{i_test[j]}/table", table, static=True)
+    for f in range(int(test.length[pick].max())):
+        rr.set_time("frame", sequence=f)
+        for j, b in enumerate(pick):
+            base, o = f"world/toss_{i_test[j]}", offsets[j]
+            if f >= test.length[b]:
+                continue
+            q = test_quat(d, b, f, "test")
+            rr.log(f"{base}/cube", rr.Boxes3D(centers=[test.z[b, f].numpy() + o], half_sizes=[(HALF,) * 3],
+                                              quaternions=[rr.Quaternion(xyzw=[q[1], q[2], q[3], q[0]])],
+                                              colors=[(245, 245, 245, 150)], fill_mode="solid"))
+            trail = test.z[b, max(0, f - 30):f + 1].numpy() + o
+            if len(trail) > 1:
+                rr.log(f"{base}/trail", rr.LineStrips3D([trail], colors=[(250, 250, 250)], radii=0.003))
+            if test.impact[b, f]:
+                flash = rr.Points3D([trail[-1] - (0, 0, HALF)], colors=[(255, 60, 60)], radii=0.02)
+                rr.log(f"{base}/impact", flash)
+            else:
+                rr.log(f"{base}/impact", rr.Clear(recursive=False))
+            for k, pth in paths.items():
+                p = pth[j, f]
+                if np.isnan(p).any():
+                    continue
+                name = k.replace(" ", "_")
+                rr.log(f"{base}/{name}", rr.LineStrips3D([p + o], colors=[VIEW_COLOURS[k]], radii=0.006))
+                rr.log(f"{base}/{name}_end", rr.Points3D([p[-1] + o], colors=[VIEW_COLOURS[k]], radii=0.014))
+            for k, pth in paths.items():
+                g = f - pth.shape[2]                       # the forecast that targeted this frame
+                if g >= 0 and not np.isnan(pth[j, g]).any():
+                    err = float(np.linalg.norm(pth[j, g, -1] - test.z[b, f].numpy())) * 1e3
+                    rr.log(f"forecast_error_mm/toss_{i_test[j]}/{k.replace(' ', '_')}", rr.Scalars(err))
+    rr.disconnect()
+    print(f"-> {out}  (open with: rerun {out})")
+
+
+def test_quat(d: dict, b: int, f: int, part: str) -> np.ndarray:
+    """The tracked orientation of the b-th toss of a part at frame f (real part first)."""
+    return d["quat"][np.flatnonzero(d["split"] == part)[b], f]
+
+
 # --- report --------------------------------------------------------------------------------------
 
 def tables(rep: dict) -> dict:
@@ -272,10 +405,14 @@ def report(publish: bool) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("run", "report"))
+    ap.add_argument("what", choices=("run", "report", "view"))
     ap.add_argument("root", nargs="?", help="a clone of github.com/DAIRLab/contact-nets")
     ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--save", default=str(OUT / "e6_tosses.rrd"), help="view: the recording to write")
     a = ap.parse_args()
+    if a.what == "view":
+        save_rerun(Path(a.root), Path(a.save))
+        return
     if a.what == "run":
         rep = run(Path(a.root))
         if not rep.get("complete"):
