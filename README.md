@@ -447,6 +447,7 @@ Pre-registered experiments on self-training (each one's rules written before it 
 | [`lrn/e3.py`](lrn/e3.py) | E3: continual self-training across installations |
 | [`lrn/e4.py`](lrn/e4.py) | E4: real data from other days, and a new shape (eggs) |
 | [`lrn/e5.py`](lrn/e5.py) | E5: a hybrid with contacts applied explicitly in the filter |
+| [`lrn/toss.py`](lrn/toss.py), [`lrn/e6.py`](lrn/e6.py) | E6: real cube tosses with ground truth (the public ContactNets dataset), a designer's twin of their rig, contacts that know the cube's orientation |
 
 How the model got here, each step measured ([docs/design.md](docs/design.md)):
 
