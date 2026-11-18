@@ -892,6 +892,13 @@ separating the laws from the system. Residual physics \citep{Zeng2020}, augmente
 \citep{Rackauckas2020} anchor known physics and learn the remainder, usually offline from labelled data;
 we learn it from the system's own observations, online.
 
+\paragraph{Learning contact.} Contact makes dynamics discontinuous, which smooth networks fit badly;
+ContactNets \citep{Pfrommer2020} learn the contact geometry and friction inside an analytical contact
+model instead, and released the cube tosses we use as our ground-truth real data. Our contact layer is
+the same idea in its simplest form, a reflection with a few identified numbers inside the filter, and
+what we add is that those numbers are identified from the system's own observations with the network
+frozen (section~\ref{sec:contacts}).
+
 \paragraph{Adaptation at deployment.} Test-time training \citep{Sun2020} and Tent \citep{Wang2021}
 adapt a model on unlabelled test data, and continual learning guards against forgetting
 \citep{Kirkpatrick2017}. The loop gives physical AI a natural self-supervised task, and the laws-system
