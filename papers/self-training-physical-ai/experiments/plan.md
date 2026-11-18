@@ -386,6 +386,55 @@ error sits in windows with an abrupt change, and the self-trained models win exa
   copes worse. The hybrid trained with the threshold (v5hybr) shows no such cost (16.6 mm). So the
   layer is safest on a network trained with it.
 
+## E6. Real tosses with ground truth: a twin, self-training and contacts that know the orientation (set before the runs, 18 Nov 2026)
+
+Every real-data verdict so far was scored against noisy observations of a conveyor, with contacts mostly
+sustained and objects that are not the simulator's. A public dataset gives what the rig cannot: the
+ContactNets cube tosses (DAIR lab, University of Pennsylvania; github.com/DAIRLab/contact-nets,
+BSD-3-Clause, not redistributed here). 570 tosses of a 10.48 cm acrylic cube onto a wooden table,
+tracked with AprilTags at 148 Hz (position, orientation, velocity, angular velocity): about 3 bounces per
+toss, then sliding or tumbling to rest, 0.5-3 s each. Only summary statistics were looked at before this
+was written (lengths, launch ranges, bounces); no model has seen the tosses.
+
+- **Data:** positions resampled to the model's 60 Hz by linear interpolation; observations = the
+  tracked positions, assumed 1 mm std; the same tracked positions are the truth for scoring (the
+  tracking is mocap-grade, so the errors measure dynamics, not the sensor). Split fixed now, by toss
+  index i: test i % 7 == 0 (82 tosses), validation i % 7 == 1 (81), training the rest (407).
+- **Scoring:** the loop's forecast 0.1 s and 0.25 s ahead (6 and 15 steps; 0.25 s primary) from every
+  observed step after 10 settling steps, against the tracked position; the noise scale tuned on the
+  validation tosses per model; paired bootstrap over test tosses. **Impact windows:** forecast windows
+  that contain a 148 Hz frame where the tracked velocity jumps by more than 0.25 m/s (a bounce or a
+  tumble onto a face); the rest separately.
+- **Arms:**
+  1. constant velocity, and ballistic with g given (no contact);
+  2. **v3** (the conveyor release, told a box of the cube's size, no rails): a generic twin;
+  3. **the toss twin T** (2 seeds): v3's recipe trained on our simulator set up as a designer would for
+     this rig: a box of the cube's size released 0.11-0.17 m above a still table at 0.6-1.4 m/s in any
+     horizontal direction, spinning up to 4 rad/s, g = 9.81, restitution 0.125 and friction 0.18 (the
+     values the dataset's authors identified for their analytic model). Our boxes do not tumble: the
+     twin's built-in infidelity;
+  4. **self-trained S** (2 seeds): trained from scratch on the training tosses' observations only (E4's
+     recipe);
+  5. **anchored A** (2 seeds): T fine-tuned on the training tosses with the twin's simulated
+     observations mixed in (E4's recipe);
+  6. **toss hybrid H** (2 seeds): T's recipe with E5b's contact layer in the loop (true restitution in
+     simulation), its contact parameters identified on the training tosses: **H-flat**, the support
+     contact at the cube's half-width (a box lying on a face, as in E5b), and **H-oriented**, the same
+     network with the support contact at the cube's lowest corner given the last observed
+     orientation (held fixed through a forecast), identified separately.
+- **Predictions:**
+  1. (the thesis on a real system with ground truth) S beats T at 0.25 s, both seeds of each (paired
+     interval below zero);
+  2. A beats T at 0.25 s (both seeds);
+  3. (the open problem from E5b) H-oriented beats H-flat on the impact windows (both seeds) and is not
+     worse on the rest;
+  4. H-oriented ties or beats S on the impact windows (interval not above zero for at least one pair);
+  5. (sanity) T beats v3 at 0.25 s.
+- **Decision:** if 3 holds, orientation-aware contacts become the contact layer for non-spheres, and
+  estimating orientation from the conveyor's point clouds is next; if 1 holds, it is the paper's
+  cleanest real-data evidence; if 1 fails, the thesis needs a twin that tumbles before it can be tested
+  this way.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4
