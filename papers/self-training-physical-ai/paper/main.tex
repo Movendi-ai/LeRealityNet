@@ -23,36 +23,52 @@
 \newcommand{\fS}{f_{\mathrm{S}}}
 \newcommand{\thL}{\theta_{\mathrm{L}}}
 
-\title{Simulate the laws, learn the system:\\why physical AI should train itself}
+\title{LeRealityNet: an open testbed for reality models\\[4pt]
+\large Simulate the laws, learn the system: why physical AI should train itself}
 \author{Luc Leroy\\Movendi\\\texttt{luc@movendi.ai}}
-\date{Draft of 28 September 2026. Not for distribution.}
+\date{Draft of 18 November 2026. Not for distribution.}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Physical AI is increasingly trained in simulation, and complex installations are increasingly served
-by digital twins. We argue that simulation is the right teacher for the laws of motion, which are
-universal and few in parameters, and that each system is the right teacher for itself. We test this
-on an open testbed that forecasts objects on a conveyor from fused stereo point clouds, with real
-recordings and with a richer simulator standing in for reality. On a session of hand-pushed objects,
-a simulation-trained model forecasts best, and a synthetic benchmark predicts real performance only
-when it is restricted to the deployment's objects; on clean tracks of two objects on other days, the
-simulation-trained model only ties constant velocity. In the controlled
-study, contrary to our prediction, self-training on a system's observations beats the
-simulation-trained model on that system at every level of unmodelled complexity, but it makes a
-specialist. Keeping the laws and the system apart resolves this: a model trained in simulation and
-told an installation's five physical parameters matches a model trained on that installation with
-ground truth, and keeps that accuracy on new installations; identifying the parameters from
-observations alone recovers half of the gain on both. On our real rig the parameters cannot be
-identified this way, and estimating them directly from the recordings only ties the
-simulation-trained model, on the original session and on other days. An ideal physical AI model learns the laws in simulation and identifies its
-system from its own observations, where they allow it.
+We introduce LeRealityNet, a small, open testbed for reality models: models that keep a persistent
+estimate of the physical world and forecast it, one frame at a time, in a loop that predicts, observes,
+compares and corrects. A learned process model of rigid-body motion (about 45k parameters, with a
+64-number memory per object) runs inside a Kalman filter and is trained in that loop, on simulated
+truth or on its own prediction errors. The testbed brings two simulated worlds, a richer simulator that
+plays reality in controlled studies, recordings of a real conveyor seen by four fused stereo cameras,
+a reader for a public dataset of real cube tosses with tracked ground truth, benchmarks for
+forecasting, persistence, identity and surprise, and a Rerun viewer. Everything runs on a laptop CPU,
+every experiment's predictions were fixed before it ran, every published table is rebuilt from its
+results by the test suite, and the release model retrains bit for bit.
+
+We use it to ask what simulation should teach a physical AI model and what the system itself should.
+Simulation teaches laws that transfer, and a synthetic benchmark predicts real performance only when
+cut to the deployment's objects. Self-training on a system's own observations beats a model trained on
+its digital twin on that system at every level of unmodelled complexity, but makes a specialist.
+Keeping the laws and the system apart resolves this: a simulation-trained model told an installation's
+five physical parameters matches a model trained there with ground truth and keeps that accuracy on
+new installations, and identifying the numbers from observations recovers half the gain. Contacts
+applied explicitly, with their parameters identified from observations, halve the contact error for
+spheres but not for elongated objects. \pending{E6: real tosses with ground truth} An ideal physical AI
+model learns the laws in simulation and identifies its system from its own observations, where they
+allow it.
 \end{abstract}
 
 \section{Introduction}
 
-A physical AI system has to know two kinds of things. It has to know the laws: things fall, roll,
+A physical AI system that works among moving things needs more than a detector: it needs a running
+estimate of where everything is, how it moves and what it will do next, kept through occlusions and
+corrected by every new observation. We call such a model a \emph{reality model}. Its core is a loop:
+predict where things should be, observe when it can, compare the two, correct its estimate, and treat
+what it cannot explain as a surprise. This paper introduces LeRealityNet, a testbed for that loop at
+the smallest size where it is still interesting, built so that each design choice can be measured on
+exact simulated ground truth and then on real sensors, and small enough to be read in an afternoon and
+trained on a laptop (section~\ref{sec:lrn}).
+
+We built it to answer one question, and the rest of the paper is that answer. A physical AI system has
+to know two kinds of things. It has to know the laws: things fall, roll,
 slide, bounce and stop, in ways that are the same on every conveyor, in every warehouse. And it has to
 know its system: this belt's speed and its surges, this operator's habit of pushing balls back, this
 rail's worn spot. The first kind is universal and compact. The second is particular, sprawling, and
@@ -76,12 +92,15 @@ The alternative is already present in how physical AI runs. A model that tracks 
 predicts what it will see, observes, compares and corrects. The comparison is a training signal that
 needs no labels. A model that learns from it learns its system from the system.
 
-This paper makes the argument precise and tests it on a small, open testbed (LeRealityNet): over 40
-models trained on simulation, on unlabelled real recordings or on both, evaluated on held-out real
-recordings, and a controlled study in which a richer simulator plays reality, with ground truth. We
-fixed each prediction before its experiment and report every one as it came out; several failed.
-What we find:
+We make the argument precise and test it with LeRealityNet: over 40 models trained on simulation,
+on unlabelled real recordings or on both, evaluated on held-out real recordings; a controlled study in
+which a richer simulator plays reality, with ground truth; and real tosses with tracked ground truth.
+We fixed each prediction before its experiment and report every one as it came out; several failed.
+What we contribute:
 \begin{enumerate}
+  \item \textbf{An open testbed for reality models.} The loop, a learned process model trained inside
+        it, simulated and real data, benchmarks and pre-registered experiments, reproducible bit for bit
+        on a laptop (section~\ref{sec:lrn}).
   \item \textbf{Simulated physics helps where motion is disturbed; validate narrow.} The
         simulation-trained model has the best typical forecast on a session of hand-pushed objects;
         on clean tracks of two objects on other days it only ties constant velocity. A synthetic
@@ -100,6 +119,10 @@ What we find:
   \item \textbf{How much to adapt depends on how much has been observed.} Freer adaptation
         specializes more and transfers worse, and over a sequence of installations self-training does
         not compound (sections~\ref{sec:design} and~\ref{sec:sessions}).
+  \item \textbf{Contacts are laws whose parameters belong to the system.} Applied explicitly in the
+        filter, with restitution and geometry identified from observations, they halve the error at
+        contacts for spheres and fail for elongated objects, whose orientation the model does not
+        carry (section~\ref{sec:contacts}). \pending{E6: with the orientation observed, on real tosses}
 \end{enumerate}
 
 \begin{figure}[t]
@@ -115,6 +138,98 @@ What we find:
   below the twin elsewhere. Section~\ref{sec:identified} comes close to it in the controlled study.}
   \label{fig:schematic}
 \end{figure}
+
+\section{LeRealityNet}\label{sec:lrn}
+
+LeRealityNet is a Python package (about 11k lines, PyTorch and NumPy, an optional Rerun viewer) with
+its simulator, models, harnesses, data readers and results, to be released as open source under the
+Apache 2.0 licence. This section describes what it holds; the sections after it use it.
+
+\subsection{The loop and the process model}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig0_loop.pdf}
+  \caption{LeRealityNet's loop, per object and every frame (a diagram). The filter predicts with the
+  process model's acceleration and uncertainty, compares the prediction with the observation, corrects,
+  and updates the object's memory from what it learned. The same loop is the training objective: the
+  likelihood of the truth in simulation, or of the next observation, which needs no labels.}
+  \label{fig:loop}
+\end{figure}
+
+Every object is tracked by a Kalman filter whose state is its position, velocity and their covariance
+(figure~\ref{fig:loop}).
+The filter hard-codes the kinematics: position and velocity integrate forward, observations correct
+them. What it does not know, the forces, comes from a learned \emph{process model}: at every step it
+returns the object's acceleration and that acceleration's uncertainty, which are exactly the filter's
+control input and process noise. A model therefore has to learn gravity (never given, and
+randomized in simulation), contact and support, friction, rolling, a moving belt and guide rails, and
+how sure it is of each. Any object with an \texttt{accel} method can be the process model, so
+baselines (constant velocity, a ballistic model given the true gravity, a quadratic fit) and
+hand-written physics run in the same loop as the learned models.
+
+The learned model, LatentNet, carries a memory of 64 numbers per object, updated every frame by a
+recurrent cell from what the loop just learned about the object: the normalized innovation (zero when
+the object is hidden), its velocity and the geometry around it. A small head reads the acceleration and
+its uncertainty from that memory and the local geometry. The model never re-reads past positions, so
+whatever it needs from the past, the trajectory's gravity or how bouncy the object is, must live in
+its memory; linear probes measure how much of each hidden parameter does. The release, v3, has 45.4k
+parameters and is told each object's shape (box or sphere) and the guide rails around it.
+
+The model is trained \emph{inside the loop it runs in}: through the same differentiable filter, over
+60-frame segments with random occlusions, by the Gaussian likelihood of the truth under the filter's
+predicted distribution, plus the likelihood of an open-loop rollout over 0.5\,s. Trained open loop
+only, the network was a poor filter; trained in the loop, a good one. Without ground truth the same
+objective scores the next \emph{observation} instead of the truth, and the model learns from its own
+prediction errors: this is the self-training studied below, and it needs no labels. A variant reads
+physical parameters (gravity, the belt's speed, friction, restitution, rolling resistance) as inputs,
+and an optional contact layer applies rail and support contacts explicitly in the filter
+(section~\ref{sec:contacts}).
+
+\subsection{Worlds and data}
+
+\paragraph{Simulated worlds.} The simulator integrates rigid bodies at 240\,Hz and records 60\,Hz
+frames: boxes and spheres dropped, thrown or placed on a moving belt that ends in a drop to the floor,
+each trajectory with its own hidden gravity (1--25\,m/s$^2$), belt speed, restitution and friction.
+World v0 has boxes that translate; world v1 adds spheres that roll without slipping, boxes that spin
+about the vertical, and guide rails. The ground truth is exact and nothing needs downloading.
+
+\paragraph{A simulated reality.} For controlled studies a richer simulator plays reality against world
+v1 as the designer's twin: sessions are installations with their own parameters, and effects the twin
+does not model (belt surges and stalls, friction patches, out-of-round objects, an operator's hand) are
+dialled by one strength parameter (section~\ref{sec:crossover}).
+
+\paragraph{A real conveyor.} Four calibrated stereo cameras look at a conveyor; their depth is fused
+into one point cloud per frame (a 3\,mm voxel grid, about 170,000 points, 30\,fps) with per-point
+labels from the capture's segmentation. LeRealityNet reads these recordings (``takes'', in a documented
+format), clusters the moving points into tracks and scores the loop on them. There is no ground truth:
+each forecast is scored against the observation that later arrives. The recordings are the real data
+of sections~\ref{sec:laws} to~\ref{sec:structured}.
+
+\paragraph{Real tosses with ground truth.} The testbed also reads the ContactNets dataset
+\citep{Pfrommer2020}, 570 tosses of a 10.48\,cm acrylic cube onto a wooden table tracked with
+AprilTags at 148\,Hz, position and orientation, about three bounces each. It is the one real dataset
+here with ground truth, and the one where contacts dominate (section~\ref{sec:tosses}).
+
+\subsection{Benchmarks, protocol and reproducibility}
+
+The benchmark asks five questions of a process model, each with fixed seeds, splits and runnable
+baselines: where will it be (open-loop forecasting by regime: free flight, landing, bounce, on the belt,
+at rest), is it still there (persistence through occlusion), is it the same one (identity against a
+look-alike, and association among several unlabelled bodies), did something impossible happen (a
+surprise score for unphysical pushes that must not flag ordinary landings), and how good is the
+filtered estimate. A one-line API scores any predictor on the published test sets. In world v0 the
+learned model is 2\,mm off at 0.5\,s overall where constant velocity is 7\,mm, keeps identity after a
+1\,s occlusion in 97\,\% of cases against 62\,\%, and separates unphysical pushes from landings with an
+AUROC of 0.999.
+
+Every real-data experiment in this paper follows the same discipline. Its setup, arms and decision
+rule were written down and committed before it ran, and its outcome is reported against them, failures
+included; explanations found afterwards are marked as such. Every number in a results document names
+the command that printed it, and the test suite rebuilds 31 of the published tables from their saved
+results and fails if one differs. Training is deterministic on a CPU: the release checkpoint, retrained
+from its seed a month later, came out with bit-identical weights. A model trains in two to four
+hours on a laptop CPU and each benchmark runs in under a minute.
 
 \section{Two kinds of physical knowledge}\label{sec:two}
 
@@ -162,17 +277,10 @@ $\fS^{(k)}$.
 
 \section{Synthetic data for the laws}\label{sec:laws}
 
-\subsection{The testbed}
+\subsection{The real test set}
 
-LeRealityNet tracks objects on a conveyor from the fused point clouds of four stereo cameras, at
-30 frames per second, in a Kalman filter whose process model is learned. The process model (about
-45k parameters) predicts each object's acceleration and its uncertainty from its recent motion and
-the scene's geometry. It is trained inside the loop it runs in, by the Gaussian likelihood of what it
-predicts, either against simulated truth or, on real recordings, against the next observation.
-The task we score is the 0.5\,s forecast of an object's centre from the loop's state, at every
-settled frame.
-
-The real data are 24 recordings of one session: irregular plastic balls rolling between guide rails,
+The task we score is the 0.5\,s forecast of an object's centre from the loop's state (section~\ref{sec:lrn}),
+at every settled frame. The real data are 24 recordings of one session: irregular plastic balls rolling between guide rails,
 often pushed by a hand. Being irregular, the balls wobble as they roll, as the out-of-round objects of
 the controlled study do (section~\ref{sec:crossover}). Eight recordings (every third by name, fixed
 before any training) are the test set: 25
@@ -605,6 +713,70 @@ again on other days and a second object (section~\ref{sec:days}). A laws-plus-pa
 its parameters measured, or estimated within physical bounds from
 observations clean enough to pin them down. Appendix~\ref{app:real} gives the details.
 
+\subsection{Contacts as laws, their parameters from the system}\label{sec:contacts}
+
+Contact forces are singular: zero until two bodies touch, then large for a moment. A network that
+predicts a smooth acceleration from a memory represents them poorly, and our real errors say so.
+Splitting the real forecasts of section~\ref{sec:days} by what happens in their window, those with an
+abrupt change (a smoothed acceleration above 1.5\,m/s$^2$) are 29\,\% of the egg-shaped objects'
+forecasts and carry 63\,\% of v3's squared error, and 2\,\% of the balls' forecasts carry a third;
+on smooth motion every model, constant velocity included, ties v3 (a post-hoc analysis). Contacts are
+laws in the sense of section~\ref{sec:two}: their form is textbook, and only a restitution and the
+contact geometry as the sensor sees it belong to the installation. So we applied them explicitly in
+the filter: a body whose predicted side crosses a rail, or whose bottom goes below the support while
+falling, is reflected with a restitution, as the simulator does, and the reflection's uncertainty is
+added to the velocity's covariance. The network models what remains. Per installation, four numbers
+(the rail's and the support's restitution, and where the sensor puts the rail's face and the support)
+are identified from the training day's observations with every weight frozen, as in
+section~\ref{sec:identified}. The hybrid is trained with v3's recipe with the contact layer in the
+loop. We fixed five predictions before the runs; the first build of the layer lacked the simulator's
+resting threshold, so a ball rolling on the belt bounced at every step, and we report the rerun with
+it restored, under the same predictions.
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{balls} & \multicolumn{2}{c}{egg-shaped objects} \\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    model (s0 / s1) & abrupt & the rest & abrupt & the rest \\
+    \midrule
+    v3 & 98.7 / 105.4 & 18.2 / 19.1 & 56.3 / 54.2 & 23.7 / 23.9 \\
+    v3 with the contact layer & 55.1 / 52.7 & 28.1 / 17.5 & 50.0 / 50.1 & 30.0 / 30.8 \\
+    \textbf{hybrid, contacts in the loop} & \textbf{48.0 / 50.6} & \textbf{16.6 / 18.6} & 53.9 / 52.8 & 32.5 / 34.8 \\
+    hybrid, then the data anchor & 48.0 / 41.4 & 16.6 / 15.2 & 53.9 / 48.7 & 32.5 / 28.8 \\
+    self-trained on the training day (\S\ref{sec:days}) & 42.3 / 63.6 & 16.9 / 20.8 & 45.3 / 42.7 & 26.8 / 20.7 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Contacts applied explicitly, on the test day of section~\ref{sec:days}. 0.5\,s forecast
+  median error (mm) on the windows with an abrupt change and on the rest, for seeds 0 and 1. The
+  contact parameters are identified on the training day from observations, every weight frozen.}
+  \label{tab:contacts}
+\end{table}
+
+\paragraph{For spheres it works; for elongated objects it does not} (table~\ref{tab:contacts}). On the
+balls both hybrid seeds halve v3's error on the abrupt windows (48.0 and 50.6\,mm against 98.7 and
+105.4, paired intervals $[-98.9, -23.8]$ and $[-98.8, -36.1]$) and tie or beat it on smooth motion,
+level with the models self-trained on the training day; the identified rail restitution, 0.2 to 0.4,
+brackets the 0.22 measured from rail bounces in the tracks. On the egg-shaped objects the hybrid does
+not beat v3 at contacts and costs 9 to 11\,mm on smooth motion, and the models self-trained on the
+training day stay best. The layer treats every object as a sphere of one radius; an egg's distance to
+a rail depends on how it is turned, so the layer strikes eggs that are not touching. Prediction~2,
+that the hybrid beats v3 on both objects, fails, and with it the decision to make the hybrid the next
+release.
+
+\paragraph{Bolting the layer onto a model trained without it is fragile.} Added to v3 without
+retraining, the layer helps both objects at contacts but costs one seed 10\,mm on the balls' smooth
+motion. A post-hoc ablation traces it to the resting threshold acting on a memory that never saw it;
+the hybrid trained with the layer in the loop has no such cost.
+
+\paragraph{What it means.} Contacts belong with the laws, and their few numbers with the system, as
+equation~\eqref{eq:split} says; on spheres, explicit contacts with identified numbers recover what
+self-training on the system learns. What the model lacks for other shapes is not data but a state: the
+object's orientation, which section~\ref{sec:tosses} gives it.
+
 \subsection{How much of the model to adapt}\label{sec:design}
 
 From smallest to largest, a model might adapt its noise scales (the adaptation that worked in
@@ -670,6 +842,32 @@ such as the frozen laws with identified parameters of section~\ref{sec:identifie
 the result: here each installation's hidden effects are drawn independently, so installations share
 little the twin does not already model, and the study cannot say whether sessions compound when they
 share unmodelled structure (one factory's wear, one operator's habits).
+
+\section{A real system with ground truth}\label{sec:tosses}
+
+Every real result so far was scored against noisy observations of a conveyor, where contact is mostly
+sustained and the objects are not the simulator's. The ContactNets tosses \citep{Pfrommer2020} give
+what the rig cannot: tracked ground truth, frequent impacts, and a non-spherical object whose
+orientation is observed. We use their 570 tosses, resampled to the model's 60\,Hz, with a split fixed
+by toss index (82 test, 82 validation and 406 training tosses), and score the loop's 0.1\,s and 0.25\,s
+forecasts against the tracked position, apart on the windows that hold an impact.
+
+\paragraph{Before any training.} Constant velocity is 70.3\,mm off at 0.25\,s and a ballistic model
+given gravity, which falls through the table, 68.9\,mm; v3, trained for a conveyor and never shown a
+tumbling cube, is at 30.3 and 31.0\,mm for its two seeds.
+
+\paragraph{The experiment} (fixed before the runs). A designer's twin of the rig trains v3's
+architecture on our simulator set up as the rig: a box of the cube's size released 0.11 to 0.17\,m
+above a still table at 0.6 to 1.4\,m/s, spinning about the vertical, with the restitution and friction
+the dataset's authors identified for their analytic model; our boxes do not tumble, the twin's built-in
+infidelity. Against it: a model self-trained on the training tosses' observations only, the twin
+fine-tuned on them with simulated data mixed in, and the contact-layer hybrid of
+section~\ref{sec:contacts} with its support contact at the cube's half-width or at its lowest corner
+given the last observed orientation. We predicted that self-training beats the twin; that the anchored
+fine-tune does too; that oriented contacts beat flat ones on impacts without losing elsewhere, and tie
+or beat self-training there; and that the toss twin beats v3.
+
+\pending{E6 results (running)}
 
 \section{Related work}\label{sec:related}
 
