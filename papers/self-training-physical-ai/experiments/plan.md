@@ -399,7 +399,8 @@ was written (lengths, launch ranges, bounces); no model has seen the tosses.
 - **Data:** positions resampled to the model's 60 Hz by linear interpolation; observations = the
   tracked positions, assumed 1 mm std; the same tracked positions are the truth for scoring (the
   tracking is mocap-grade, so the errors measure dynamics, not the sensor). Split fixed now, by toss
-  index i: test i % 7 == 0 (82 tosses), validation i % 7 == 1 (81), training the rest (407).
+  index i: test i % 7 == 0 (82 tosses), validation i % 7 == 1 (82), training the rest (406;
+  counts corrected 18 Nov from 81 / 407 by the rule itself, before any model was trained).
 - **Scoring:** the loop's forecast 0.1 s and 0.25 s ahead (6 and 15 steps; 0.25 s primary) from every
   observed step after 10 settling steps, against the tracked position; the noise scale tuned on the
   validation tosses per model; paired bootstrap over test tosses. **Impact windows:** forecast windows
