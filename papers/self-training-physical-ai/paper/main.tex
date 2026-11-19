@@ -930,8 +930,9 @@ system the observations teach the smooth, particular motion; the contacts come f
 
 \paragraph{A twin that tumbles} (a third experiment, fixed before its runs; its five predictions
 fail). We replaced the twin's boxes by a rigid cube that tumbles, with contacts at its corners resolved
-by sequential impulses and the same restitution and friction. One of its two training seeds diverged
-and is uninformative. The other ties the first twin overall (14.2 against 15.7\,mm, interval $-3.1$ to
+by sequential impulses and the same restitution and friction. Our training recipe is unstable on
+tumbling data: two of three seeds diverged (the third added after the runs), and their early
+checkpoints are worse still at impacts. The seed that trained to the end ties the first twin overall (14.2 against 15.7\,mm, interval $-3.1$ to
 $+0.1$), and splits the other way: better between impacts (10.3 against 15.7\,mm), much worse at them
 (27.6 against 15.7\,mm); fine-tuning on the tosses does not move it. Adding the missing mechanism
 helped where it was missing and hurt where the added model is wrong: corner impulses with the
