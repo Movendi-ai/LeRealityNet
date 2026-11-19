@@ -1082,6 +1082,18 @@ def test_toss_twin_lands_and_rests():
     assert np.abs(np.diff(ep.pos[:, -10:], axis=1)).max() < 1e-3          # at rest by the end
 
 
+def test_tumbling_twin_never_sinks_and_rests_on_a_face():
+    """E7's twin: a rigid cube thrown spinning about any axis never goes below the table (its lowest
+    corner, from its orientation) and ends at rest on a face."""
+    from lrn.toss import HALF, lowest_point, simulate_tumbling
+    ep = simulate_tumbling(12, seed=3)
+    assert (ep.pos[..., 2] - lowest_point(ep.quat.astype(float)) > -1e-4).all()
+    assert np.allclose(ep.pos[:, -1, 2], HALF, atol=2e-4)
+    assert np.abs(np.diff(ep.pos[:, -10:], axis=1)).max() < 1e-4
+    assert np.abs(ep.omega[:, -1]).max() < 1e-2
+    assert ep.contact.any(1).all()
+
+
 def test_toss_budget_subsets_are_nested():
     """E6b's budgets: the first n training tosses, every field cut alike, the support depth kept."""
     from types import SimpleNamespace

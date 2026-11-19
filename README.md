@@ -460,6 +460,7 @@ Pre-registered experiments on self-training (each one's rules written before it 
 | [`lrn/e5.py`](lrn/e5.py) | E5: a hybrid with contacts applied explicitly in the filter |
 | [`lrn/toss.py`](lrn/toss.py), [`lrn/e6.py`](lrn/e6.py) | E6: real cube tosses with ground truth (the public ContactNets dataset), a designer's twin of their rig, contacts that know the cube's orientation |
 | [`lrn/e6b.py`](lrn/e6b.py) | E6b: how many real tosses the anchored fine-tune needs, and what its simulated mix does |
+| [`lrn/e7.py`](lrn/e7.py) | E7: a twin that tumbles (`toss.simulate_tumbling`, a rigid cube with contacts at its corners) against E6's |
 
 How the model got here, each step measured ([docs/design.md](docs/design.md)):
 
