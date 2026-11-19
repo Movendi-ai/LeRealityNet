@@ -8,7 +8,29 @@ Started 27 Sep 2026 from the LeRealityNet results in this repository (synthetic 
 against real performance: [`docs/sim2real.md`](../../docs/sim2real.md); the numbers used here are in
 `notes/evidence.md`). The experiments in `experiments/plan.md` are meant to run on this code base.
 
-## The thesis in five steps
+## What we learned, in five points
+
+1. **Simulation teaches the laws, not the system.** The laws of motion and contact transfer from
+   simulation. Even an exact digital twin still leaves each installation to be identified.
+2. **Self-training beats the twin on its own system, but makes a specialist.** It wins at every
+   level of unmodelled complexity, then transfers worse to new installations.
+3. **What makes a system particular is a few numbers.** Given an installation's five physical
+   parameters, a simulation-trained model matches a model trained there with ground truth, and
+   stays accurate on new installations. Identifying the numbers from observations recovers half the
+   gain. On the real conveyor, they could not be identified this way.
+4. **Contacts belong with the laws, their parameters with the system.** Explicit contacts, with
+   parameters identified from observations, halve the contact error for spheres, not for elongated
+   objects.
+5. **On real cube tosses, start from simulation, then adapt.** The twin beats self-training on the
+   tosses, and the twin fine-tuned on the tosses beats both. The real tosses improve the smooth
+   motion between impacts, not the impacts. A more faithful twin (a tumbling cube) does not help at
+   impacts.
+
+In one line: keep the laws in simulation, and let each system identify itself where it can.
+
+## The starting thesis, in five steps
+
+The hypotheses the paper started from; the points above are what the experiments kept of them.
 
 1. **Universal physics is best learned from simulation.** The rules of rigid-body motion (gravity,
    contact, friction, rolling) are well understood and cheap to simulate, one at a time, in a setup
@@ -43,6 +65,5 @@ against real performance: [`docs/sim2real.md`](../../docs/sim2real.md); the numb
 
 ## Status
 
-- Evidence for steps 1 and 3 (the simple-physics side): in hand, from LeRealityNet.
-- Steps 2, 4 and 5: hypotheses. The experiments in `experiments/plan.md` are designed to test them,
-  with ground truth, on the LeRealityNet simulator.
+- The experiments in `experiments/plan.md` have run (E1 to E7, predictions fixed before each run).
+  Their outcomes are in the plan and in `notes/evidence.md`; the five points above sum them up.
