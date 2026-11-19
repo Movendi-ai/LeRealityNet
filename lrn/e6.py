@@ -405,15 +405,15 @@ def report(publish: bool) -> None:
     print(f"-> {md}")
 
 
-def twins(seed: int, hybrid: bool) -> None:
+def twins(seed: int, hybrid: bool, tag: str | None = None) -> None:
     """The designer's twin of the rig: v3's recipe (world v1, 20k steps) on simulated tosses; the
     hybrid's network is the same with the contact layer and its resting threshold in the loop."""
     from .toss import simulate_tosses
     from .train import train
     extra = {"contacts": True, "contact_rest": True} if hybrid else {}
+    tag = tag or f"e6_{'hybrid' if hybrid else 'twin'}_s{seed}"
     train(seed=seed, world="v1", train_episodes=simulate_tosses(16000, seed=0),
-          val_episodes=simulate_tosses(2000, seed=1), tag=f"e6_{'hybrid' if hybrid else 'twin'}_s{seed}",
-          **extra)
+          val_episodes=simulate_tosses(2000, seed=1), tag=tag, **extra)
 
 
 def main() -> None:
@@ -424,9 +424,10 @@ def main() -> None:
     ap.add_argument("--save", default=str(OUT / "e6_tosses.rrd"), help="view: the recording to write")
     ap.add_argument("--seed", type=int, default=0, help="twins: the seed")
     ap.add_argument("--hybrid", action="store_true", help="twins: the hybrid's (contacts in the loop)")
+    ap.add_argument("--tag", help="twins: another name for the model (to check a rebuild)")
     a = ap.parse_args()
     if a.what == "twins":
-        twins(a.seed, a.hybrid)
+        twins(a.seed, a.hybrid, a.tag)
         return
     if a.what == "view":
         save_rerun(Path(a.root), Path(a.save))
