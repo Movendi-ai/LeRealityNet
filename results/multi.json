@@ -1,6 +1,6 @@
 {
  "harness": "lrn.multi",
- "date": "2026-09-25T06:10",
+ "date": "2026-11-19T12:19",
  "n_groups": 500,
  "k": 4,
  "frames": 180,
@@ -154,6 +154,51 @@
     "correct_after_gap": 0.9830397963523865,
     "swapped_after_gap": 0.00032615786767564714,
     "owned_at_end": 0.9679999947547913
+   }
+  },
+  {
+   "name": "v3_actions_s0",
+   "tuned_key": "q_scale",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9760915637016296,
+    "swapped": 0.00020875909831374884,
+    "missed": 0.023699650540947914,
+    "correct_after_gap": 0.985322892665863,
+    "swapped_after_gap": 0.0006523157353512943,
+    "owned_at_end": 0.9810000061988831
+   }
+  },
+  {
+   "name": "v3_actions_s1",
+   "tuned_key": "q_scale",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.975382924079895,
+    "swapped": 0.00026369569241069257,
+    "missed": 0.024353396147489548,
+    "correct_after_gap": 0.985322892665863,
+    "swapped_after_gap": 0.00032615786767564714,
+    "owned_at_end": 0.9815000295639038
+   }
+  },
+  {
+   "name": "v3_actions_s2",
+   "tuned_key": "q_scale",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9715867638587952,
+    "swapped": 0.0002252400736324489,
+    "missed": 0.02818797156214714,
+    "correct_after_gap": 0.9823874831199646,
+    "swapped_after_gap": 0.0006523157353512943,
+    "owned_at_end": 0.9750000238418579
    }
   }
  ]

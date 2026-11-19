@@ -1,6 +1,6 @@
 {
  "harness": "lrn.actions",
- "date": "2026-11-19T07:53",
+ "date": "2026-11-19T12:17",
  "q_scale": 2.0,
  "rows": [
   {
@@ -164,6 +164,60 @@
    "multi_swapped": 0.000725163146853447,
    "push_nis_p50": 3.2344884872436523,
    "push_flagged": 0.07568112760782242
+  },
+  {
+   "name": "v3_actions_s0",
+   "uses_actions": true,
+   "announced": false,
+   "multi_correct": 0.7073032855987549,
+   "multi_swapped": 0.0009009602945297956,
+   "push_nis_p50": 236.3004150390625,
+   "push_flagged": 0.9989908933639526
+  },
+  {
+   "name": "v3_actions_s0",
+   "uses_actions": true,
+   "announced": true,
+   "multi_correct": 0.9418550729751587,
+   "multi_swapped": 0.001477794605307281,
+   "push_nis_p50": 2.554983139038086,
+   "push_flagged": 0.01109989918768406
+  },
+  {
+   "name": "v3_actions_s1",
+   "uses_actions": true,
+   "announced": false,
+   "multi_correct": 0.7056771516799927,
+   "multi_swapped": 0.000725163146853447,
+   "push_nis_p50": 237.5294952392578,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "v3_actions_s1",
+   "uses_actions": true,
+   "announced": true,
+   "multi_correct": 0.9405036568641663,
+   "multi_swapped": 0.0020601225551217794,
+   "push_nis_p50": 2.415895700454712,
+   "push_flagged": 0.01109989918768406
+  },
+  {
+   "name": "v3_actions_s2",
+   "uses_actions": true,
+   "announced": false,
+   "multi_correct": 0.7054409384727478,
+   "multi_swapped": 0.0010328080970793962,
+   "push_nis_p50": 237.63319396972656,
+   "push_flagged": 0.99798184633255
+  },
+  {
+   "name": "v3_actions_s2",
+   "uses_actions": true,
+   "announced": true,
+   "multi_correct": 0.9342518448829651,
+   "multi_swapped": 0.002169995801523328,
+   "push_nis_p50": 2.8686187267303467,
+   "push_flagged": 0.018163470551371574
   }
  ]
 }

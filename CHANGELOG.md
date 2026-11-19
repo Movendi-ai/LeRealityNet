@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **v3-actions, the new default model** (`checkpoints/v3-actions/`, pre-registered in
+  `docs/design.md`; all three predictions hold on every seed). v3's recipe, trained with half the
+  trajectories pushed once and every push announced as an input. Announced pushes: 93.4-94.2 % of
+  associations correct (v3 with the push applied by the filter: 81.8-82.7 %), 1-2 % flagged.
+  Unannounced pushes: 99.8-99.9 % flagged. No hedging: world v1, 0.5 s p50 4.6 mm (v3 4.4), landings
+  17.7-18.2 mm (v3 17.4-18.2); identity, surprise, filtering and multi-body level with v3. The
+  harnesses and the viewer default to it (`model.RELEASE`); `model.CHECKPOINTS` stays v3, which the
+  real-data results use. The published tables add its rows; v3's probe moves to
+  `results/probe_v3.json` and `docs/results_probe_v3.md`.
+
 - **The probe, H1/H2 and actions studies rerun on v3** (3 seeds, world v0; v2.1's numbers
   reproduce exactly). v3 keeps more of the hidden gravity in its state (probe R² 0.41-0.51 at 150
   frames, against 0.33-0.35 for v2.1), and is level with v2.1 on H1 and H2. It does not fix the

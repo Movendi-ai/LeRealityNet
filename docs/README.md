@@ -19,7 +19,7 @@ by hand).
 - Forecasting: [results.md](results.md) (world v0), [results_gate_v1.md](results_gate_v1.md) (world v1).
 - The loop (persistence, identity, surprise, filtering): [results_loop.md](results_loop.md),
   [results_loop_v1.md](results_loop_v1.md); several bodies: [results_multi.md](results_multi.md).
-- The model's memory: [results_probe.md](results_probe.md) (hidden physics, v3; v2.1 in [results_probe_v2.1.md](results_probe_v2.1.md)),
+- The model's memory: [results_probe.md](results_probe.md) (hidden physics, v3-actions; v3 in [results_probe_v3.md](results_probe_v3.md), v2.1 in [results_probe_v2.1.md](results_probe_v2.1.md)),
   [results_states.md](results_states.md) and [results_states_v1.md](results_states_v1.md) (motion states).
 - Hypotheses and interventions: [results_hypotheses.md](results_hypotheses.md),
   [results_actions.md](results_actions.md).

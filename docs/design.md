@@ -825,6 +825,21 @@ announced impulse, and half the training trajectories are pushed once, every pus
 input does not work on this recipe. If only 3 fails, v3-actions ships as a variant, like v2-actions,
 and hedging stays an open problem.
 
+**Outcome (19 Nov 2026): all three hold, on every seed.**
+
+| check | rule | v3-actions | v3 |
+|---|---|---|---|
+| announced pushes, read by the model: correct | at least 92 % | **93.4-94.2 %** | 81.8-82.7 % (applied by the filter) |
+| announced pushes: median NIS, flagged | | 2.4-2.9, 1-2 % | 3.2-3.8, 8-13 % |
+| unannounced pushes flagged | at least 99 % | **99.8-99.9 %** | 99.8 % |
+| world v1, 0.5 s p50, all windows | at most 4.8 mm | **4.6 mm** | 4.4 mm |
+| world v1, 0.5 s p50, landings | at most 20 mm | **17.7-18.2 mm** | 17.4-18.2 mm |
+| world v0, 0.5 s p50, all / landings | | 2.1 / 19.1-19.6 mm | 2.0-2.1 / 18.4-19.9 mm |
+
+Unlike v2-actions, it does not hedge: landings are unchanged. The cost is 0.2 mm on all windows in
+world v1 (4.6 against 4.4 mm). Trained 20k steps, about 2.2 h per seed with three in parallel.
+**Decision, as fixed above: v3-actions becomes the default model.**
+
 ## Next
 
 1. **Unexpected interventions**: v2.1 still falls from about 97 % to about 70 % correct under unmodelled

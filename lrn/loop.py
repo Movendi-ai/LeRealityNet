@@ -428,7 +428,7 @@ def results_md(rep: dict) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="*",
-                    help="checkpoints (default: out/models/*.pt, else the shipped release, checkpoints/v3)")
+                    help="checkpoints (default: out/models/*.pt, else the shipped release)")
     ap.add_argument("--n-test", type=int, default=2000)
     ap.add_argument("--n-val", type=int, default=1000)
     ap.add_argument("--publish", action="store_true",

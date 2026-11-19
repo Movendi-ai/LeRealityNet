@@ -22,7 +22,7 @@ import torch
 
 from . import sim
 from .data import H_EVAL, REGIMES, EpisodeSet
-from .model import CHECKPOINTS, OUT, RESULTS, default_checkpoint, load
+from .model import CHECKPOINTS, OUT, RELEASE, RESULTS, default_checkpoint, load
 from .predict import Ballistic, ConstantVelocity, QuadraticFit, T, rollout
 from .sim import S
 
@@ -136,7 +136,7 @@ def main() -> None:
             paths = [p for p in (OUT / "models" / "learned_s0.pt", OUT / "models" / "learned_g_s0.pt")
                      if p.exists()]
         else:                       # the release, and the v2.1 ceiling (gravity given)
-            paths = [CHECKPOINTS / "v3_s0.pt", CHECKPOINTS.parent / "v2.1" / "learned_g_s0.pt"]
+            paths = [RELEASE / "v3_actions_s0.pt", CHECKPOINTS.parent / "v2.1" / "learned_g_s0.pt"]
     print("models:", ", ".join(str(p) for p in paths), flush=True)
     preds = [ConstantVelocity(), Ballistic(), QuadraticFit()]
     names = ["cv", "bal_g", "ca"]

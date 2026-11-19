@@ -233,7 +233,7 @@ def test_harnesses_default_to_the_shipped_checkpoints_and_never_overwrite_publis
     from lrn import model
     monkeypatch.setattr(model, "OUT", tmp_path / "out")
     paths = model.model_paths(None)                        # no trained models: the shipped ones
-    assert paths and all(p.parent == model.CHECKPOINTS for p in paths)
+    assert paths and all(p.parent == model.RELEASE for p in paths)
     js, md = model.output_paths(False, "loop")             # default: the untracked scratch folder
     assert js == tmp_path / "out" / "results" / "loop.json" and md.parent == js.parent
     js, md = model.output_paths(True, "loop")              # --publish: the tracked tables
@@ -932,6 +932,7 @@ def test_more_published_tables_regenerate_from_the_published_results():
     res = lambda n: json.loads((root / "results" / n).read_text())                          # noqa: E731
     text = {"results_probe.md": probe.results_md(res("probe.json")),
             "results_probe_v2.1.md": probe.results_md(res("probe_v2.1.json")),
+            "results_probe_v3.md": probe.results_md(res("probe_v3.json")),
             "results_actions.md": actions.results_md(res("actions.json")),
             "results_states.md": states.results_md(res("states.json")),
             "results_states_v1.md": states.results_md(res("states_v1.json")),
