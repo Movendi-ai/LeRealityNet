@@ -662,3 +662,17 @@ For the paper: the anchored result of E6 stands, but its budget is not a constan
 validation-based selection it is safe to start small and keep collecting. The laws (contacts) come
 from simulation; what the system's observations add is the smooth, system-particular motion.
 
+## E7: a twin that tumbles (pre-registered; docs/results_e7.md)
+
+- All five predictions fail. Seed 1's twin diverged in training (NaN from step 8,000); its kept early
+  checkpoint is 117 mm on the real tosses: uninformative.
+- Seed 0: overall a tie with E6's twin (14.2 vs 15.7 mm); **better between impacts** (10.3 vs 15.7)
+  and **much worse at impacts** (27.6 vs 15.7). Fine-tuning on the real tosses does not improve it.
+- A more faithful twin of the motion (tumbling) is not a more faithful twin of the contacts: corner
+  impulses with the authors' identified restitution and friction mispredict the real impacts, as
+  analytic contact models do on this dataset in the authors' own study.
+
+For the paper: twin fidelity is not one dial. Adding a missing mechanism (tumbling) helped where it
+was missing and hurt where the added model is wrong (the impulses). This supports the structured
+route: simulate the laws that transfer, identify the contact parameters from the system.
+

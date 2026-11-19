@@ -525,6 +525,20 @@ and 0.70 s; every simulated cube ends at rest on a face.
   matters, the laws); if 4 holds too, the recipe stays twin then anchoring, whatever the twin's
   quality; if 1 fails, the remaining twin error is not the tumbling and the identified-parameters route
   (E5b) is the one to pursue.
+- **Outcome of E7 (19 Nov 2026; `docs/results_e7.md`).** All five predictions fail. **Seed 1 is a failed
+  training:** its loss spiked from step 2,000 and was NaN from step 8,000; the checkpoint kept (step
+  3,500, 0.43 mm on the simulated validation) is finite but 117 mm on the real tosses, worse than
+  constant velocity; it is uninformative about tumbling (E6's twins, trained on boxes that do not
+  tumble, never diverged). **Seed 0, the informative one, reverses the expected split:** overall it
+  ties E6's twin (14.2 vs 15.7 mm, interval -3.1 to +0.1), it is better on the windows without an
+  impact (10.3 vs 15.7, -7.0 to -4.1) and much worse on the impact windows (27.6 vs 15.7, +6.7 to
+  +16.2). Fine-tuning on the real tosses does not move it (early stopping keeps step 0: 14.2 mm), so it
+  stays behind E6's anchored model (12.0). **Reading:** a cube that tumbles in simulation predicts the
+  real cube's motion between impacts better, but corner impulses with the authors' restitution and
+  friction do not predict the real impacts; the twin's impact error is not the missing tumbling.
+  **Decision (as set):** the contact parameters identified from the system's observations (E5b's
+  route) are the one to pursue, not a richer twin. Post hoc, running: seed 2 with the same recipe, to
+  tell whether the divergence is the seed or the recipe on tumbling data.
 
 ## Order
 
