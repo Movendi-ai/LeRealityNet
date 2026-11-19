@@ -39,9 +39,10 @@ the first experiments, with exact ground truth and honest baselines:
 
 - **The world.** Small boxes fall, bounce, ride a moving belt and drop off its end. Every trajectory
   has its own hidden gravity (1-25 m/s²), belt speed, restitution and friction.
-- **The model (v2.1; v3 also reads the shape and the guide rails of world v1).** Each body carries a **persistent latent state** of 64 numbers, updated
+- **The model (v3).** Each body carries a **persistent latent state** of 64 numbers, updated
   every frame by a recurrent cell (GRU) from what the loop just learned about the body. A small
-  head reads the next acceleration and its uncertainty from that state and the local geometry. That
+  head reads the next acceleration and its uncertainty from that state and the local geometry (the
+  belt, the guide rails, the body's shape). That
   output is exactly the control input and process noise of a Kalman filter. The model never re-reads
   past positions, so whatever it needs from the past has to be carried in those 64 numbers.
 - **The loop.** The network runs inside that filter, and is trained inside it, through occlusions.
@@ -59,84 +60,98 @@ LeRealityNet is a small, open testbed for reality models that keep a running est
 
 The physics is split deliberately. The filter hard-codes the kinematics (position and velocity integrate forward, observations correct them), while the network predicts each step's acceleration and its uncertainty. That means it learns the forces itself: gravity (never given, and randomised in simulation), contact, friction, rolling and rails. A variant reads physical parameters such as belt speed and friction as inputs instead.
 
-Everything runs on a laptop in PyTorch with a Rerun viewer, and every comparison is scored on held-out real recordings against rules fixed before the run.
-That's the basis for our current research question, which was: when does synthetic data train and validate physical AI better than real data?
+Everything runs on a laptop in PyTorch with a Rerun viewer, and every comparison is scored on held-out data against rules fixed before the run.
+It is built to answer one research question: when does synthetic data train and validate physical AI better than real data?
 
-The default model (v3) is trained on simulation with ground truth. That's ordinary supervised learning on synthetic data. The one thing it adapts from real observations is a single noise setting, tuned on a few recordings from a physical conveyor rig. That's a very small form of self-adaptation.
+The default model (v3) is trained in simulation with ground truth: ordinary supervised learning on synthetic data. The one thing it adapts from real observations is a single noise setting, tuned on a few recordings from a physical conveyor rig.
 
-The self-training machinery exists and is currently tested. Because the model runs in a predict-observe-compare-correct loop, each observation it didn't predict is a training signal that needs no labels.
+Because the model runs in a predict-observe-compare-correct loop, each observation it did not predict is a training signal that needs no labels. LeRealityNet can train on that signal alone, and it has been tried in several forms: real only, fine-tuned, anchored, and physics-given (laws learned in simulation, plus 5 physical parameters).
 
-LeRealityNet can train on that signal alone. It has been tried in several forms: real-only, fine-tuned, anchored, physics-given (laws learned in simulation, plus 5 physical parameters).
+So the shipped model is "trained in simulation, able to self-train". Self-training is a research question here, not a property of the shipped model.
 
-So an accurate description could be "trained on simulation, self-training capable." Self-training is a research question here, and not a property of the shipped model.
+## What we learned about synthetic and real data
 
-## Results (v2.1, 3 seeds, held-out test sets)
+From the pre-registered experiments E1 to E7 (the paper's summary:
+[papers/self-training-physical-ai](papers/self-training-physical-ai/README.md)):
 
-The current release is **v3** (package 0.3.1, `checkpoints/v3/`). On the v0 world it matches v2.1
-(0.5 s forecast p50 2.04-2.06 mm for both; [docs/results.md](docs/results.md)), so the v0 tables
-below are v2.1's. In world v1, where half the bodies roll and belts have guide rails, v3 cuts
-v2.1's error from 7.7-8.0 to 4.4-4.5 mm (spheres: 22.7-24.6 to 7.0-7.3 mm, per-shape table in the
-same file), and identity after a 1 s occlusion goes from 0.88 to 0.95 (v2.1 seed 0) ([docs/results_gate_v1.md](docs/results_gate_v1.md),
-[docs/results_loop_v1.md](docs/results_loop_v1.md)).
+1. **Simulation teaches the laws, not the system.** Even an exact twin leaves each installation to be identified.
+2. **Self-training wins on its own system, but makes a specialist** that transfers worse.
+3. **A system is particular by a few numbers.** Given its five physical parameters, a simulation-trained
+   model matches one trained there with ground truth; identifying them from observations gets half-way.
+4. **Contacts belong with the laws, their parameters with the system.** It halves the contact error for
+   spheres, not for elongated objects.
+5. **On real cube tosses, start from simulation, then adapt.** The twin fine-tuned on the tosses is best.
+   The tosses improve the motion between impacts, not the impacts.
+
+## Results (v3, 3 seeds, held-out test sets)
+
+The current release is **v3** (package 0.3.1, `checkpoints/v3/`), trained on world v1: half the bodies
+are spheres that roll, and half the belts have guide rails. The tables below are world v1, with v2.1
+(the previous release, trained on world v0) for comparison. On world v0, v3 matches v2.1 (0.5 s
+forecast p50 2.0-2.1 mm for both; [docs/results.md](docs/results.md)).
 
 **Where will it be?** Median position error over 100,000 test windows. Every baseline starts from
 a least-squares fit whose length was chosen on validation (`python -m lrn.baselines`).
-[Full tables, by regime, with bootstrap intervals and proper scoring](docs/results.md).
+[Full tables, by regime and by shape, with bootstrap intervals and proper scoring](docs/results_gate_v1.md).
 
-| process model | all, 0.133 s | all, 0.5 s | free flight, 0.5 s | landing, 0.5 s | bounce, 0.5 s |
-|---|---|---|---|---|---|
-| constant velocity | 2.6 mm | 7.1 mm | 406 mm | 291 mm | 264 mm |
-| ballistic, **given the true gravity** | 2.4 mm | 6.4 mm | **5.1 mm** | 731 mm | 109 mm |
-| quadratic fit (gravity estimated from 32 frames) | 4.0 mm | 44.5 mm | 14.4 mm | 722 mm | 309 mm |
-| **LeRealityNet v2.1** (never given gravity) | **0.9 mm** | **2.0-2.1 mm** | 8.1-9.2 mm | **18.5-19.8 mm** | **36.3-37.8 mm** |
+| process model | all, 0.133 s | all, 0.5 s | free flight, 0.5 s | landing, 0.5 s | bounce, 0.5 s | spheres, 0.5 s |
+|---|---|---|---|---|---|---|
+| constant velocity | 3.3 mm | 20.2 mm | 405 mm | 277 mm | 255 mm | 30.1 mm |
+| ballistic, **given the true gravity** | 2.8 mm | 14.0 mm | **5.1 mm** | 708 mm | 110 mm | 24.3 mm |
+| quadratic fit (gravity estimated from 32 frames) | 3.8 mm | 23.5 mm | 14.5 mm | 719 mm | 305 mm | 22.3 mm |
+| LeRealityNet v2.1 (trained on world v0) | 1.6 mm | 7.7-8.0 mm | 8.4-9.2 mm | 25.3-26.5 mm | 44.0-45.1 mm | 22.6-24.6 mm |
+| **LeRealityNet v3** (never given gravity) | **1.2 mm** | **4.4 mm** | 7.3-8.1 mm | **17.4-18.2 mm** | **35.0-35.5 mm** | **7.0-7.3 mm** |
 
 LeRealityNet is the only model that holds across regimes:
 - landings: about 15x better than the best baseline;
 - bounces: about 3x better;
-- on the belt and at rest: about 4x better.
+- rolling spheres: about 3x better, where v2.1 was no better than the baselines.
 
-In free flight it now also beats the quadratic fit that estimates gravity from the same 32 frames.
+In free flight it also beats the quadratic fit that estimates gravity from the same 32 frames.
 Only the ballistic model that is handed the true gravity does better there.
 
 **Is it still there, and is it the same one?** The body is hidden for a while, and a look-alike
-appears 2-20 cm away when it comes back. [Full tables](docs/results_loop.md).
+appears 2-20 cm away when it comes back. [Full tables](docs/results_loop_v1.md).
 
 | process model in the same Kalman filter | identity kept after 0.1 / 0.25 / 0.5 / 1 s hidden | error at reappearance after 1 s |
 |---|---|---|
-| constant velocity | 0.92 / 0.84 / 0.75 / 0.62 | 188 mm |
-| ballistic, given the true gravity | 0.93 / 0.84 / 0.73 / 0.59 | 195 mm |
-| quadratic fit | 0.90 / 0.79 / 0.63 / 0.50 | 485 mm |
-| **LeRealityNet v2.1** | **1.00 / 1.00 / 0.99 / 0.97** | **5.6-6.6 mm** |
+| constant velocity | 0.93 / 0.85 / 0.76 / 0.62 | 182 mm |
+| ballistic, given the true gravity | 0.93 / 0.85 / 0.74 / 0.60 | 190 mm |
+| quadratic fit | 0.91 / 0.81 / 0.64 / 0.50 | 450 mm |
+| LeRealityNet v2.1 (seed 0) | 0.98 / 0.97 / 0.93 / 0.88 | 38 mm |
+| **LeRealityNet v3** | **1.00 / 1.00 / 0.98-0.99 / 0.95** | **14-15 mm** |
 
 **Did something impossible happen?** Half the test trajectories get one unphysical push. A model
 that knows physics should flag the push and not the landings.
 
 | process model | AUROC, pushes vs landings | at the threshold that catches 95 % of pushes: landings flagged |
 |---|---|---|
-| constant velocity | 0.28 | 87 % |
-| quadratic fit | 0.28 | 87 % |
-| **LeRealityNet v2.1** | **0.999** | **0.0 %** |
+| constant velocity | 0.29 | 86 % |
+| quadratic fit | 0.29 | 86 % |
+| **LeRealityNet v3** | **0.999** | **0.0 %** |
 
-**Several bodies, unlabeled observations.** Four bodies per scene. Each is hidden at random, and the
-sensor never says which observation is which. [Full table](docs/results_multi.md).
+**Several bodies, unlabeled observations** (world v0). Four bodies per scene. Each is hidden at
+random, and the sensor never says which observation is which. [Full table](docs/results_multi.md).
 
 | process model | associations correct | identity swaps | tracks holding their own body at its last sighting |
 |---|---|---|---|
 | constant velocity | 57.9 % | 6.4 % | 40 % |
-| **LeRealityNet v2.1** | **96.9-97.5 %** | **0.01-0.05 %** | **97 %** |
+| **LeRealityNet v3** | **97.4-97.7 %** | **0.01-0.03 %** | **97-98 %** |
 
 ![Identity through occlusion, seen from above](docs/img/multi.gif)
 
-*One test scene from above, with four bodies on the belt. A body is hollow while hidden. Each track
+*One test scene from above, with four bodies on the belt (v2.1). A body is hollow while hidden. Each track
 is a ring in the color of the body it should follow, with a dot in the color of the body whose
 observation it currently holds. On the left, constant velocity loses track and swaps identities
 (rings and dots disagree). On the right, LeRealityNet keeps every body.*
 
-Filtering with every frame observed: 0.54-0.64 mm median error, against 2.0 mm for the raw
-observations and 1.82 mm with constant velocity.
+Filtering with every frame observed: 0.60-0.61 mm median error, against 2.0 mm for the raw
+observations, 1.82 mm with constant velocity and 0.88 mm with v2.1.
 
 ![Forecasting error by regime](docs/img/forecast.png)
 ![Identity through occlusion and surprise](docs/img/loop.png)
+
+The next three studies were run on v2.1 in world v0, and not rerun on v3.
 
 ### What hidden physics does its state carry?
 
@@ -220,7 +235,7 @@ Both stay surprised by pushes they are not told about. Supplied physics recovers
 for free. The learned variant recovers more, because its memory also learns what the push means for
 the motion that follows. The price of the learned variant is ordinary forecasting, especially at
 landings (33 mm at 0.5 s, against 27 mm for v2 at the same training length and 19 mm for v2.1;
-`docs/design.md`). That is why v2.1, which does not read actions, remains the default.
+`docs/design.md`). That is why the default model does not read actions.
 
 The gravity-given network (`learned_g`, 1 seed) is about equal on the all-window medians. It is
 better in bounces (11.9 vs 36-38 mm at 0.5 s), where knowing g exactly still helps.
@@ -379,7 +394,7 @@ print(loop_suite(MyModel())["persistence"]["60"]["all"])
 
 To correct the start of the open-loop rollout as well, add
 `init_state(hist, scene) -> (dp, sigma_p, dv, sigma_v)`, as the baselines in `lrn/predict.py` do. A
-model with its own memory, like LeRealityNet v2.1 (LatentNet), implements `init_latent`, `update_latent` and `accel_latent`
+model with its own memory, like LeRealityNet v3 (LatentNet), implements `init_latent`, `update_latent` and `accel_latent`
 instead (see `lrn/latent.py`), and the loop carries its state.
 
 [examples/custom_predictor.py](examples/custom_predictor.py) is a complete hand-engineered physics
@@ -422,7 +437,7 @@ flowchart LR
 | file | what it holds |
 |---|---|
 | [`lrn/sim.py`](lrn/sim.py) | the world: 240 Hz integration, 60 Hz frames, belt, drop, floor, hidden physics, optional unphysical pushes, multi-body scenes |
-| [`lrn/latent.py`](lrn/latent.py) | LatentNet (v2): a 64-float recurrent memory per body, updated from the normalised innovation, the velocity and the local geometry; a head reads acceleration and sigma from it. 43.8 k parameters |
+| [`lrn/latent.py`](lrn/latent.py) | LatentNet (v2 and later): a 64-float recurrent memory per body, updated from the normalised innovation, the velocity and the local geometry; a head reads acceleration and sigma from it. 45.4 k parameters in v3 (43.8 k in v2.1) |
 | [`lrn/model.py`](lrn/model.py) | DynamicsNet (v1, v1.1): an MLP over the last 32 positions, their quadratic fits and the local geometry |
 | [`lrn/predict.py`](lrn/predict.py) | the one rollout every predictor goes through, the uncertainty algebra, the baselines (constant velocity, ballistic, quadratic fit) |
 | [`lrn/loop.py`](lrn/loop.py) | the reality-model loop (a batched Kalman filter with a pluggable process model and per-body memory), its in-loop training loss, and the persistence, identity, surprise and filtering benchmarks |
@@ -477,6 +492,10 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
    landed (probe R² 0.36 vs 0.22 at 150 frames; 0.33 for v2.1).
 5. **Train it longer** (v2.1). 20k steps instead of 10k: landings at 0.5 s from 27 to 19 mm, and
    free flight from 11 to 9 mm.
+6. **Train it on the world it will see** (v3). Trained on world v1 (rolling spheres, guide rails) and
+   reading the body's shape and the rails: 0.5 s error in world v1 from 7.7-8.0 to 4.4 mm, spheres
+   from 23-25 to 7 mm. Without the shape input it reaches 4.6 mm, so most of the gain is the training
+   world, not the shape.
 
 ## Limits
 
@@ -485,8 +504,8 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   space. The dynamics and a compact per-body memory are learned.
 - **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
   97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1 and v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
-- **Bounces** remain the hardest simulated regime (restitution is hidden; v0 world, v2.1): 36-38 mm at
-  0.5 s, against 12 mm when gravity is given.
+- **Bounces** remain the hardest simulated regime (restitution is hidden): 35-36 mm at 0.5 s for v3
+  in world v1. In world v0, a model given the gravity reaches 12 mm.
 - **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1
   adds rotation (rolling spheres, spinning boxes) and guide rails, and the point-cloud pipeline
   covers both. Bodies do not collide with each other, and boxes do not tumble. The model runs at
@@ -499,11 +518,13 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   model has no orientation for ([E5b](docs/results_e5b.md)). On real cube tosses with ground truth
   ([E6](docs/results_e6.md)), a twin of the rig trained in simulation beats self-training on the
   tosses (16-17 vs 19-30 mm at 0.25 s), and the twin fine-tuned on them is best (12-13 mm). The
+  tosses improve the motion between impacts, not the impacts, and a twin whose cube tumbles does
+  not help at impacts ([E6b](docs/results_e6b.md), [E7](docs/results_e7.md)). The
   standard synthetic benchmark ranks
   models only weakly the way real takes do ([sim2real](docs/sim2real.md)), and the learned
   measurement model jitters more on real points than on rendered ones (`docs/design.md`).
-- **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88 at
-  0.5 s, against 0.683). In the loop, one noise scale is tuned per model.
+- **Uncertainty is conservative** open-loop (v3, world v1: 1-sigma coverage 0.82 at 0.133 s and
+  0.86 at 0.5 s, against 0.683). In the loop, one noise scale is tuned per model.
 - **Simulated world.** The point is a clean, exact testbed for ideas that then have to survive real
   sensors.
 
