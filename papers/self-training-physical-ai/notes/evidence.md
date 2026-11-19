@@ -669,8 +669,10 @@ from simulation; what the system's observations add is the smooth, system-partic
 - Seed 0: overall a tie with E6's twin (14.2 vs 15.7 mm); **better between impacts** (10.3 vs 15.7)
   and **much worse at impacts** (27.6 vs 15.7). Fine-tuning on the real tosses does not improve it.
 - A more faithful twin of the motion (tumbling) is not a more faithful twin of the contacts: corner
-  impulses with the authors' identified restitution and friction mispredict the real impacts, as
-  analytic contact models do on this dataset in the authors' own study.
+  impulses with the authors' identified restitution and friction mispredict the real impacts.
+  Acosta, Yang and Posa (RA-L 2022, arXiv 2110.00541) found the same with Drake, MuJoCo and Bullet
+  on these tosses: identified parameters capture the inelastic impacts, not the elastic ones. (The
+  ContactNets paper itself compares only against an unstructured network.)
 
 - Post hoc, seed 2 diverged as well (2 of 3 seeds): v3's recipe is unstable on tumbling data. Its
   early checkpoint repeats seed 0's split, larger (impacts 46.7 mm, the rest 15.0; anchored: the rest
