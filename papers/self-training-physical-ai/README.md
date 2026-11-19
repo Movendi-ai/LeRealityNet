@@ -1,7 +1,8 @@
 # Self-training physical AI
 
 A paper project: a position paper, backed by experiments, on what synthetic and real data are each
-good for when training physical AI, and why an ideal physical AI model should train itself.
+good for when training physical AI, and why an ideal physical AI model should start in simulation
+and keep learning on its own observations.
 
 Started 27 Sep 2026 from the LeRealityNet results in this repository (synthetic validation
 against real performance: [`docs/sim2real.md`](../../docs/sim2real.md); the numbers used here are in
