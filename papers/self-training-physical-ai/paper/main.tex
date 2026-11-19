@@ -871,6 +871,19 @@ or beat self-training there; and that the toss twin beats v3.
 
 \section{Related work}\label{sec:related}
 
+\paragraph{Benchmarks for physical prediction.} Physion \citep{Bear2021} asks whether a model can
+predict how a simulated scene unfolds and compares it with people; CLEVRER \citep{Yi2020} poses
+descriptive, predictive and counterfactual questions about synthetic collisions; PHYRE \citep{Bakhtin2019}
+asks an agent to act in a 2D physics world to reach a goal; IntPhys \citep{Riochet2018} scores whether
+a video is physically possible, as LeRealityNet's surprise score does for a trajectory; Kubric
+\citep{Greff2022} generates such scenes at scale; and Physics-IQ \citep{Motamed2025} finds that
+generative video models' visual realism does not imply physical understanding. They test prediction
+or reasoning from rendered video, in simulation, once per clip. LeRealityNet tests the running
+estimate instead: a model in a loop that must forecast, keep objects through occlusion, keep their
+identity and flag the impossible frame after frame, from 3D observations, with exact simulated truth
+and with real sensors, and that can be trained on its own prediction errors. It is small on purpose,
+so that a laptop can train and test every model in it.
+
 \paragraph{Crossing the reality gap.} Domain and dynamics randomization \citep{Tobin2017,Peng2018}
 train on a widened simulator so that reality looks like one more draw; they assume the simulator's
 parameters span reality, which for the system part of a complex installation randomization alone
@@ -883,6 +896,12 @@ makes a synthetic benchmark predictive: the deployment's objects, far more than 
 \paragraph{Digital twins.} Twins were proposed to anticipate the emergent behaviour of complex systems
 \citep{Grieves2017}, and their validation is an open problem \citep{Hua2022,NASEM2024}. We add a
 learning view: used as training data, a twin transmits its errors, and leaves identification undone.
+
+\paragraph{Learned filters.} Backpropagating through a Kalman filter to learn its models
+\citep{Haarnoja2016} and learning the gain of a filter whose dynamics are partly known
+\citep{Revach2022} train the parts of a filter end to end. LeRealityNet keeps the filter's
+structure fixed and learns its process model, with a persistent memory per object, inside that
+filter, and asks what the process model should be trained on.
 
 \paragraph{Learned simulators, world models and hybrid physics.} Interaction networks
 \citep{Battaglia2016}, graph network simulators \citep{SanchezGonzalez2020} and world models
