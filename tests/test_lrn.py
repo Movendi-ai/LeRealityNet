@@ -1080,3 +1080,18 @@ def test_toss_twin_lands_and_rests():
     assert ep.contact.any(1).all()
     assert np.allclose(ep.pos[:, -1, 2], HALF, atol=1e-3)
     assert np.abs(np.diff(ep.pos[:, -10:], axis=1)).max() < 1e-3          # at rest by the end
+
+
+def test_toss_budget_subsets_are_nested():
+    """E6b's budgets: the first n training tosses, every field cut alike, the support depth kept."""
+    from types import SimpleNamespace
+
+    from lrn.e6b import subset
+    from lrn.selfsup import Sequences
+    n, F = 12, 20
+    seqs = Sequences(torch.randn(n, F, 3), torch.ones(n, F, 3), torch.ones(n, F, dtype=torch.bool),
+                     torch.randn(n, 13), 1, torch.zeros(n, dtype=torch.long), torch.rand(n, F))
+    obs = SimpleNamespace(seqs=seqs)
+    a, b = subset(obs, 5), subset(obs, 10)
+    assert len(a) == 5 and len(b) == 10 and a.support_r.shape == (5, F) and a.group.shape == (5,)
+    assert torch.equal(a.z, b.z[:5]) and torch.equal(b.scene, seqs.scene[:10])
