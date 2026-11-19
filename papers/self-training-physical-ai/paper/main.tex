@@ -928,6 +928,17 @@ fine-tuned models tie the twin or lose to it. And the simulated mix is not what 
 without it, seed~0 ties at impacts and is better elsewhere, and seed~1 never leaves its twin. On this
 system the observations teach the smooth, particular motion; the contacts come from simulation.
 
+\paragraph{A twin that tumbles} (a third experiment, fixed before its runs; its five predictions
+fail). We replaced the twin's boxes by a rigid cube that tumbles, with contacts at its corners resolved
+by sequential impulses and the same restitution and friction. One of its two training seeds diverged
+and is uninformative. The other ties the first twin overall (14.2 against 15.7\,mm, interval $-3.1$ to
+$+0.1$), and splits the other way: better between impacts (10.3 against 15.7\,mm), much worse at them
+(27.6 against 15.7\,mm); fine-tuning on the tosses does not move it. Adding the missing mechanism
+helped where it was missing and hurt where the added model is wrong: corner impulses with the
+identified restitution and friction mispredict the real impacts, as analytic contact models do on this
+dataset \citep{Pfrommer2020}. Fidelity is not one dial, and a richer twin is not the route to the
+contacts; their parameters, identified from the system, are.
+
 \paragraph{What this changes.} In the controlled study, whose reality adds smooth unmodelled structure
 and few impacts, self-training beat the twin on its own system at every level
 (section~\ref{sec:limits}); on the conveyor's eggs, which the contact layer cannot model, the
