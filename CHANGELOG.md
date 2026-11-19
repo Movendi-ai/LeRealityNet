@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Model v3-actions: package 0.4.0 (19 Nov 2026)
 
 - **v3-actions, the new default model** (`checkpoints/v3-actions/`, pre-registered in
   `docs/design.md`; all three predictions hold on every seed). v3's recipe, trained with half the
