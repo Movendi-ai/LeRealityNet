@@ -477,6 +477,34 @@ throws are enough, and whether the mix is what keeps the twin's contacts.
   if 4 holds, the simulated mix is part of the recipe, not an option; if 2 fails, a minimum budget
   must be stated.
 
+## E7. A twin that tumbles (set before the runs, 19 Nov 2026)
+
+E6's decision rule: the twin's built-in infidelity is that its boxes do not tumble; its next step is a
+contact model that predicts the orientation. `toss.simulate_tumbling` is that twin: a solid cube of
+the rig's size as a rigid body thrown in any orientation, spinning about any axis (1.5-6.5 rad/s, the
+range the training tosses' launches show; median 3.8), onto a still table, contacts at its eight
+corners by accumulated sequential impulses with the same restitution (0.125) and friction (0.18) as
+E6's twin; the launch positions and velocities as E6's twin. Checked before any training (summary
+statistics only, the training tosses): impacts per toss (a 60 Hz velocity jump above 0.25 m/s) 2.0
+against 2.7 for the real tosses and 1.5 for E6's twin; time to rest 0.60 s (median) against 0.63 s
+and 0.70 s; every simulated cube ends at rest on a face.
+
+- **Data and scoring:** E6's, unchanged.
+- **Arms** (seeds 0 and 1): **the tumbling twin T2**, v3's recipe (world v1 settings, 20k steps) on
+  16,000 simulated tumbling tosses (validation 2,000; the same data for both seeds); **anchored T2**,
+  E6's anchored recipe from T2 with simulated tumbling tosses mixed in. Compared against E6's rows (the
+  twin T, self-trained S and anchored A), not retrained.
+- **Predictions:**
+  1. T2 beats T at 0.25 s, both seeds (paired interval below zero);
+  2. T2 beats T on the impact windows, both seeds;
+  3. anchored T2 beats anchored A at 0.25 s, both seeds;
+  4. anchored T2 beats T2 at 0.25 s, both seeds (the system's observations still add to a better twin);
+  5. T2 beats S at 0.25 s, both seeds.
+- **Decision:** if 1 and 2 hold, a twin's contact geometry is worth building (fidelity where it
+  matters, the laws); if 4 holds too, the recipe stays twin then anchoring, whatever the twin's
+  quality; if 1 fails, the remaining twin error is not the tumbling and the identified-parameters route
+  (E5b) is the one to pursue.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

@@ -103,6 +103,96 @@ def simulate_tosses(n: int, seed: int = 0, frames: int = FRAMES) -> sim.Episodes
     return sim._integrate(p, v, sc, frames, np.full(n, -1), np.zeros((n, 3)), w, yaw)
 
 
+def _rot(q: np.ndarray) -> np.ndarray:
+    """(n, 4) unit quaternions (real part first) -> (n, 3, 3) rotation matrices."""
+    w, x, y, z = q.T
+    return np.stack([np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], -1),
+                     np.stack([2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], -1),
+                     np.stack([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], -1)], 1)
+
+
+CORNERS = HALF * np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)], float)
+
+
+def simulate_tumbling(n: int, seed: int = 0, frames: int = FRAMES, substeps: int = 20, iters: int = 8,
+                      e: float = E_RIG, mu: float = MU_RIG, rest_dv: float = 0.1) -> sim.Episodes:
+    """The twin that tumbles (E7): a solid cube of the rig's size as a rigid body (its inertia
+    isotropic, so no gyroscopic term) thrown in any orientation, spinning about any axis, onto a
+    still table, with contacts at its corners resolved by accumulated, clamped sequential impulses
+    (restitution e above an
+    approach speed of rest_dv, Coulomb friction mu) and penetration removed after each substep.
+    Launches as `simulate_tosses`, with the spin the training tosses show: 1.5-6.5 rad/s about a
+    random axis. -> Episodes (centres, contact with the table, the scene; omega the angular velocity)
+    and, as .quat, the orientations (n, frames, 4)."""
+    rng = np.random.default_rng(seed + 70000)
+    p = np.stack([rng.uniform(-0.35, 0.35, n), rng.uniform(-0.35, 0.35, n), rng.uniform(0.11, 0.17, n)], 1)
+    ang, speed = rng.uniform(0, 2 * np.pi, n), rng.uniform(0.6, 1.4, n)
+    v = np.stack([speed * np.cos(ang), speed * np.sin(ang), rng.uniform(-0.35, 0.25, n)], 1)
+    axis = rng.normal(size=(n, 3))
+    w = axis / np.linalg.norm(axis, axis=1, keepdims=True) * rng.uniform(1.5, 6.5, n)[:, None]
+    q = rng.normal(size=(n, 4))
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    p[:, 2] = np.maximum(p[:, 2], lowest_point(q) + 0.005)            # clear of the table at launch
+    inv_i = 1.5 / HALF ** 2                                          # 1 / (2/3 m H^2), m = 1
+    dt = DT / substeps
+    pos = np.empty((n, frames, 3), np.float32)
+    quat = np.empty((n, frames, 4), np.float32)
+    omega = np.empty((n, frames, 3), np.float32)
+    contact = np.zeros((n, frames), bool)
+    zhat = np.array([0.0, 0.0, 1.0])
+    for f in range(frames):
+        for _ in range(substeps):
+            v[:, 2] -= G * dt
+            r_all = np.einsum("nij,kj->nki", _rot(q), CORNERS)            # (n, 8, 3) corner offsets
+            touching = (p[:, None, 2] + r_all[..., 2]) < 1e-4
+            contact[:, f] |= touching.any(1)
+            vn0 = (v[:, None] + np.cross(w[:, None], r_all))[..., 2]        # approach speeds
+            target = np.where(touching & (vn0 < -rest_dv), -e * vn0, 0.0)
+            pn = np.zeros((n, 8))                                          # accumulated impulses
+            pt = np.zeros((n, 8, 3))
+            for _ in range(iters):
+                for k in np.flatnonzero(touching.any(0)):
+                    on = touching[:, k]
+                    r = r_all[:, k]
+                    vel = v + np.cross(w, r)
+                    rn = np.cross(r, zhat)
+                    dn = (target[:, k] - vel[:, 2]) / (1 + inv_i * (rn * rn).sum(1))
+                    new_pn = np.where(on, np.maximum(pn[:, k] + dn, 0.0), 0.0)
+                    imp = (new_pn - pn[:, k])[:, None] * zhat
+                    pn[:, k] = new_pn
+                    v += imp
+                    w += inv_i * np.cross(r, imp)
+                    vel = v + np.cross(w, r)                               # friction, in the plane
+                    vt = vel.copy()
+                    vt[:, 2] = 0.0
+                    # the plane's effective mass: 1 + I^-1 |r x t|^2, at most 1 + I^-1 |r|^2
+                    kt = 1 + inv_i * (r[:, 2] ** 2 + 0.5 * (r[:, 0] ** 2 + r[:, 1] ** 2))
+                    want = pt[:, k] - vt / kt[:, None]
+                    cap = (mu * pn[:, k])[:, None]
+                    norm = np.linalg.norm(want, axis=1, keepdims=True)
+                    new_pt = np.where(norm > cap, want * cap / np.maximum(norm, 1e-12), want)
+                    new_pt[~on] = 0.0
+                    imp = new_pt - pt[:, k]
+                    pt[:, k] = new_pt
+                    v += imp
+                    w += inv_i * np.cross(r, imp)
+            p += v * dt
+            wq = np.concatenate([np.zeros((n, 1)), w], 1)                  # dq/dt = 0.5 (0, w) * q
+            a0, a1, a2, a3 = wq.T
+            b0, b1, b2, b3 = q.T
+            dq = np.stack([a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3, a0 * b1 + a1 * b0 + a2 * b3 - a3 * b2,
+                           a0 * b2 - a1 * b3 + a2 * b0 + a3 * b1, a0 * b3 + a1 * b2 - a2 * b1 + a3 * b0], 1)
+            q += 0.5 * dt * dq
+            q /= np.linalg.norm(q, axis=1, keepdims=True)
+            p[:, 2] = np.maximum(p[:, 2], lowest_point(q))                 # no penetration
+        pos[:, f], quat[:, f], omega[:, f] = p, q, w
+    sc = np.repeat(scene()[None], n, axis=0)
+    ep = sim.Episodes(pos=pos, contact=contact, scene=sc, kick_frame=np.full(n, -1),
+                      kick_dv=np.zeros((n, 3), np.float32), omega=omega)
+    ep.quat = quat
+    return ep
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("root", help="a clone of github.com/DAIRLab/contact-nets")
