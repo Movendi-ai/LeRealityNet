@@ -453,6 +453,30 @@ was written (lengths, launch ranges, bounces); no model has seen the tosses.
   cube misplaces the lowest corner, and a fixed-sphere support with an identified offset does better;
   a contact model that predicts the orientation (a twin that tumbles) is the next step if pursued.
 
+## E6b. How many real tosses does the anchored fine-tune need, and what does the simulated mix do? (set before the runs, 19 Nov 2026)
+
+E6 found the twin fine-tuned on the 406 training tosses with simulated tosses mixed in (anchored) the
+best model, and pure self-training worse than the twin. A deployment wants to know how few observed
+throws are enough, and whether the mix is what keeps the twin's contacts.
+
+- **Data and scoring:** E6's, unchanged (the same 82 test tosses, the noise scale tuned and early
+  stopping on the same 82 validation tosses; only the training tosses vary). The budget counts training
+  tosses only: the validation tosses are used for selection at every budget.
+- **Subsets:** the first n training tosses by index (nested), n = 10, 25, 50, 100, 200, 406.
+- **Arms** (seeds 0 and 1, each starting from E6's twin of that seed, E6's anchored recipe otherwise):
+  **anchored n** at every n; **free n** (the same fine-tune without the simulated mix) at n = 25, 100
+  and 406. The twins and E6's anchored arms are not retrained; anchored 406 is rerun as a check of
+  the harness against E6 (it should reproduce E6's numbers).
+- **Predictions:**
+  1. anchored 50 beats the twin at 0.25 s, both seeds (paired interval below zero);
+  2. anchoring never hurts: anchored 10 ties or beats the twin (interval not above zero), both seeds;
+  3. the gain saturates: anchored 100's 0.25 s median is within 1 mm of anchored 406's, both seeds;
+  4. the mix protects the contacts: free 406 is worse than anchored 406 on the impact windows (interval
+     above zero), both seeds.
+- **Decision:** if 1 and 3 hold, the recipe for a new rig is its twin plus 50-100 observed throws;
+  if 4 holds, the simulated mix is part of the recipe, not an option; if 2 fails, a minimum budget
+  must be stated.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4
