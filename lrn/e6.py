@@ -215,17 +215,17 @@ def load_ck(path: Path):
 # --- viewer --------------------------------------------------------------------------------------
 
 VIEW_COLOURS = {"constant velocity": (150, 150, 150), "v3 s0": (80, 140, 255), "twin s0": (250, 170, 40),
-                "self-trained s0": (60, 200, 120), "hybrid oriented s0": (230, 70, 160)}
+                "self-trained s0": (60, 200, 120), "anchored s0": (190, 90, 230)}
 VIEW_CHECKPOINTS = {"v3 s0": CHECKPOINTS / "v3_s0.pt", "twin s0": OUT / "models" / "e6_twin_s0.pt",
                     "self-trained s0": OUT / "models" / "e6_self_s0.pt",
-                    "hybrid oriented s0": OUT / "models" / "e6_hybrid_oriented_s0.pt"}
+                    "anchored s0": OUT / "models" / "e6_anchored_s0.pt"}
 
 
 def save_rerun(root: Path, out: Path, n: int = 4) -> None:
     """The n longest test tosses among those with at least 3 impacts, side by side on one timeline
     (60 Hz): the tracked cube (its pose, a trail, a flash at each impact) and each model's 0.25 s
-    forecast path; one error plot per toss. Models whose checkpoint is not finished are left out; each
-    model's noise scale is the one E6 tuned (4 if E6 has not scored it)."""
+    forecast path; one error plot per toss. Models neither finished (a .json) nor scored by E6 are left
+    out; each model's noise scale is the one E6 tuned (4 if E6 has not scored it)."""
     import rerun as rr
 
     from .toss import HALF, load
@@ -235,8 +235,8 @@ def save_rerun(root: Path, out: Path, n: int = 4) -> None:
     pick = lively[np.argsort(-test.length[lively], kind="stable")[:n]]
     tuned = json.loads(RESULTS.read_text())["rows"] if RESULTS.exists() else {}
     models = {"constant velocity": ConstantVelocity()}
-    models.update({k: load_ck(p) for k, p in VIEW_CHECKPOINTS.items()     # finished models only
-                   if p.exists() and (p.with_suffix(".json").exists() or p.parent == CHECKPOINTS)})
+    done = lambda k, p: p.with_suffix(".json").exists() or p.parent == CHECKPOINTS or k in tuned  # noqa: E731
+    models.update({k: load_ck(p) for k, p in VIEW_CHECKPOINTS.items() if p.exists() and done(k, p)})
     paths = {}
     for k, m in models.items():
         key = "sigma_a" if k == "constant velocity" else "q_scale"
