@@ -208,7 +208,8 @@ v1 as the designer's twin: sessions are installations with their own parameters,
 does not model (belt surges and stalls, friction patches, out-of-round objects, an operator's hand) are
 dialled by one strength parameter (section~\ref{sec:crossover}).
 
-\paragraph{A real conveyor.} Four calibrated stereo cameras look at a conveyor; their depth is fused
+\paragraph{A real conveyor.} The recordings come from a Movendi Reality Engine running Movendi's IRIS
+software. Four calibrated stereo cameras look at a conveyor; their depth is fused
 into one point cloud per frame (a 3\,mm voxel grid, about 170,000 points, 30\,fps) with per-point
 labels from the capture's segmentation. LeRealityNet reads these recordings (``takes'', in a documented
 format), clusters the moving points into tracks and scores the loop on them. There is no ground truth:

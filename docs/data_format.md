@@ -45,8 +45,8 @@ If `index.json` has no `cameras`, `calibration.json` gives them, with the same f
 | `rgb` | (N, 3) uint8 | the left eye's colour |
 | `t_ns` | () int64 | the instant |
 
-The first takes are fused from four cameras on a 3 mm voxel grid, at 30 fps and about 170,000
-points per frame.
+The first takes come from a Movendi Reality Engine running Movendi's IRIS software. They are fused
+from four cameras on a 3 mm voxel grid, at 30 fps and about 170,000 points per frame.
 
 ## Labels
 

@@ -13,8 +13,8 @@ follows the belt inside its 1-sigma ellipse (dashed), although it was never told
 
 https://github.com/user-attachments/assets/c3592569-4364-49eb-961b-c00e046c414d
 
-*A real take with several irregular plastic balls, in the Rerun viewer (LeRealityNet v3; four stereo cameras fused,
-30 fps, no ground truth). Each ball has its own colour. A solid sphere is the model's belief when
+*A real take with several irregular plastic balls, in the Rerun viewer (LeRealityNet v3; recorded by a Movendi Reality Engine
+running Movendi's IRIS software: four stereo cameras fused, 30 fps, no ground truth). Each ball has its own colour. A solid sphere is the model's belief when
 the ball is observed, a faint one when the model only predicts (merged with a neighbour, occluded,
 lifted by a hand). White: the measured path. Coloured line: the forecast 0.5 s ahead; the plots
 show its error against where the ball is then seen. Note: v3 was trained in simulation only; one noise
@@ -272,7 +272,8 @@ point clouds, in a world that rotates, and on real recordings.
   run between guide rails. `lrn/objects.py` adds a kind head (sphere or box, 97.6 % correct) and a
   heading head (2 degrees) to the measurement model (`docs/results_objects.md`).
 - **Real recordings** (`lrn/take.py`, format in [docs/data_format.md](docs/data_format.md)): fused
-  clouds from calibrated stereo cameras, in the format partners receive and contribute. With no
+  clouds from calibrated stereo cameras, in the format partners receive and contribute. The real
+  takes here come from a Movendi Reality Engine running Movendi's IRIS software. With no
   ground truth, the loop scores itself against observations it has not seen yet.
 
   On a held-out test set of real takes (8 takes, 25 single-object tracks, never used for training
@@ -285,7 +286,7 @@ point clouds, in a world that rotates, and on real recordings.
 
   ![A real take in the Rerun viewer](docs/img/real_take.gif)
 
-  *A real take (four stereo cameras fused, 30 fps) in the Rerun viewer: an irregular plastic ball rolls down the
+  *A real take (Movendi Reality Engine with IRIS: four stereo cameras fused, 30 fps) in the Rerun viewer: an irregular plastic ball rolls down the
   belt between guide rails. White: its measured path. Blue: the model's belief (v3, told it is a
   sphere). Orange: its forecast 0.5 s ahead. One frame in five, real time.*
 

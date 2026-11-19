@@ -7,7 +7,7 @@
 ## Setup
 
 - **Task:** forecast an object's centre 0.5 s ahead from the tracking loop's state, on a conveyor
-  seen by four fused stereo cameras.
+  seen by four fused stereo cameras (a Movendi Reality Engine running Movendi's IRIS software).
 - **Real test:** 8 held-out takes (25 clean single-object tracks, 1,389 forecasts). The split is
   fixed by name, before any training. The error is measured against the observation that arrives
   0.5 s later; there is no ground truth. Every model's noise scale is tuned on the 16 training takes.
