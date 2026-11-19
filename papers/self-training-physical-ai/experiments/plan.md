@@ -537,8 +537,16 @@ and 0.70 s; every simulated cube ends at rest on a face.
   real cube's motion between impacts better, but corner impulses with the authors' restitution and
   friction do not predict the real impacts; the twin's impact error is not the missing tumbling.
   **Decision (as set):** the contact parameters identified from the system's observations (E5b's
-  route) are the one to pursue, not a richer twin. Post hoc, running: seed 2 with the same recipe, to
-  tell whether the divergence is the seed or the recipe on tumbling data.
+  route) are the one to pursue, not a richer twin.
+- **Post hoc (19 Nov): seed 2, the same recipe.** It diverged too (loss spikes from step 5,500, stuck
+  near 316 mm from step 7,000; stopped at step 10,000, keeping its best checkpoint, step 4,500, 0.34 mm
+  simulated). Two of three seeds diverge: **v3's recipe (lr 2e-3) is unstable on tumbling data**, where
+  E6's six twins on boxes that do not tumble never were. Its kept checkpoint on the real tosses: 24.7 mm
+  (impact windows 46.7, the rest 15.0); anchored 20.9 mm (the rest 8.3, impacts unchanged 46.1). The
+  same split as seed 0, larger: the early tumbling twins are worst at the impacts, and fine-tuning on
+  the real tosses improves only the windows without one. A stable recipe (a lower learning rate, or
+  skipping non-finite steps) is needed before a tumbling twin can be judged at its best; E7's
+  conclusion on the impacts rests on seed 0, the one that trained to the end.
 
 ## Order
 

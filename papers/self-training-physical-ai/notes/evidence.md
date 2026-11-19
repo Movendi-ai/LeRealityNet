@@ -672,6 +672,10 @@ from simulation; what the system's observations add is the smooth, system-partic
   impulses with the authors' identified restitution and friction mispredict the real impacts, as
   analytic contact models do on this dataset in the authors' own study.
 
+- Post hoc, seed 2 diverged as well (2 of 3 seeds): v3's recipe is unstable on tumbling data. Its
+  early checkpoint repeats seed 0's split, larger (impacts 46.7 mm, the rest 15.0; anchored: the rest
+  8.3, impacts unchanged).
+
 For the paper: twin fidelity is not one dial. Adding a missing mechanism (tumbling) helped where it
 was missing and hurt where the added model is wrong (the impulses). This supports the structured
 route: simulate the laws that transfer, identify the contact parameters from the system.
