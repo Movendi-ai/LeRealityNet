@@ -71,8 +71,8 @@ So the shipped model is "trained in simulation, able to self-train". Self-traini
 
 ## What we learned about synthetic and real data
 
-From the pre-registered experiments E1 to E8 (the paper's summary:
-[papers/self-training-physical-ai](papers/self-training-physical-ai/README.md)):
+From the pre-registered experiments E1 to E8 (their rules and outcomes:
+[docs/preregistration.md](docs/preregistration.md)):
 
 1. **Simulation teaches the laws, not the system.** Even an exact twin leaves each installation to be identified.
 2. **Self-training wins on its own system, but makes a specialist** that transfers worse.
