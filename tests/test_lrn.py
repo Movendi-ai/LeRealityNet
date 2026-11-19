@@ -931,6 +931,7 @@ def test_more_published_tables_regenerate_from_the_published_results():
     root = Path(__file__).resolve().parent.parent
     res = lambda n: json.loads((root / "results" / n).read_text())                          # noqa: E731
     text = {"results_probe.md": probe.results_md(res("probe.json")),
+            "results_probe_v2.1.md": probe.results_md(res("probe_v2.1.json")),
             "results_actions.md": actions.results_md(res("actions.json")),
             "results_states.md": states.results_md(res("states.json")),
             "results_states_v1.md": states.results_md(res("states_v1.json")),

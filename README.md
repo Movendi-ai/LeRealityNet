@@ -151,32 +151,36 @@ observations, 1.82 mm with constant velocity and 0.88 mm with v2.1.
 ![Forecasting error by regime](docs/img/forecast.png)
 ![Identity through occlusion and surprise](docs/img/loop.png)
 
-The next three studies were run on v2.1 in world v0, and not rerun on v3.
+The next three studies run in world v0, on v3 and on v2.1, 3 seeds each. The v2.1 numbers
+reproduce the earlier runs exactly.
 
 ### What hidden physics does its state carry?
 
 Gravity, belt speed, restitution and friction are never given to the model. After the loop has
 watched a body for a while, a linear probe is fitted from the state the model carries to each
 hidden variable, and scored on held-out trajectories (R²: 1 = fully decodable, 0 = no better than
-guessing the mean). One seed (v2.1 and v1.1 seed 0); [full table](docs/results_probe.md).
+guessing the mean). [Full table](docs/results_probe.md) (v3 seed 0; v2.1 seed 0 in
+[results_probe_v2.1.md](docs/results_probe_v2.1.md)).
 
 | state probed | gravity after 45 / 90 / 150 frames | belt speed after 90 frames | restitution after 90 frames |
 |---|---|---|---|
-| **v2.1 latent state** (64 numbers) | **0.58 / 0.42 / 0.33** | **0.44** | **0.25** |
+| **v3 latent state** (64 numbers) | **0.60-0.67 / 0.47-0.58 / 0.41-0.51** | **0.38-0.46** | **0.26-0.27** |
+| v2.1 latent state (64 numbers) | 0.58-0.62 / 0.42-0.46 / 0.33-0.35 | 0.38-0.44 | 0.24-0.27 |
 | v1.1 window MLP's hidden features (128) | 0.42 / 0.31 / 0.22 | 0.21 | 0.13 |
 | raw 32-frame window of positions (96) | 0.10 / 0.02 / 0.00 | 0.07 | -0.01 |
 
 After most bodies have landed, the recent window no longer shows gravity. The latent state keeps
-more of it than the window MLP's features (R² 0.33 vs 0.22 at 150 frames), though it also decays.
-Decodability shows the information is there, not that the model uses it. Friction is not decodable
-from any state (R² about 0), since it only shows while a body slides. Belt speed, restitution and friction are hidden per-trajectory variables that the model
-may or may not need to represent; the probe measures what it chose to keep.
+much of it, and v3 keeps more than v2.1 (R² 0.41-0.51 against 0.33-0.35 at 150 frames), though it
+still decays. Decodability shows the information is there, not that the model uses it. Friction is
+not decodable from any state (R² about 0), since it only shows while a body slides. Belt speed,
+restitution and friction are hidden per-trajectory variables that the model may or may not need to
+represent; the probe measures what it chose to keep.
 
 ### Hypotheses H1 and H2 of the reality-model position paper
 
 LeRealityNet tests the first two falsifiable hypotheses of the reality-model position paper
 (L. H. Leroy, *Reality Models Must Discover Their Own Dimensions*, in preparation), section 6.
-Numbers are for v2.1 over 3 seeds; [full tables](docs/results_hypotheses.md).
+[Full tables](docs/results_hypotheses.md).
 
 **H1: persistence improves prediction when observations are missing.** Same model, same filter,
 and a body hidden for 0.5 s. Three conditions:
@@ -184,17 +188,18 @@ and a body hidden for 0.5 s. Three conditions:
 - **truncate:** hold the last estimate;
 - **reset:** rebuild the state from new observations.
 
-| after a 0.5 s gap | state error, next 10 frames | NLL per observation | 0.5 s forecast from 5 frames after | identity at reappearance |
+| after a 0.5 s gap (v3) | state error, next 10 frames | NLL per observation | 0.5 s forecast from 5 frames after | identity at reappearance |
 |---|---|---|---|---|
-| persist | **0.9 mm** | **-15.0 to -15.1** | **2.2-2.8 mm** | **0.99** |
-| truncate | 2.5-5.8 mm | +22 to +224 | 43-85 mm | 0.16-0.18 |
-| reset | 1.4 mm | -13.6 to -13.7 | 11.3-11.4 mm | n/a |
+| persist | **0.9 mm** | **-15.1** | **2.2-2.5 mm** | **0.99** |
+| truncate | 5.9-6.4 mm | +238 to +266 | 28-74 mm | 0.16-0.17 |
+| reset | 1.5 mm | -13.5 to -13.7 | 11.6-12.1 mm | n/a |
 
-Supported in this testbed. For a model with a persistent memory, holding a stale state (truncate) is worse
-than forgetting it (reset), and both are far worse than persisting. The forecast column continues
-the loop from its own state 5 frames after reappearance. For constant velocity, persistence brings
-no benefit (state error 1.88-1.89 mm and forecast about 77 mm in all three conditions): persistence
-pays when there is a dynamics model worth persisting.
+Supported in this testbed, and v3 is level with v2.1 (persist: 0.9 mm, 2.2-2.8 mm, 0.99). For a
+model with a persistent memory, holding a stale state (truncate) is worse than forgetting it
+(reset), and both are far worse than persisting. The forecast column continues the loop from its
+own state 5 frames after reappearance. For constant velocity, persistence brings no benefit (state
+error 1.88-1.89 mm and forecast about 77 mm in all three conditions): persistence pays when there
+is a dynamics model worth persisting.
 
 **H2: predictive attribution improves continuity.** Several bodies, unlabeled observations.
 Association by the predicted state, against the same association by each track's last position.
@@ -203,21 +208,24 @@ picks the widest gate on its grid):
 
 | association | ordinary scenes: correct / swaps | scenes with unexpected pushes: correct / swaps |
 |---|---|---|
-| LeRealityNet v2.1, predicted | **96.9-97.7 % / 0.01-0.02 %** | **70.0-70.8 % / 0.05-0.09 %** |
-| LeRealityNet v2.1, last position | 40.5-42.3 % / 8.0-8.9 % | 36.2-37.6 % / 8.6-9.7 % |
+| **LeRealityNet v3, predicted** | **97.4-97.7 % / 0.01-0.03 %** | **70.4-70.7 % / 0.05 %** |
+| LeRealityNet v2.1, predicted | 96.9-97.7 % / 0.01-0.02 % | 70.0-70.8 % / 0.05-0.09 % |
+| LeRealityNet v3, last position | 42.3-43.1 % / 7.3-9.0 % | 37.4-37.8 % / 8.0-9.5 % |
 | constant velocity, predicted | 63.1 % / 11.1 % | 61.9 % / 11.5 % |
 | constant velocity, last position | 57.0 % / 18.8 % | 55.3 % / 19.3 % |
 
-Supported in this testbed. The failure mode the draft warns about is also visible and still open: under unexpected
-pushes the learned model falls from about 97 % to about 70 % correct, while constant velocity barely
-moves (63 % to 62 %). A confident model is hurt more by the impossible, although it stays well ahead.
+Supported in this testbed. The failure mode the draft warns about is also visible, and **v3 does
+not fix it**: under unexpected pushes the learned model falls from about 97 % to about 70 % correct,
+while constant velocity barely moves (63 % to 62 %). A confident model is hurt more by the
+impossible, although it stays well ahead. This is open problem 4
+([docs/open_problems.md](docs/open_problems.md)).
 
 ### Actions: commanded vs unexpected interventions
 
 A reality model should account for the actions it knows about and stay surprised by the ones it
 does not. An announced push can be accounted for in two ways:
-- **Supplied physics:** the filter adds the commanded velocity impulse to its own velocity. v2.1 is
-  unchanged, and this is the default for any model that does not read actions.
+- **Supplied physics:** the filter adds the commanded velocity impulse to its own velocity. v3 and
+  v2.1 are unchanged, and this is the default for any model that does not read actions.
 - **Learned:** the optional variant in `checkpoints/v2-actions/` (the v2 architecture, 10k steps)
   reads the impulse as an input, in its head and in its memory. It was trained with half the
   training trajectories pushed once and every push announced.
@@ -226,19 +234,22 @@ Same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
 
 | model, push | associations correct | push surprise (median NIS) | pushes flagged |
 |---|---|---|---|
-| v2.1, push not announced | 70.0-70.8 % | 236-238 | 99.8-99.9 % |
+| v3, push not announced | 70.4-70.7 % | 236-238 | 99.8 % |
+| v3, push announced, applied by the filter | 81.8-82.7 % | 3.2-3.8 | 8-13 % |
 | v2.1, push announced, applied by the filter | 83.8-85.0 % | 4.8-5.2 | 20-26 % |
-| v2-actions, push not announced | 70.8-71.0 % | 229-233 | 99.8 % |
 | **v2-actions, push announced, read by the model** | **92.4-93.0 %** | **6.9-7.1** | **28 %** |
 
-Both stay surprised by pushes they are not told about. Supplied physics recovers most of the gain
-for free. The learned variant recovers more, because its memory also learns what the push means for
-the motion that follows. The price of the learned variant is ordinary forecasting, especially at
-landings (33 mm at 0.5 s, against 27 mm for v2 at the same training length and 19 mm for v2.1;
-`docs/design.md`). That is why the default model does not read actions.
+All stay surprised by pushes they are not told about. Supplied physics recovers most of the gain
+for free. With it, v3 is less surprised by an announced push than v2.1 (8-13 % flagged against
+20-26 %), but keeps identity slightly less often (82-83 % against 84-85 %). The learned variant
+recovers more, because its memory also learns what the push means for the motion that follows. Its
+price is ordinary forecasting, especially at landings (33 mm at 0.5 s, against 27 mm for v2 at the
+same training length and 19 mm for v2.1; `docs/design.md`). That is why the default model does not
+read actions. **No v3 reads actions yet**: a v3-actions, trained as long as v3, is the obvious next
+model.
 
-The gravity-given network (`learned_g`, 1 seed) is about equal on the all-window medians. It is
-better in bounces (11.9 vs 36-38 mm at 0.5 s), where knowing g exactly still helps.
+The gravity-given network (`learned_g`, v2.1, 1 seed) is about equal on the all-window medians. It
+is better in bounces (11.9 vs 36-38 mm at 0.5 s), where knowing g exactly still helps.
 [docs/design.md](docs/design.md) tells how each number was reached, including the mistakes the
 harnesses caught and the ideas that failed.
 
@@ -529,7 +540,7 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   sensors.
 
 Well-posed research questions, each with the number to beat and the harness that measures it, are
-in [docs/open_problems.md](docs/open_problems.md). Planned next: robustness to unexpected
+in [docs/open_problems.md](docs/open_problems.md). Planned next: a v3 that reads actions, robustness to unexpected
 interventions, collisions, tumbling, track death, more real takes as a test set, and calibrated
 long-horizon uncertainty. Contributions are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).

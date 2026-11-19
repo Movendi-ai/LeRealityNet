@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The probe, H1/H2 and actions studies rerun on v3** (3 seeds, world v0; v2.1's numbers
+  reproduce exactly). v3 keeps more of the hidden gravity in its state (probe R² 0.41-0.51 at 150
+  frames, against 0.33-0.35 for v2.1), and is level with v2.1 on H1 and H2. It does not fix the
+  drop to about 70 % correct association under unexpected pushes. With an announced push applied by
+  the filter it is less surprised (8-13 % flagged against 20-26 %) but keeps identity slightly less
+  often (82-83 % against 84-85 %). No v3 reads actions yet. v2.1's probe moves to
+  `results/probe_v2.1.json` and `docs/results_probe_v2.1.md`. The README's results are now v3's.
+
 - **E6b and E7** (pre-registered in the plan; `docs/results_e6b.md`, `docs/results_e7.md`): `lrn/e6b.py`, the anchored fine-tune on
   10 to 406 real tosses and without its simulated mix; `lrn/e7.py`, a twin that tumbles
   (`toss.simulate_tumbling`: a rigid cube with contacts at its corners by accumulated sequential
