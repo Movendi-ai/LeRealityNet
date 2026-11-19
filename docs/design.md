@@ -808,6 +808,23 @@ gate loses a pushed body, and nothing brings the track back.
   letting it take unclaimed observations creates swaps.
 - **Kept:** the code was reverted. The finding is recorded as open problem 4.
 
+## v3-actions: pre-registration (19 Nov 2026, before any run)
+
+**What.** v3's recipe (world v1, 20k steps, 3 seeds) with v2-actions' additions: the model reads the
+announced impulse, and half the training trajectories are pushed once, every push announced
+(`python -m lrn.train --world v1 --actions --train-kicks 0.5 --tag v3_actions_s{seed}`).
+
+**Predictions**, all three seeds:
+1. Announced pushes, read by the model (`lrn.actions`): at least 92 % of associations correct, against
+   82-83 % for v3 with the impulse applied by the filter.
+2. Unannounced pushes stay surprising: at least 99 % flagged.
+3. No hedging: in world v1 (`lrn.gate --world v1`), 0.5 s p50 at most 10 % worse than v3's on all
+   windows (4.8 mm) and on landings (20 mm). v2-actions lost 23 % at landings.
+
+**Decision.** If 1 to 3 hold, v3-actions becomes the default model. If 1 or 2 fails, the action
+input does not work on this recipe. If only 3 fails, v3-actions ships as a variant, like v2-actions,
+and hedging stays an open problem.
+
 ## Next
 
 1. **Unexpected interventions**: v2.1 still falls from about 97 % to about 70 % correct under unmodelled
