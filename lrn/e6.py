@@ -1,5 +1,6 @@
 """Experiment E6 (papers/self-training-physical-ai): real cube tosses with ground truth.
 
+    python -m lrn.e6 twins --seed 0 [--hybrid]     # a twin (or the hybrid's network), 2-4 h each, no data
     python -m lrn.e6 run PATH/TO/contact-nets      # the arms (after the twins) -> out/results/e6.json
     python -m lrn.e6 report [--publish]            # the tables and the predictions
     python -m lrn.e6 view PATH/TO/contact-nets     # four test tosses in Rerun -> out/e6_tosses.rrd
@@ -8,7 +9,8 @@ The ContactNets tosses (lrn/toss.py) scored the way the pre-registration (plan.m
 forecast 0.1 s and 0.25 s ahead from every observed step after 10 settling steps, against the tracked
 position; each model's noise scale tuned on the validation tosses; paired bootstrap over test tosses;
 impact windows (a jump in tracked velocity inside the forecast window) apart from the rest. The twins
-(`e6_twin_s*`, `e6_hybrid_s*`) are trained first with v3's recipe on `toss.simulate_tosses`.
+(`e6_twin_s*`, `e6_hybrid_s*`, seeds 0 and 1) are trained first with v3's recipe on
+`toss.simulate_tosses` (`twins`; they can run in parallel).
 """
 from __future__ import annotations
 
@@ -403,13 +405,29 @@ def report(publish: bool) -> None:
     print(f"-> {md}")
 
 
+def twins(seed: int, hybrid: bool) -> None:
+    """The designer's twin of the rig: v3's recipe (world v1, 20k steps) on simulated tosses; the
+    hybrid's network is the same with the contact layer and its resting threshold in the loop."""
+    from .toss import simulate_tosses
+    from .train import train
+    extra = {"contacts": True, "contact_rest": True} if hybrid else {}
+    train(seed=seed, world="v1", train_episodes=simulate_tosses(16000, seed=0),
+          val_episodes=simulate_tosses(2000, seed=1), tag=f"e6_{'hybrid' if hybrid else 'twin'}_s{seed}",
+          **extra)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("run", "report", "view"))
+    ap.add_argument("what", choices=("twins", "run", "report", "view"))
     ap.add_argument("root", nargs="?", help="a clone of github.com/DAIRLab/contact-nets")
     ap.add_argument("--publish", action="store_true")
     ap.add_argument("--save", default=str(OUT / "e6_tosses.rrd"), help="view: the recording to write")
+    ap.add_argument("--seed", type=int, default=0, help="twins: the seed")
+    ap.add_argument("--hybrid", action="store_true", help="twins: the hybrid's (contacts in the loop)")
     a = ap.parse_args()
+    if a.what == "twins":
+        twins(a.seed, a.hybrid)
+        return
     if a.what == "view":
         save_rerun(Path(a.root), Path(a.save))
         return

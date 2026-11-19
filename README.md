@@ -273,6 +273,13 @@ point clouds, in a world that rotates, and on real recordings.
 - **Self-supervised training** (`lrn/selfsup.py`, `docs/results_selfsup.md`). Fine-tuned on noisy
   30 fps observations only, a model adapting to a new world matches the gain that ground truth
   gives (two seeds: 7.4-7.5 mm against 7.1-7.6 mm at 0.5 s, from 15.5 mm). This is how real takes can improve the model without labels.
+- **Real cube tosses with ground truth** (`lrn/toss.py`, `lrn/e6.py`,
+  [docs/results_e6.md](docs/results_e6.md)). The public ContactNets dataset (570 tosses of a 10.5 cm
+  cube, tracked at 148 Hz; clone it from github.com/DAIRLab/contact-nets, it is not shipped here).
+  On the 82 test tosses, 0.25 s ahead: a twin of the rig trained in simulation 15.7-17.1 mm, the same
+  architecture self-trained on the tosses alone 19.3-29.5 mm (best at 0.1 s and away from impacts,
+  worst at them), and the twin fine-tuned on the tosses 12.0-13.1 mm, the best; constant velocity
+  70.3 mm. Contacts placed by the cube's observed orientation do worse than a flat support.
 - **Motion states** (`lrn/states.py`, `docs/results_states.md`): static, carried by the belt,
   moving on it (sliding or rolling) or airborne, read from the model's memory. Balanced accuracy is
   0.96, against 0.70 from the filter's state alone.
@@ -285,6 +292,10 @@ python -m lrn.take PATH/TO/TAKE --save out/take.rrd   # a real recording, scored
 python -m lrn.tracklets PATH/TO/TAKE --save out/run.rrd   # every object of a take, v3 predicting every frame
 python -m lrn.selfsup                             # self-supervised vs supervised fine-tuning (about 45 min)
 python -m lrn.states --model checkpoints/v2.1/learned_s0.pt
+python -m lrn.toss PATH/TO/contact-nets           # the cube tosses' statistics, and the twin's
+python -m lrn.e6 twins --seed 0 [--hybrid]        # E6's twins of the rig, in simulation (seeds 0, 1; 2-4 h each)
+python -m lrn.e6 run PATH/TO/contact-nets         # E6: twin, self-training, anchored, contacts (several hours)
+python -m lrn.e6 view PATH/TO/contact-nets        # four test tosses with each model's forecasts -> out/e6_tosses.rrd
 ```
 
 ## Quickstart
@@ -485,7 +496,8 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   Applying contacts explicitly halves that error for spheres but not for elongated objects, which the
   model has no orientation for ([E5b](docs/results_e5b.md)). On real cube tosses with ground truth
   ([E6](docs/results_e6.md)), a twin of the rig trained in simulation beats self-training on the
-  tosses (16-17 vs 19-30 mm at 0.25 s), and the twin fine-tuned on them is best (12-13 mm). The standard synthetic benchmark ranks
+  tosses (16-17 vs 19-30 mm at 0.25 s), and the twin fine-tuned on them is best (12-13 mm). The
+  standard synthetic benchmark ranks
   models only weakly the way real takes do ([sim2real](docs/sim2real.md)), and the learned
   measurement model jitters more on real points than on rendered ones (`docs/design.md`).
 - **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88 at
