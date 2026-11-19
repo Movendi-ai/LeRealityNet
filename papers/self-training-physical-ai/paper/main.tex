@@ -918,6 +918,16 @@ tosses absorbs more than a stale orientation gives. The identified restitutions,
 the 0.125 the dataset's authors identified. Contact models for non-spheres need to predict the
 orientation, not only read it.
 
+\paragraph{How many tosses, and the mix} (a second experiment, fixed before its runs; three of its
+four predictions fail). Fine-tuned on the first 10 to 406 training tosses, the twin is never made
+worse: early stopping on the validation tosses falls back to it when fine-tuning does not help. How
+many tosses the gain needs depends on the seed by an order of magnitude: seed~0 has it from 25 tosses
+(15.7 to 12.2\,mm, flat after), seed~1 does not leave its twin below 100 and improves up to 406 (17.1 to
+13.1\,mm). The gain is on the windows without an impact (16 to 8--9\,mm); on the impact windows the
+fine-tuned models tie the twin or lose to it. And the simulated mix is not what keeps the contacts:
+without it, seed~0 ties at impacts and is better elsewhere, and seed~1 never leaves its twin. On this
+system the observations teach the smooth, particular motion; the contacts come from simulation.
+
 \paragraph{What this changes.} In the controlled study, whose reality adds smooth unmodelled structure
 and few impacts, self-training beat the twin on its own system at every level
 (section~\ref{sec:limits}); on the conveyor's eggs, which the contact layer cannot model, the
