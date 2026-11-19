@@ -45,13 +45,16 @@ results by the test suite, and the release model retrains bit for bit.
 
 We use it to ask what simulation should teach a physical AI model and what the system itself should.
 Simulation teaches laws that transfer, and a synthetic benchmark predicts real performance only when
-cut to the deployment's objects. Self-training on a system's own observations beats a model trained on
-its digital twin on that system at every level of unmodelled complexity, but makes a specialist.
+cut to the deployment's objects. In a controlled study, self-training on a system's own observations
+beats a model trained on its digital twin on that system at every level of unmodelled complexity, but
+makes a specialist.
 Keeping the laws and the system apart resolves this: a simulation-trained model told an installation's
 five physical parameters matches a model trained there with ground truth and keeps that accuracy on
 new installations, and identifying the numbers from observations recovers half the gain. Contacts
 applied explicitly, with their parameters identified from observations, halve the contact error for
-spheres but not for elongated objects. \pending{E6: real tosses with ground truth} An ideal physical AI
+spheres but not for elongated objects. On real cube tosses with tracked ground truth, a twin of the rig
+beats self-training on the tosses, which wins only away from impacts, and the twin fine-tuned on the
+tosses is best of all. An ideal physical AI
 model learns the laws in simulation and identifies its system from its own observations, where they
 allow it.
 \end{abstract}
@@ -107,8 +110,8 @@ What we contribute:
         benchmark ranks models like the real test only when it is cut to the deployment's objects
         (section~\ref{sec:laws}).
   \item \textbf{Learning from the system pays on that system, and makes a specialist.} Contrary to the
-        crossover we predicted, self-training beats the twin on its own system at every level of
-        unmodelled complexity; the crossover lives in the amount of observation. A system-trained
+        crossover we predicted, in the controlled study self-training beats the twin on its own system at
+        every level of unmodelled complexity; the crossover lives in the amount of observation. A system-trained
         model fails elsewhere unless it learns from many installations
         (sections~\ref{sec:limits}--\ref{sec:teacher}).
   \item \textbf{Laws from simulation, a few parameters from the system.} A simulation-trained model
@@ -122,7 +125,13 @@ What we contribute:
   \item \textbf{Contacts are laws whose parameters belong to the system.} Applied explicitly in the
         filter, with restitution and geometry identified from observations, they halve the error at
         contacts for spheres and fail for elongated objects, whose orientation the model does not
-        carry (section~\ref{sec:contacts}). \pending{E6: with the orientation observed, on real tosses}
+        carry (section~\ref{sec:contacts}). Placing the contact by the observed orientation does not
+        fix this on real tosses (section~\ref{sec:tosses}).
+  \item \textbf{On a real system with ground truth, simulation teaches the contacts.} On 82 real cube
+        tosses, a twin of the rig whose boxes cannot even tumble beats self-training on 406 tosses at
+        0.25\,s; self-training is better at 0.1\,s and away from impacts, worse at them, and less
+        stable across seeds. The twin fine-tuned on the tosses' observations beats both on both seeds
+        (section~\ref{sec:tosses}).
 \end{enumerate}
 
 \begin{figure}[t]
@@ -867,7 +876,55 @@ given the last observed orientation. We predicted that self-training beats the t
 fine-tune does too; that oriented contacts beat flat ones on impacts without losing elsewhere, and tie
 or beat self-training there; and that the toss twin beats v3.
 
-\pending{E6 results (running)}
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    model & 0.1\,s & 0.25\,s & 0.25\,s, impacts & 0.25\,s, the rest \\
+    \midrule
+    constant velocity & 11.9 & 70.3 & 71.9 & 69.9 \\
+    ballistic, $g$ given & 11.9 & 68.9 & 69.8 & 68.7 \\
+    v3 (the conveyor release) & 5.9 / 6.9 & 30.3 / 31.0 & 46.5 / 38.9 & 21.8 / 24.4 \\
+    toss twin & 5.7 / 7.3 & 15.7 / 17.1 & \textbf{15.7} / \textbf{20.1} & 15.7 / 15.8 \\
+    self-trained on the tosses & \textbf{3.2} / 3.6 & 19.3 / 29.5 & 28.7 / 48.9 & 11.5 / 14.9 \\
+    anchored (twin, then the tosses) & 3.7 / \textbf{3.0} & \textbf{12.0} / \textbf{13.1} & 17.7 / 26.9
+      & \textbf{8.9} / \textbf{8.0} \\
+    hybrid, flat support & 7.5 / 6.2 & 16.3 / 13.8 & 18.1 / 19.5 & 15.1 / 11.0 \\
+    hybrid, oriented support & 8.8 / 7.8 & 19.9 / 17.5 & 24.5 / 27.3 & 17.4 / 13.7 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Real cube tosses with ground truth: median forecast error (mm) against the tracked position
+  on the 82 test tosses, two seeds per learned model (seed 0 / seed 1). 594 of the 1366 forecasts at
+  0.25\,s hold an impact.}
+  \label{tab:tosses}
+\end{table}
+
+\paragraph{The twin beats self-training; the anchored model beats both} (table~\ref{tab:tosses}).
+Predictions 1 and 3 fail; 2, 4 and 5 hold. Self-training on the tosses is the best model at 0.1\,s and
+on the windows without an impact, and the worst learned model on the windows with one, where the twin
+is best; with impacts in 43\,\% of the forecasts, the twin wins overall on both seeds (paired 95\,\%
+intervals $+1.4$ to $+5.6$ and $+9.1$ to $+14.7$\,mm in its favour). Self-training is also the least
+stable arm: its two seeds differ by 10\,mm. The anchored fine-tune keeps what each teaches: best overall
+and away from impacts on both seeds, better than the twin by 1.6 to 6.1\,mm (intervals below zero),
+though at impacts it gives back some of the twin's accuracy (17.7 / 26.9 against 15.7 / 20.1\,mm). The twin of the right system
+beats the conveyor's release by 10 to 18\,mm.
+
+\paragraph{Orientation is not enough when it is held fixed.} Placing the support contact at the cube's
+lowest corner, from the orientation observed when the forecast starts, does worse than a support at the
+half-width, at impacts ($+4.8$ to $+10.0$\,mm) and elsewhere ($+1.9$ to $+3.6$\,mm). A cube that
+tumbles changes its lowest corner within a 0.25\,s forecast, and a fixed offset identified from the
+tosses absorbs more than a stale orientation gives. The identified restitutions, 0.10 to 0.20, bracket
+the 0.125 the dataset's authors identified. Contact models for non-spheres need to predict the
+orientation, not only read it.
+
+\paragraph{What this changes.} In the controlled study, whose reality adds smooth unmodelled structure
+and few impacts, self-training beat the twin on its own system at every level
+(section~\ref{sec:limits}); on the conveyor's eggs, which the contact layer cannot model, the
+self-trained models stayed best (section~\ref{sec:contacts}). On a real system dominated by
+impacts, the contact laws are what 406 tosses do not teach a model from scratch, and simulation does,
+even with a twin whose boxes cannot tumble. The claim that survives both is the structured one:
+simulate the laws, and adapt on the system's own observations from there.
 
 \section{Related work}\label{sec:related}
 
@@ -946,8 +1003,10 @@ split says which part may adapt.
   \item \textbf{The controlled study's reality is itself designed.} It replaces the real system by a
         richer simulator, so it is a twin of a kind. It shows mechanisms and lets us dial the gap, but
         it cannot show where real systems sit on that axis; only real complex systems can.
-  \item \textbf{No ground truth on real data.} The real score is against the next observation, so it
-        includes measurement drift; separating the two needs a tracked marker or a second sensor.
+  \item \textbf{Ground truth on one real system only.} On the conveyor the real score is against the
+        next observation, so it includes measurement drift. The cube tosses have tracked ground truth,
+        but they are one object on one table, observed with tags rather than the point clouds the loop
+        is built for, and their twin cannot tumble.
   \item \textbf{Open questions.} Our process models have about 45k parameters; whether large world
         models trained on video \citep{Bardes2024,NVIDIA2025} learn the laws-system boundary
         implicitly is open. We drew the boundary where physics is textbook and invariant; deformable,
@@ -969,7 +1028,8 @@ numbers could not be identified that way, and estimating them directly brought t
 further. On clean tracks from other days, where nothing disturbed the objects, even the
 simulation-trained model only tied constant velocity, and the anchored and parameter-given models were
 never worse than it. Freer self-training specialized more, transferred worse, and did not compound
-across installations.
+across installations. On real cube tosses with ground truth, where impacts dominate, a twin beat
+self-training from scratch, and the twin adapted on the tosses beat both.
 
 Validate narrow, train broad, keep the laws in simulation and let each system identify itself, where
 it can be identified: an ideal physical AI model trains itself, on the few numbers that make its
