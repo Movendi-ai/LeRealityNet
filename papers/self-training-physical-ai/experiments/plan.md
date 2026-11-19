@@ -452,6 +452,9 @@ was written (lengths, launch ranges, bounces); no model has seen the tosses.
   contacts are not adopted: holding the observed orientation through a 0.25 s forecast of a tumbling
   cube misplaces the lowest corner, and a fixed-sphere support with an identified offset does better;
   a contact model that predicts the orientation (a twin that tumbles) is the next step if pursued.
+- **Rebuild check (19 Nov):** `python -m lrn.e6 twins --seed 0 --tag e6_twin_s0_rebuild`, run alone,
+  gave weights bit-identical to E6's `e6_twin_s0` (trained with three other runs in parallel), with
+  the same validation curve and kept step (20,000).
 
 ## E6b. How many real tosses does the anchored fine-tune need, and what does the simulated mix do? (set before the runs, 19 Nov 2026)
 

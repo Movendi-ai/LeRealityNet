@@ -5,7 +5,8 @@
 - **E6b and E7** (in progress; pre-registered in the plan): `lrn/e6b.py`, the anchored fine-tune on
   10 to 406 real tosses and without its simulated mix; `lrn/e7.py`, a twin that tumbles
   (`toss.simulate_tumbling`: a rigid cube with contacts at its corners by accumulated sequential
-  impulses). `python -m lrn.e6 twins` rebuilds E6's twins (`--tag` to check a rebuild).
+  impulses). `python -m lrn.e6 twins` rebuilds E6's twins (`--tag` to check a rebuild): seed 0
+  rebuilt bit for bit.
   The paper builds an arXiv source bundle (`make arxiv`).
 
 - **E6** (`lrn/toss.py`, `lrn/e6.py`, pre-registered in the plan; `docs/results_e6.md`): the public
