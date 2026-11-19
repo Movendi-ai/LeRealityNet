@@ -88,6 +88,29 @@ def run(root: Path) -> dict:
     return rep
 
 
+def posthoc(root: Path, seed: int) -> None:
+    """A seed outside the pre-registration (run after it): its tumbling twin and anchored fine-tune,
+    scored the same way, as rows marked post hoc (the verdicts do not read them)."""
+    from .selfsup import fine_tune, from_sim
+    from .toss import load
+    d = load(root)
+    rep = json.loads(RESULTS.read_text())
+    obs = TossObs(d)
+    mix = from_sim(tumbling(2000, 2), noise=SIGMA_TRACK, every=1)
+    torch.set_grad_enabled(False)
+    twin = load_ck(OUT / "models" / f"e7_twin_s{seed}.pt")
+    rep["rows"][f"tumbling twin s{seed} (post hoc)"] = score(twin, d)
+    torch.set_grad_enabled(True)
+    net, _ = fine_tune(str(OUT / "models" / f"e7_twin_s{seed}.pt"), obs.seqs, steps=2000, batch=64, lr=1e-4,
+                       seed=seed, tag=f"e7_anchored_s{seed}", validate=obs.validate, every=250, mix=mix,
+                       mix_weight=1.0)
+    torch.set_grad_enabled(False)
+    rep["rows"][f"anchored tumbling s{seed} (post hoc)"] = score(net, d)
+    RESULTS.write_text(json.dumps(rep))
+    for k in (f"tumbling twin s{seed} (post hoc)", f"anchored tumbling s{seed} (post hoc)"):
+        print(f"{k}: p50 0.25 s {np.median(np.concatenate(rep['rows'][k]['15']['errors'])) * 1e3:.1f} mm")
+
+
 def verdicts(rep: dict) -> dict:
     below = lambda ci: ci[1] < 0                                                   # noqa: E731
     both = lambda a, b, sel="all": all(below(paired(rep, a.format(s=s), b.format(s=s), sel=sel))  # noqa: E731
@@ -142,9 +165,9 @@ def report(publish: bool) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("data", "twins", "run", "report"))
+    ap.add_argument("what", choices=("data", "twins", "run", "posthoc", "report"))
     ap.add_argument("root", nargs="?", help="a clone of github.com/DAIRLab/contact-nets")
-    ap.add_argument("--seed", type=int, default=0, help="twins: the seed")
+    ap.add_argument("--seed", type=int, default=0, help="twins, posthoc: the seed")
     ap.add_argument("--publish", action="store_true")
     a = ap.parse_args()
     if a.what == "data":
@@ -153,6 +176,9 @@ def main() -> None:
             print(f"tumbling tosses: {n} (seed {seed}) ready", flush=True)
     elif a.what == "twins":
         twins(a.seed)
+    elif a.what == "posthoc":
+        posthoc(Path(a.root), a.seed)
+        report(a.publish)
     elif a.what == "run":
         if run(Path(a.root)).get("complete"):
             report(a.publish)
