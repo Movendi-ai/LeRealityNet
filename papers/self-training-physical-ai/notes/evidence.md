@@ -623,3 +623,26 @@ at the scale of one contact model.
 it: switched off, seed 0 returns to 18-21 mm on the training day, seed 1 is unaffected, and the hybrid
 trained with the threshold has no such cost. For the paper: bolting a physics layer onto a learned
 model can interact with its memory in seed-dependent ways; train with the layer in the loop.
+
+## E6: real cube tosses with ground truth (pre-registered; docs/results_e6.md)
+
+The public ContactNets tosses (570 tosses of a 10.48 cm cube, tracked at 148 Hz; 82 test tosses) give
+the first real data with ground truth: frequent impacts, a non-spherical body, orientation observed.
+
+- **The twin beats pure self-training** (prediction 1 fails, both seeds): 15.7 / 17.1 vs 19.3 / 29.5 mm
+  at 0.25 s, even though the twin's boxes never tumble.
+- **Self-training wins where motion is smooth and short-term**: best at 0.1 s (3.2 / 3.6 mm) and on the
+  windows without an impact (11.5 / 14.9 vs 15.7 / 15.8), worst on impacts (28.7 / 48.9 vs 15.7 / 20.1).
+  It is also the least stable across seeds.
+- **The anchored fine-tune (twin + the system's observations) is the best model** on both seeds:
+  12.0 / 13.1 mm, better than the twin by 1.6-6.1 mm (paired intervals below zero).
+- **Contacts placed by the observed orientation hurt** (prediction 3 fails): held fixed through a
+  forecast of a tumbling cube, the lowest corner is wrong; the flat support with an identified offset
+  does better. Identified restitutions 0.10-0.20, near the authors' 0.125.
+- The toss twin beats the conveyor release v3 by 10-18 mm: a twin of the right system matters.
+
+For the paper: on a contact-dominated real system with ground truth, the laws (contacts) are what
+simulation teaches and self-training alone does not learn them from 406 tosses; the system-particular
+part (smooth motion, the rig's offsets) is what the system's own observations teach. Combining the two
+is best; either alone is not. This sharpens the thesis to its anchored form.
+

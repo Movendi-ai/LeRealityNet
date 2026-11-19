@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- **E6** (in progress; `lrn/toss.py`, `lrn/e6.py`, pre-registered in the plan): the public ContactNets
-  cube tosses (570 real tosses tracked at 148 Hz, with orientation; not distributed here) as the first
-  real data with ground truth. A designer's twin of their rig, self-training on the tosses, the anchored
-  fine-tune, and E5b's contact layer at the cube's lowest point given its observed orientation
-  (`Tracker(r_support=...)`, also through the rollout and self-supervised training).
+- **E6** (`lrn/toss.py`, `lrn/e6.py`, pre-registered in the plan; `docs/results_e6.md`): the public
+  ContactNets cube tosses (570 real tosses tracked at 148 Hz, with orientation; not distributed here)
+  as the first real data with ground truth. A designer's twin of their rig beats pure self-training at
+  0.25 s (15.7 / 17.1 vs 19.3 / 29.5 mm); self-training is best at 0.1 s and away from impacts; the
+  anchored fine-tune is best on both seeds (12.0 / 13.1 mm). E5b's contact layer at the cube's lowest
+  point given its observed orientation (`Tracker(r_support=...)`) does worse than a flat support.
+  `python -m lrn.e6 view` writes a Rerun recording of four test tosses with every model's forecasts.
 
 - **Licence: Apache-2.0** (with NOTICE), replacing MIT.
 - **Code health:** lint clean for CI (`ruff check lrn tests examples scripts`), CI on Python 3.12 and

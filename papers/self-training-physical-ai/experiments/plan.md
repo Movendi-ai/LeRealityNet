@@ -435,6 +435,23 @@ was written (lengths, launch ranges, bounces); no model has seen the tosses.
   estimating orientation from the conveyor's point clouds is next; if 1 holds, it is the paper's
   cleanest real-data evidence; if 1 fails, the thesis needs a twin that tumbles before it can be tested
   this way.
+- **Outcome of E6 (18 Nov 2026; `docs/results_e6.md`).** Predictions 1 and 3 fail; 2, 4 and 5 hold.
+  At 0.25 s (median, mm): the toss twin 15.7 / 17.1, self-trained 19.3 / 29.5, anchored **12.0 / 13.1**,
+  hybrid flat 16.3 / 13.8, hybrid oriented 19.9 / 17.5; v3 30.3 / 31.0; constant velocity 70.3.
+  **The split is by motion.** Self-training is the best model at 0.1 s (3.2 / 3.6 mm vs 5.7 / 7.3 for
+  the twin) and on the windows without an impact (11.5 / 14.9 vs 15.7 / 15.8), and the worst learned
+  model on the impact windows (28.7 / 48.9 vs 15.7 / 20.1); 594 of the 1366 test forecasts hold an
+  impact, so the twin wins overall (paired intervals +1.4 to +5.6 and +9.1 to +14.7 mm against
+  self-training). The anchored fine-tune keeps both: best overall and on the rest (8.9 / 8.0), though
+  worse than the twin on impacts (17.7 / 26.9 vs 15.7 / 20.1), better than the twin on both seeds (-5.4 to -1.6,
+  -6.1 to -2.4). The orientation-aware support is worse than the flat one everywhere (impact +4.8 to
+  +10.0 mm, rest +1.9 to +3.6); it still beats self-training on impacts. Identified restitutions
+  0.10-0.20 (the dataset authors' 0.125). **Decision:** pure self-training does not beat a twin of
+  the laws on a contact-dominated real system; the paper's claim is the anchored form (simulate the
+  laws, adapt on the system), which holds here on both seeds with ground truth. Orientation-aware
+  contacts are not adopted: holding the observed orientation through a 0.25 s forecast of a tumbling
+  cube misplaces the lowest corner, and a fixed-sphere support with an identified offset does better;
+  a contact model that predicts the orientation (a twin that tumbles) is the next step if pursued.
 
 ## Order
 

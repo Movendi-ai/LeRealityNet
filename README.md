@@ -483,7 +483,9 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   ties constant velocity ([E4](docs/results_e4_balls.md)); its real error sits in the few windows
   with an abrupt change, contacts above all ([contact split](docs/results_contact_split.md)).
   Applying contacts explicitly halves that error for spheres but not for elongated objects, which the
-  model has no orientation for ([E5b](docs/results_e5b.md)). The standard synthetic benchmark ranks
+  model has no orientation for ([E5b](docs/results_e5b.md)). On real cube tosses with ground truth
+  ([E6](docs/results_e6.md)), a twin of the rig trained in simulation beats self-training on the
+  tosses (16-17 vs 19-30 mm at 0.25 s), and the twin fine-tuned on them is best (12-13 mm). The standard synthetic benchmark ranks
   models only weakly the way real takes do ([sim2real](docs/sim2real.md)), and the learned
   measurement model jitters more on real points than on rendered ones (`docs/design.md`).
 - **Uncertainty is conservative** open-loop (1-sigma coverage 0.83-0.84 at 0.133 s and 0.88 at
