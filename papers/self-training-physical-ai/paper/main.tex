@@ -937,8 +937,9 @@ checkpoints are worse still at impacts. The seed that trained to the end ties th
 $+0.1$), and splits the other way: better between impacts (10.3 against 15.7\,mm), much worse at them
 (27.6 against 15.7\,mm); fine-tuning on the tosses does not move it. Adding the missing mechanism
 helped where it was missing and hurt where the added model is wrong: corner impulses with the
-identified restitution and friction mispredict the real impacts, as analytic contact models do on this
-dataset \citep{Pfrommer2020}. Fidelity is not one dial, and a richer twin is not the route to the
+identified restitution and friction mispredict the real impacts. Simulators with identified contact
+parameters do the same on these tosses: they capture the inelastic impacts, not the elastic ones
+\citep{Acosta2022}. Fidelity is not one dial, and a richer twin is not the route to the
 contacts; their parameters, identified from the system, are.
 
 \paragraph{What this changes.} In the controlled study, whose reality adds smooth unmodelled structure
