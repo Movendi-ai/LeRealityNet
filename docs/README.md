@@ -51,4 +51,5 @@ Each experiment's setup and decision rule were written before it ran
 - E4, other days and a new shape: [results_e4_balls.md](results_e4_balls.md),
   [results_e4_eggs.md](results_e4_eggs.md).
 - E5, contacts applied explicitly: [results_e5.md](results_e5.md), [results_e5b.md](results_e5b.md).
-- E6, real cube tosses with ground truth: [results_e6.md](results_e6.md).
+- E6, real cube tosses with ground truth: [results_e6.md](results_e6.md); E6b, the toss budget and
+  the simulated mix: [results_e6b.md](results_e6b.md).

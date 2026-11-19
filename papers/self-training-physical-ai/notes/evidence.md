@@ -646,3 +646,19 @@ simulation teaches and self-training alone does not learn them from 406 tosses; 
 part (smooth motion, the rig's offsets) is what the system's own observations teach. Combining the two
 is best; either alone is not. This sharpens the thesis to its anchored form.
 
+## E6b: how many real tosses, and what the simulated mix does (pre-registered; docs/results_e6b.md)
+
+- **Never worse than the twin** at any budget (10 to 406 tosses): selection on the validation tosses
+  falls back to the twin when fine-tuning does not help.
+- **The budget needed varies by seed by an order of magnitude:** seed 0 gets its whole gain from 25
+  tosses (15.7 -> 12.2 mm); seed 1 does not leave its twin below 100 tosses and keeps improving to 406
+  (17.1 -> 13.1 mm).
+- **Real tosses teach the smooth motion, not the impacts:** the fine-tuned models improve the windows
+  without an impact (16 -> 8-9 mm) and tie or lose to the twin on the impact windows.
+- **The simulated mix is not what keeps the contacts:** without it, seed 0 ties at impacts and is
+  better elsewhere; seed 1 never leaves the twin without it.
+
+For the paper: the anchored result of E6 stands, but its budget is not a constant of the system; with
+validation-based selection it is safe to start small and keep collecting. The laws (contacts) come
+from simulation; what the system's observations add is the smooth, system-particular motion.
+

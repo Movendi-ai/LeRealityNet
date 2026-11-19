@@ -479,6 +479,24 @@ throws are enough, and whether the mix is what keeps the twin's contacts.
 - **Decision:** if 1 and 3 hold, the recipe for a new rig is its twin plus 50-100 observed throws;
   if 4 holds, the simulated mix is part of the recipe, not an option; if 2 fails, a minimum budget
   must be stated.
+- **Outcome of E6b (19 Nov 2026; `docs/results_e6b.md`).** Prediction 2 holds; 1, 3 and 4 fail. The
+  harness reproduces E6 exactly (anchored 406: 12.0 / 13.1 mm, the same kept steps). **The budget is
+  seed-dependent.** Seed 0 beats the twin from 25 tosses (12.2 mm, interval -4.7 to -2.2) and is flat
+  after (11.3 at 100, 10.9 at 200, 12.0 at 406). Seed 1's fine-tune never beats its starting twin on
+  the validation tosses at 10, 25 or 50 tosses (early stopping keeps step 0: 17.1 mm), then improves
+  slowly (16.5 at 100, 14.4 at 200, 13.1 at 406; only 406's interval is below zero). Never worse than
+  the twin: the selection falls back to it. **The mix does not protect the impacts.** Seed 0: free
+  and anchored tie on the impact windows at every budget (intervals across zero) and free is better on
+  the rest (9.8 vs 11.3 mm at 100; 10.5 vs 12.0 at 406). Seed 1: the free fine-tune never leaves the
+  twin at any budget (kept step 0), so "free 406 s1" is the twin, better than anchored on the impact
+  windows (20.1 vs 26.9 mm) and worse on the rest. **Where the gain is:** fine-tuning on the real tosses
+  improves the windows without an impact (8-9 mm vs the twin's 16) and does not improve the impact
+  windows (seed 0 ties the twin, seed 1 is worse). **Decision:** the recipe is not "a twin plus 50
+  throws": the budget a seed needs varies by an order of magnitude, so a deployment should fine-tune
+  with validation-based selection (which made small budgets safe here) and keep collecting; the mix is
+  not needed for the contacts on this system and costs accuracy on smooth motion for seed 0. Post hoc
+  question, not tested: with checkpoints every 250 steps, seed 1 may improve and overfit between
+  checkpoints at small budgets.
 
 ## E7. A twin that tumbles (set before the runs, 19 Nov 2026)
 
