@@ -964,8 +964,8 @@ columns:
 | ordinary scenes: correct | not lower | 99.1-99.2 / **99.5-99.6 %** | 99.3-99.4 / **99.6 %** |
 | ordinary scenes: swapped | at most 0.3 % | 0.01-0.06 / **0.02-0.04 %** | 0.02-0.03 / **0.04-0.09 %** |
 
-Unannounced pushes are now handled better (95 %) than announced ones were with association alone
-(93.4-94.2 %, `lrn.actions`, which uses neither rule). **Decision, as fixed above: elimination is on
+Unannounced pushes are now handled better (95 %) than announced ones with association alone
+(93.4-94.2 %); with the rules, announced ones reach 97.5-97.7 % (below). **Decision, as fixed above: elimination is on
 by default** with the impulse hypothesis (`multi.ELIMINATE`); the tables keep the rows with the
 impulse hypothesis only and with neither. What is left: candidates whose body stays hidden until the
 end, and weak process models (constant velocity: more swaps).
@@ -978,6 +978,12 @@ harness now also scores every row with both rules. **Prediction:** with the rule
 about every push is right at least 97 % of the time, on every seed. v3 with the push applied by the
 filter gains too, but stays below v3-actions. No decision depends on it: it makes the comparison
 fair.
+
+**Outcome (20 Nov 2026): it holds.** With both rules, v3-actions told about every push: 97.5-97.7 %
+correct (93.4-94.2 % with association alone). v3 with the push applied by the filter: 96.8-97.0 %
+(81.8-82.7 %). Not predicted: with announced pushes, the rules raise v3-actions' swaps from 0.1-0.2 %
+to 0.5-0.6 %, more than with unannounced ones (0.16-0.23 %); v2-actions reaches 0.9-1.0 %. The rows
+with association alone did not change.
 
 ## Next
 

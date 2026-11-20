@@ -247,8 +247,8 @@ Two rules fix most of it, each pre-registered in `docs/design.md`:
   to a track that holds nothing, and a track that finds its own body again is crossed off. The last
   candidate takes the stray. Under pushes: 90 % to 95 % correct.
 
-With both, v3-actions is right 95.0-95.1 % of the time under pushes nobody announced, more than the
-93-94 % it reaches with association alone when every push is announced. Ordinary scenes gain too
+With both, v3-actions is right 95.0-95.1 % of the time under pushes nobody announced (97.5-97.7 %
+when every push is announced, below). Ordinary scenes gain too
 (99.6 %); swaps stay under 0.3 %. Both rules need a confident model: constant velocity gains 5
 points but its swaps rise from 11-12 % to 15 %. What is left is open problem 4
 ([docs/open_problems.md](docs/open_problems.md)).
@@ -264,23 +264,23 @@ does not. An announced push can be accounted for in two ways:
 
 Same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
 
-| model, push | associations correct | push surprise (median NIS) | pushes flagged |
-|---|---|---|---|
-| v3-actions, push not announced | 70.5-70.7 % | 236-238 | 99.8-99.9 % |
-| v3-actions, push not announced, both rules (H2) | 95.0-95.1 % | 236-238 | 99.8-99.9 % |
-| **v3-actions, push announced, read by the model** | **93.4-94.2 %** | **2.4-2.9** | **1-2 %** |
-| v3, push announced, applied by the filter | 81.8-82.7 % | 3.2-3.8 | 8-13 % |
-| v2.1, push announced, applied by the filter | 83.8-85.0 % | 4.8-5.2 | 20-26 % |
-| v2-actions, push announced, read by the model | 92.4-93.0 % | 6.9-7.1 | 28 % |
+| model, push | associations correct: alone / with both rules | swaps with both rules | push surprise (median NIS) | pushes flagged |
+|---|---|---|---|---|
+| v3-actions, push not announced | 70.5-70.7 / 95.0-95.1 % | 0.16-0.23 % | 236-238 | 99.8-99.9 % |
+| **v3-actions, push announced, read by the model** | **93.4-94.2 / 97.5-97.7 %** | 0.53-0.64 % | **2.4-2.9** | **1-2 %** |
+| v3, push announced, applied by the filter | 81.8-82.7 / 96.8-97.0 % | 0.15-0.21 % | 3.2-3.8 | 8-13 % |
+| v2.1, push announced, applied by the filter | 83.8-85.0 / 96.4-97.3 % | 0.31-0.43 % | 4.8-5.2 | 20-26 % |
+| v2-actions, push announced, read by the model | 92.4-93.0 / 96.5-96.7 % | 0.89-0.99 % | 6.9-7.1 | 28 % |
 
-All stay surprised by pushes they are not told about. The two rules keep the surprise
-and acts on it: the push is still flagged, and the track follows the body. (The announced rows use
-association alone: `lrn.actions` does not apply the two rules.) Supplied physics recovers most of the gain
-for free. Reading the action recovers more, because the memory also learns what the push means for
-the motion that follows: v3-actions is right 93-94 % of the time and almost never alarmed by a
-push it was told about. Its predecessor, v2-actions, paid for this in ordinary forecasting (landings
-23 % worse). v3-actions does not: in world v1, landings are unchanged and all windows cost 0.2 mm
-(4.6 against 4.4 mm), which is why it is now the default (pre-registered in `docs/design.md`).
+All stay surprised by pushes they are not told about. The two rules keep the surprise and act on
+it: the push is still flagged, and the track follows the body. Supplied physics recovers most of
+the gain for free. Reading the action recovers more, because the memory also learns what the push
+means for the motion that follows: v3-actions is right 93-94 % of the time with association alone,
+97.5-97.7 % with the rules, and almost never alarmed by a push it was told about. With announced
+pushes the rules cost more swaps (0.5-0.6 %, against 0.1-0.2 % without them). Its predecessor,
+v2-actions, paid for reading actions in ordinary forecasting (landings 23 % worse). v3-actions does
+not: in world v1, landings are unchanged and all windows cost 0.2 mm (4.6 against 4.4 mm), which
+is why it is now the default (pre-registered in `docs/design.md`).
 
 The gravity-given network (`learned_g`, v2.1, 1 seed) is about equal on the all-window medians. It
 is better in bounces (11.9 vs 36-38 mm at 0.5 s), where knowing g exactly still helps.

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## Association rules: package 0.5.0 (20 Nov 2026)
+
+- **Announced pushes with the two rules** (`lrn.actions` scores every row with association alone and
+  with both rules; prediction in `docs/design.md`, it holds). v3-actions told about every push:
+  93.4-94.2 % -> 97.5-97.7 % correct; v3 with the push applied by the filter: 81.8-82.7 % ->
+  96.8-97.0 %. With announced pushes the rules cost more swaps (v3-actions 0.5-0.6 %).
 
 - **The impulse hypothesis** (open problem 4; pre-registered in `docs/design.md`, all three predictions
   hold on every seed). A track that had its body last frame and suddenly finds nothing, while an
