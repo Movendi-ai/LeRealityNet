@@ -263,7 +263,7 @@ def test_no_observation_is_taken_twice():
     es = EpisodeSet(sim.simulate_groups(40, K_BODIES, frames=120, seed=11, kick_frac=0.5), CPU,
                     noise_seed=5)
     vis = visibility(es.n, es.frames, seed=1)
-    for kw in ({"impulse": 1.0}, {"recover": True}, {"impulse": 1.0, "eliminate": True, "pair": True}):
+    for kw in ({"impulse": 1.0}, {"recover": True}, {"impulse": 1.0, "eliminate": True}):
         t = track(ConstantVelocity(), es, vis, K_BODIES, q_scale=1.0, sigma_a=10.0, states=True,
                   **kw)["took"][:, 32:].reshape(-1, K_BODIES, es.frames - 32)
         for b in range(K_BODIES):

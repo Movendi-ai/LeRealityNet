@@ -953,11 +953,28 @@ protocol), for v3 and v3-actions, every seed:
 tables keep the rows without it. If 1 fails, it is recorded as a partial result. If 2 or 3 fails,
 it stays off by default.
 
+**Outcome (19 Nov 2026): all three hold, on every seed.** With the impulse hypothesis in both
+columns:
+
+| check | rule | v3: impulse only / + elimination | v3-actions: impulse only / + elimination |
+|---|---|---|---|
+| pushed scenes: correct | at least 92 % | 89.3-89.4 / **94.4-94.5 %** | 90.2-90.4 / **95.0-95.1 %** |
+| pushed scenes: swapped | at most 0.8 % | 0.16 / **0.18-0.24 %** | 0.12-0.17 / **0.16-0.23 %** |
+| pushed scenes: tracks owned at the end | | 78 / 91 % | 80 / 92 % |
+| ordinary scenes: correct | not lower | 99.1-99.2 / **99.5-99.6 %** | 99.3-99.4 / **99.6 %** |
+| ordinary scenes: swapped | at most 0.3 % | 0.01-0.06 / **0.02-0.04 %** | 0.02-0.03 / **0.04-0.09 %** |
+
+Unannounced pushes are now handled better (95 %) than announced ones were with association alone
+(93.4-94.2 %, `lrn.actions`, which uses neither rule). **Decision, as fixed above: elimination is on
+by default** with the impulse hypothesis (`multi.ELIMINATE`); the tables keep the rows with the
+impulse hypothesis only and with neither. What is left: candidates whose body stays hidden until the
+end, and weak process models (constant velocity: more swaps).
+
 ## Next
 
-1. **Unexpected interventions**: with the impulse hypothesis, about 90 % correct under unmodelled
-   pushes (70 % before). What is left: bodies pushed while hidden. Telling a hidden body from a lost
-   one is still the open problem.
+1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
+   unmodelled pushes (70 % before). What is left: a lost body whose rival candidate stays hidden to
+   the end, and association with weak process models.
 2. **Actions without hedging**: a model that reads announced actions (92-93 % correct under
    commanded pushes) without losing accuracy on ordinary motion.
 3. **Tumbling** (boxes rotating about horizontal axes; rotation about the vertical axis and rolling

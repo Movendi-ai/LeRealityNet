@@ -10,7 +10,15 @@ The impulse hypothesis (on by default, `impulse=IMPULSE`): a track that had its 
 and finds nothing now, while an observation is left unclaimed, may have been pushed; it may take that
 observation inside the 99 % gate of a prediction widened by an unknown velocity change of about
 1 m/s. It brings H2's pushed scenes from about 70 % to about 90 % correct (pre-registered,
-docs/design.md). The published tables keep the association without it as an ablation.
+docs/design.md).
+
+The elimination rule (on by default, `eliminate=ELIMINATE`): an observation nobody claims (a stray)
+belongs to a track that holds nothing; a track that holds its body after the stray appeared is not
+its owner. When one candidate is left, it takes the stray; a closed set (as many strays as
+candidates) is paired by distance to the predictions. It finds bodies pushed while hidden: H2's
+pushed scenes go from about 90 % to about 95 % correct (pre-registered, docs/design.md). The
+published tables keep the association without the two rules, and with the impulse hypothesis only,
+as ablations.
 
 `recover=True` also hands observations nobody took to tracks that took nothing, without a gate. It
 is off by default because it was measured to hurt every process model (baseline swaps 6 % -> 24 %,
@@ -51,6 +59,7 @@ from .sim import DT
 K_BODIES = 4
 STRAY_LINK = 0.05        # m, a stray observation is the same stream if it moved less from its guess
 IMPULSE = 1.0            # m/s, the impulse hypothesis (docs/design.md; 0 turns it off)
+ELIMINATE = True         # the elimination rule (docs/design.md)
 GAP_RATE = 1 / 45        # per body per frame, chance a gap starts
 GAP_LEN = (6, 45)        # frames (0.1-0.75 s)
 ROOT = OUT.parent
@@ -92,9 +101,10 @@ def associate(nis: torch.Tensor) -> torch.Tensor:
 
 def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma_a: float,
           recover: bool = False, states: bool = False, attribution: str = "predicted",
-          actions: bool = False, impulse: float = 0.0, eliminate: bool = False, pair: bool = False) -> dict:
+          actions: bool = False, impulse: float = 0.0, eliminate: bool = False) -> dict:
     """impulse > 0: the impulse hypothesis (m/s, see below), how a pushed body is found again.
     eliminate=True: the elimination rule (see below), how a body lost while hidden is found again.
+    Both are on in the harnesses (IMPULSE, ELIMINATE) and off here by default.
     states=True also returns the per-frame track means and variances (for the viewer).
     actions=True announces each push to models that take actions (a commanded intervention).
     attribution="static" associates with each track's last corrected position instead of its
@@ -190,7 +200,7 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
                         elif st["cand"]:
                             strays[gi].append(st)
                     union = set().union(*(st["cand"] for st in strays[gi])) & fr if strays[gi] else set()
-                    if pair and len(strays[gi]) > 1 and len(union) == len(strays[gi]):
+                    if len(strays[gi]) > 1 and len(union) == len(strays[gi]):
                         # a closed set: as many strays as candidates, so each candidate owns one;
                         # pair them by distance to each track's predicted position
                         ts = sorted(union)
@@ -260,9 +270,13 @@ def results_md(rep: dict) -> str:
                      f"{r['owned_at_end']:.3f} |")
     rows("result")
     if "impulse" in rep:
-        L += ["", f"The association uses the impulse hypothesis (s = {rep['impulse']:g} m/s, "
-              "`docs/design.md`). Without it (the association before 19 Nov 2026), on the same scenes:", ""]
-        L += head
+        rules = "the impulse hypothesis (s = {:g} m/s){}".format(
+            rep["impulse"], " and the elimination rule" if rep.get("eliminate") else "")
+        L += ["", f"The association uses {rules} (`docs/design.md`)."]
+        if all("impulse_only" in m for m in rep["models"]):
+            L += ["", "With the impulse hypothesis only, on the same scenes:", ""] + head
+            rows("impulse_only")
+        L += ["", "Without either (the association before 19 Nov 2026), on the same scenes:", ""] + head
         rows("without_impulse")
     return "\n".join(L) + "\n"
 
@@ -273,7 +287,7 @@ def main() -> None:
                     help="checkpoints (default: out/models/*.pt, else the shipped release)")
     ap.add_argument("--groups", type=int, default=500)
     ap.add_argument("--impulse", type=float, default=IMPULSE,
-                    help="the impulse hypothesis, m/s (0: off)")
+                    help="the impulse hypothesis, m/s (0: off, and elimination off too)")
     ap.add_argument("--publish", action="store_true",
                     help="write results/multi.json and docs/results_multi.md (the published tables)")
     a = ap.parse_args()
@@ -299,15 +313,16 @@ def main() -> None:
                              "run lrn.loop on the same models")
         key, val = tuned[name]
         kw = {"q_scale": val, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": val}
-        r = track(pred, es, vis, K_BODIES, impulse=a.impulse, **kw)
-        r0 = track(pred, es, vis, K_BODIES, **kw) if a.impulse > 0 else None
-        models.append({"name": name, "tuned_key": key, "tuned": val, "result": r}
-                      | ({"without_impulse": r0} if r0 else {}))
+        on = a.impulse > 0
+        r = track(pred, es, vis, K_BODIES, impulse=a.impulse, eliminate=on and ELIMINATE, **kw)
+        abl = {"impulse_only": track(pred, es, vis, K_BODIES, impulse=a.impulse, **kw),
+               "without_impulse": track(pred, es, vis, K_BODIES, **kw)} if on else {}
+        models.append({"name": name, "tuned_key": key, "tuned": val, "result": r} | abl)
         print(f"{name:>14s} correct {r['correct']:.3f} swapped {r['swapped']:.3f} missed {r['missed']:.3f} "
               f"after gap {r['correct_after_gap']:.3f} owned {r['owned_at_end']:.3f}", flush=True)
     rep = {"harness": "lrn.multi", "date": _dt.datetime.now().isoformat(timespec="minutes"),
            "n_groups": a.groups, "k": K_BODIES, "frames": es.frames}
-    rep |= {"impulse": a.impulse} if a.impulse > 0 else {}
+    rep |= {"impulse": a.impulse, "eliminate": ELIMINATE} if a.impulse > 0 else {}
     rep |= {"hidden_frac": 1 - vis[:, T:].float().mean().item(), "models": models}
     js, md = output_paths(a.publish, "multi")
     js.write_text(json.dumps(rep, indent=1))

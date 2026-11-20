@@ -1,6 +1,6 @@
 {
  "harness": "lrn.hypotheses",
- "date": "2026-11-19T16:39",
+ "date": "2026-11-19T16:48",
  "gaps": [
   15,
   30,
@@ -808,6 +808,26 @@
    "impulse": 1.0
   },
   {
+   "name": "cv",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 30,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.6739128232002258,
+    "swapped": 0.14909793436527252,
+    "missed": 0.17698925733566284,
+    "correct_after_gap": 0.42824527621269226,
+    "swapped_after_gap": 0.26484018564224243,
+    "owned_at_end": 0.4255000054836273,
+    "eliminations": 0.43799999356269836,
+    "impulses": 0.6899999976158142
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "learned_g_s0",
    "scenes": "ordinary",
    "attribution": "predicted",
@@ -856,6 +876,26 @@
     "impulses": 1.3645000457763672
    },
    "impulse": 1.0
+  },
+  {
+   "name": "learned_g_s0",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9959621429443359,
+    "swapped": 0.00033511329093016684,
+    "missed": 0.003702727146446705,
+    "correct_after_gap": 0.9849967360496521,
+    "swapped_after_gap": 0.0006523157353512943,
+    "owned_at_end": 0.9940000176429749,
+    "eliminations": 0.013000000268220901,
+    "impulses": 1.3865000009536743
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "learned_s0",
@@ -908,6 +948,26 @@
    "impulse": 1.0
   },
   {
+   "name": "learned_s0",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9938580989837646,
+    "swapped": 0.001258048228919506,
+    "missed": 0.004883863963186741,
+    "correct_after_gap": 0.9830397963523865,
+    "swapped_after_gap": 0.0022831049282103777,
+    "owned_at_end": 0.9900000095367432,
+    "eliminations": 0.01600000075995922,
+    "impulses": 1.4249999523162842
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "learned_s1",
    "scenes": "ordinary",
    "attribution": "predicted",
@@ -956,6 +1016,26 @@
     "impulses": 1.31850004196167
    },
    "impulse": 1.0
+  },
+  {
+   "name": "learned_s1",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9938196539878845,
+    "swapped": 0.0013184784911572933,
+    "missed": 0.004861889407038689,
+    "correct_after_gap": 0.9817351698875427,
+    "swapped_after_gap": 0.0022831049282103777,
+    "owned_at_end": 0.9894999861717224,
+    "eliminations": 0.014499999582767487,
+    "impulses": 1.3674999475479126
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "learned_s2",
@@ -1008,6 +1088,26 @@
    "impulse": 1.0
   },
   {
+   "name": "learned_s2",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9915287494659424,
+    "swapped": 0.0015382248675450683,
+    "missed": 0.006932999473065138,
+    "correct_after_gap": 0.9755381345748901,
+    "swapped_after_gap": 0.003587736515328288,
+    "owned_at_end": 0.9879999756813049,
+    "eliminations": 0.020500000566244125,
+    "impulses": 1.5145000219345093
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "v3_s0",
    "scenes": "ordinary",
    "attribution": "predicted",
@@ -1056,6 +1156,26 @@
     "impulses": 1.4305000305175781
    },
    "impulse": 1.0
+  },
+  {
+   "name": "v3_s0",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9957643747329712,
+    "swapped": 0.00032961962278932333,
+    "missed": 0.003905992489308119,
+    "correct_after_gap": 0.9820613265037537,
+    "swapped_after_gap": 0.000978473573923111,
+    "owned_at_end": 0.9940000176429749,
+    "eliminations": 0.017000000923871994,
+    "impulses": 1.4355000257492065
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "v3_s1",
@@ -1108,6 +1228,26 @@
    "impulse": 1.0
   },
   {
+   "name": "v3_s1",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9953633546829224,
+    "swapped": 0.00015931614325381815,
+    "missed": 0.004477333277463913,
+    "correct_after_gap": 0.980430543422699,
+    "swapped_after_gap": 0.0006523157353512943,
+    "owned_at_end": 0.9925000071525574,
+    "eliminations": 0.01600000075995922,
+    "impulses": 1.5180000066757202
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "v3_s2",
    "scenes": "ordinary",
    "attribution": "predicted",
@@ -1156,6 +1296,26 @@
     "impulses": 1.3680000305175781
    },
    "impulse": 1.0
+  },
+  {
+   "name": "v3_s2",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9963796734809875,
+    "swapped": 0.00040103719220496714,
+    "missed": 0.003219285048544407,
+    "correct_after_gap": 0.9859752058982849,
+    "swapped_after_gap": 0.000978473573923111,
+    "owned_at_end": 0.9929999709129333,
+    "eliminations": 0.017000000923871994,
+    "impulses": 1.3949999809265137
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "v3_actions_s0",
@@ -1208,6 +1368,26 @@
    "impulse": 1.0
   },
   {
+   "name": "v3_actions_s0",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9959841370582581,
+    "swapped": 0.0007196695078164339,
+    "missed": 0.0032961962278932333,
+    "correct_after_gap": 0.9863013625144958,
+    "swapped_after_gap": 0.0016307892510667443,
+    "owned_at_end": 0.9950000047683716,
+    "eliminations": 0.012000000104308128,
+    "impulses": 1.4574999809265137
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "v3_actions_s1",
    "scenes": "ordinary",
    "attribution": "predicted",
@@ -1256,6 +1436,26 @@
     "impulses": 1.3984999656677246
    },
    "impulse": 1.0
+  },
+  {
+   "name": "v3_actions_s1",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9961709380149841,
+    "swapped": 0.00037906254874542356,
+    "missed": 0.003450018586590886,
+    "correct_after_gap": 0.9849967360496521,
+    "swapped_after_gap": 0.000978473573923111,
+    "owned_at_end": 0.9955000281333923,
+    "eliminations": 0.014000000432133675,
+    "impulses": 1.4220000505447388
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "v3_actions_s2",
@@ -1308,6 +1508,26 @@
    "impulse": 1.0
   },
   {
+   "name": "v3_actions_s2",
+   "scenes": "ordinary",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9958248138427734,
+    "swapped": 0.0009284286061301827,
+    "missed": 0.003246753243729472,
+    "correct_after_gap": 0.9866275191307068,
+    "swapped_after_gap": 0.002609262941405177,
+    "owned_at_end": 0.9929999709129333,
+    "eliminations": 0.017000000923871994,
+    "impulses": 1.4884999990463257
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "cv",
    "scenes": "pushed",
    "attribution": "predicted",
@@ -1356,6 +1576,26 @@
     "impulses": 0.8019999861717224
    },
    "impulse": 1.0
+  },
+  {
+   "name": "cv",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 30,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.6685015559196472,
+    "swapped": 0.15402574837207794,
+    "missed": 0.17747269570827484,
+    "correct_after_gap": 0.4240052103996277,
+    "swapped_after_gap": 0.2654924988746643,
+    "owned_at_end": 0.4169999957084656,
+    "eliminations": 0.4580000042915344,
+    "impulses": 0.7914999723434448
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "learned_g_s0",
@@ -1408,6 +1648,26 @@
    "impulse": 1.0
   },
   {
+   "name": "learned_g_s0",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9480848908424377,
+    "swapped": 0.0020985782612115145,
+    "missed": 0.04981651157140732,
+    "correct_after_gap": 0.8401826620101929,
+    "swapped_after_gap": 0.004892367869615555,
+    "owned_at_end": 0.9079999923706055,
+    "eliminations": 0.1509999930858612,
+    "impulses": 2.255000114440918
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "learned_s0",
    "scenes": "pushed",
    "attribution": "predicted",
@@ -1456,6 +1716,26 @@
     "impulses": 2.182499885559082
    },
    "impulse": 1.0
+  },
+  {
+   "name": "learned_s0",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.944920539855957,
+    "swapped": 0.003180829342454672,
+    "missed": 0.05189860984683037,
+    "correct_after_gap": 0.8349640965461731,
+    "swapped_after_gap": 0.007175473030656576,
+    "owned_at_end": 0.9049999713897705,
+    "eliminations": 0.15150000154972076,
+    "impulses": 2.384000062942505
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "learned_s1",
@@ -1508,6 +1788,26 @@
    "impulse": 1.0
   },
   {
+   "name": "learned_s1",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9450359344482422,
+    "swapped": 0.00314786727540195,
+    "missed": 0.05181620270013809,
+    "correct_after_gap": 0.8336594700813293,
+    "swapped_after_gap": 0.005870841443538666,
+    "owned_at_end": 0.9100000262260437,
+    "eliminations": 0.15399999916553497,
+    "impulses": 2.257499933242798
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "learned_s2",
    "scenes": "pushed",
    "attribution": "predicted",
@@ -1556,6 +1856,26 @@
     "impulses": 2.0910000801086426
    },
    "impulse": 1.0
+  },
+  {
+   "name": "learned_s2",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.943151593208313,
+    "swapped": 0.002658931538462639,
+    "missed": 0.05418946593999863,
+    "correct_after_gap": 0.8310502171516418,
+    "swapped_after_gap": 0.007501630578190088,
+    "owned_at_end": 0.906499981880188,
+    "eliminations": 0.15700000524520874,
+    "impulses": 2.302000045776367
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "v3_s0",
@@ -1608,6 +1928,26 @@
    "impulse": 1.0
   },
   {
+   "name": "v3_s0",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9452117085456848,
+    "swapped": 0.0017524776048958302,
+    "missed": 0.05303579568862915,
+    "correct_after_gap": 0.8281148076057434,
+    "swapped_after_gap": 0.003913894295692444,
+    "owned_at_end": 0.9070000052452087,
+    "eliminations": 0.15600000321865082,
+    "impulses": 2.312999963760376
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "v3_s1",
    "scenes": "pushed",
    "attribution": "predicted",
@@ -1656,6 +1996,26 @@
     "impulses": 2.193000078201294
    },
    "impulse": 1.0
+  },
+  {
+   "name": "v3_s1",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.943668007850647,
+    "swapped": 0.002444678917527199,
+    "missed": 0.05388731509447098,
+    "correct_after_gap": 0.8277886509895325,
+    "swapped_after_gap": 0.005218525882810354,
+    "owned_at_end": 0.9045000076293945,
+    "eliminations": 0.1589999943971634,
+    "impulses": 2.309999942779541
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "v3_s2",
@@ -1708,6 +2068,26 @@
    "impulse": 1.0
   },
   {
+   "name": "v3_s2",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.943942666053772,
+    "swapped": 0.0023677675053477287,
+    "missed": 0.05368954315781593,
+    "correct_after_gap": 0.8268101811408997,
+    "swapped_after_gap": 0.004892367869615555,
+    "owned_at_end": 0.906000018119812,
+    "eliminations": 0.15850000083446503,
+    "impulses": 2.3239998817443848
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "v3_actions_s0",
    "scenes": "pushed",
    "attribution": "predicted",
@@ -1756,6 +2136,26 @@
     "impulses": 1.8730000257492065
    },
    "impulse": 1.0
+  },
+  {
+   "name": "v3_actions_s0",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9507163763046265,
+    "swapped": 0.00197771773673594,
+    "missed": 0.04730590805411339,
+    "correct_after_gap": 0.8480104207992554,
+    "swapped_after_gap": 0.004566209856420755,
+    "owned_at_end": 0.9185000061988831,
+    "eliminations": 0.1420000046491623,
+    "impulses": 1.965000033378601
+   },
+   "impulse": 1.0,
+   "eliminate": true
   },
   {
    "name": "v3_actions_s1",
@@ -1808,6 +2208,26 @@
    "impulse": 1.0
   },
   {
+   "name": "v3_actions_s1",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9499967098236084,
+    "swapped": 0.0023457929491996765,
+    "missed": 0.04765750467777252,
+    "correct_after_gap": 0.8470319509506226,
+    "swapped_after_gap": 0.005218525882810354,
+    "owned_at_end": 0.9169999957084656,
+    "eliminations": 0.14499999582767487,
+    "impulses": 1.9800000190734863
+   },
+   "impulse": 1.0,
+   "eliminate": true
+  },
+  {
    "name": "v3_actions_s2",
    "scenes": "pushed",
    "attribution": "predicted",
@@ -1856,6 +2276,26 @@
     "impulses": 1.843999981880188
    },
    "impulse": 1.0
+  },
+  {
+   "name": "v3_actions_s2",
+   "scenes": "pushed",
+   "attribution": "predicted",
+   "tuned": 2,
+   "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9506779313087463,
+    "swapped": 0.0016371107194572687,
+    "missed": 0.04768497124314308,
+    "correct_after_gap": 0.8509458303451538,
+    "swapped_after_gap": 0.004566209856420755,
+    "owned_at_end": 0.9185000061988831,
+    "eliminations": 0.1420000046491623,
+    "impulses": 1.934499979019165
+   },
+   "impulse": 1.0,
+   "eliminate": true
   }
  ]
 }
