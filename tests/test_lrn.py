@@ -270,6 +270,24 @@ def test_no_observation_is_taken_twice():
             assert ((t == b).sum(1) <= 1).all(), kw
 
 
+def test_gravity_is_identified_from_free_flights_only_and_causally():
+    """lrn.identify: a body dropped in the simulator (bounces included) gives back its g from its own
+    observed flights, to about 1 %, and no frame uses observations after it."""
+    from lrn.identify import MIN_RUN, gravity_track
+    es = EpisodeSet(sim.simulate(40, frames=180, seed=3), CPU, noise_seed=9)
+    errs, n_ok = [], 0
+    for i in range(es.n):
+        g, sd = gravity_track(es.obs[i], es.scene[i])
+        assert np.isnan(g[:MIN_RUN]).all()                    # never before a full flight
+        g2, _ = gravity_track(es.obs[i, :100], es.scene[i])   # causal: the future does not matter
+        assert np.allclose(g[:100], g2, equal_nan=True)
+        ok = np.isfinite(g) & (sd < 0.05)
+        if ok.any():
+            n_ok += 1
+            errs.append(abs(g[ok][-1] / float(es.scene[i, sim.S["g"]]) - 1))
+    assert n_ok >= 15 and np.median(errs) < 0.01
+
+
 def test_physics_informed_variants_have_finite_gradients():
     """Regression: the fit-residual input sqrt(mean(r^2)) had an infinite gradient once the rollout
     extends an exact parabola (r = 0), and training went NaN from the first step."""
