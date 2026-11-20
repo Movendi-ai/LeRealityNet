@@ -82,6 +82,10 @@ landing 39.4 vs 42.0 mm, free flight 15.1 vs 14.0 mm. Loop identity was the same
 
   A gate that grows with the time hidden catches everything. What works is ruling tracks out, not
   widening them.
+- **Not tested on real data yet.** The 24 real takes have two or more objects live at once for about
+  37 s in all (three at most), and the frames where a hand pushes objects are filtered out of the
+  tracks. A real test needs takes with several objects at once, pushed by hand, and known identities
+  (for example objects of distinct colours, or identities labelled by hand).
 
 **Measured by:** `python -m lrn.multi` and `python -m lrn.hypotheses` (H2).
 

@@ -559,6 +559,8 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   99.6 % to about 95 % correct with two hand-written rules (to about 70 % without them). A lost
   body whose rival candidate stays hidden is not found, and the rules add swaps with weak process
   models ([docs/open_problems.md](docs/open_problems.md), problem 4).
+  The two rules are tested in simulation only. In the 24 real takes, two or more objects are live
+  at once for about 37 s in all, and the moments a hand pushes objects are filtered out.
 - **Bounces** remain the hardest simulated regime (restitution is hidden): 35-36 mm at 0.5 s for v3
   in world v1. In world v0, a model given the gravity reaches 12 mm.
 - **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1
