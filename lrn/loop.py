@@ -195,10 +195,11 @@ MAX_GAP = 45      # longest training occlusion (0.75 s)
 
 
 def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: torch.Generator,
-             actions: bool = False) -> torch.Tensor:
+             actions: bool = False, seg: int = SEG) -> torch.Tensor:
     """Train the process model inside the loop it will run in: the same Kalman filter, differentiable,
     over SEG frames with random occlusion gaps; at every frame the true position is scored under the
     filter's predicted distribution N(p', P'_pp), then the filter corrects if the frame is seen.
+    seg: the frames scored (SEG; longer segments reward a memory that keeps hidden physics longer).
     Only a sequence of consistent per-frame accelerations, and a Q the filter can use, scores well."""
     b0 = es.batch(traj, t0, 1)
     hist = b0.hist
@@ -213,11 +214,11 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
             trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool, device=hist.device),
                         None if getattr(es, "R", None) is None else torch.full_like(hist[:, 0], es.R))
     b = len(traj)
-    seen = torch.ones(b, SEG, dtype=torch.bool)
-    ks = torch.arange(SEG)[None]
+    seen = torch.ones(b, seg, dtype=torch.bool)
+    ks = torch.arange(seg)[None]
     for _ in range(2):                                        # up to two gaps per segment
         has = torch.rand(b, generator=gen) < 0.6
-        start = torch.randint(0, SEG, (b,), generator=gen)
+        start = torch.randint(0, seg, (b,), generator=gen)
         length = torch.randint(1, MAX_GAP + 1, (b,), generator=gen)
         seen &= ~(has[:, None] & (ks >= start[:, None]) & (ks < (start + length)[:, None]))
     if getattr(es, "every", 1) > 1:                            # a slower camera: every other frame
@@ -225,14 +226,14 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
     seen = seen.to(hist.device)
     R = None if getattr(es, "R", None) is None else torch.full_like(hist[:, 0], es.R)
     loss = 0.0
-    for k in range(SEG):
+    for k in range(seg):
         f = t0 + WARMUP + 1 + k
         trk.predict(act(f))
         var = trk.P00 + 1e-8
         e = es.pos[traj, f] - trk.p
         loss = loss + (e * e / (2 * var) + 0.5 * torch.log(var)).mean()
         trk.correct(es.obs_at(traj, f), seen[:, k], R)
-    return loss / SEG
+    return loss / seg
 
 
 def run(pred, es: EpisodeSet, seen: torch.Tensor, q_scale: float, sigma_a: float, stop: int | None = None,

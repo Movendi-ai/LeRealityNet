@@ -50,7 +50,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           real_weight: float = 0.5, real_batch: int = 64, sim_weight: float = 1.0,
           sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None,
           train_episodes=None, val_episodes=None, real_data=None, physics_given: bool = False,
-          contacts: bool = False, contact_rest: bool = False) -> dict:
+          contacts: bool = False, contact_rest: bool = False, loop_seg: int = SEG) -> dict:
     """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
     self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
     the checkpoint kept is the best on the real validation takes among those within 5 % of the best
@@ -130,10 +130,11 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             loss = sim_weight * gaussian_nll(mean, sig, b.future)
         if loop_weight > 0 and sim_weight > 0:
             lo, hi = tr.t_range
-            lt = torch.randint(lo, tr.frames - 1 - WARMUP - SEG + 1, (loop_batch,), generator=gen)
+            lt = torch.randint(lo, tr.frames - 1 - WARMUP - loop_seg + 1, (loop_batch,), generator=gen)
             ltraj = torch.randint(0, tr.n, (loop_batch,), generator=gen)
             lt, ltraj = lt.to(dev), ltraj.to(dev)
-            loss = loss + sim_weight * loop_weight * loop_nll(net, tr, ltraj, lt, gen, actions=actions)
+            loss = loss + sim_weight * loop_weight * loop_nll(net, tr, ltraj, lt, gen, actions=actions,
+                                                               seg=loop_seg)
         if draw_real is not None:
             i, t, li, lt = draw_real()
             loss = loss + real_weight * (rollout_obs_nll(net, rd.seqs, i, t)
@@ -240,6 +241,9 @@ def main() -> None:
                     help="E5, the hybrid: rail and support contacts applied explicitly in the filter")
     ap.add_argument("--contact-rest", action="store_true",
                     help="E5b: the contact layer with the simulator's resting threshold on the support")
+    ap.add_argument("--loop-seg", type=int, default=SEG,
+                    help=f"frames per loop training segment (default {SEG}; 138 = the whole trajectory "
+                         "after the first history and warm-up)")
     ap.add_argument("--tag")
     a = ap.parse_args()
     if a.loop_weight is None:
@@ -251,7 +255,7 @@ def main() -> None:
               mu_min=a.mu_min, world=a.world, shape_blind=a.shape_blind, real=a.real,
               real_weight=a.real_weight, sim_weight=a.sim_weight, sensor=a.sensor,
               scenes=a.scenes, real_takes=a.real_takes, physics_given=a.physics_given,
-              contacts=a.contacts, contact_rest=a.contact_rest)
+              contacts=a.contacts, contact_rest=a.contact_rest, loop_seg=a.loop_seg)
     print(json.dumps({k: v for k, v in r.items() if k != "curve"}, indent=1))
 
 

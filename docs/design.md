@@ -985,6 +985,52 @@ correct (93.4-94.2 % with association alone). v3 with the push applied by the fi
 to 0.5-0.6 %, more than with unannounced ones (0.16-0.23 %); v2-actions reaches 0.9-1.0 %. The rows
 with association alone did not change.
 
+## Identify-and-keep gravity: pre-registration (20 Nov 2026, before training and before the test set)
+
+**What the "bounce" windows are.** The gate's "bounce" regime is every window that starts on a support
+and is airborne later. On world v1's test set, 83 % of them rise less than 5 mm: they are bodies
+sliding off the end of the belt and falling to the floor, not rebounds. 70 % have no flight at all
+in their 32-frame history. Their error (v3, 0.5 s) is mostly vertical (24 mm in z, 4 mm across) and
+follows gravity: 100 mm for g below 5 m/s^2, 22 mm for g 10-15.
+
+**Gravity is the missing number.** On the same windows in world v0 (validation), v2.1 is 38.7 mm
+off; the same network given the true g is 12.0 mm off. Given g = 13 (the prior mean) it is 43.5 mm.
+
+**The memory does not keep it, and longer training segments do not teach it** (validation, world v1,
+v3 seed 0). Forecasting through the loop from frame 0 instead of from 32 frames: 33.3 against 33.5 mm,
+also for the bodies that flew early (31 mm either way). Two 4k-step pilots, loop segments of 60 frames
+(today) against 138 (the whole trajectory, `--loop-seg 138`): 38.7 against 39.0 mm with 32 frames,
+40.1 against 41.2 mm through the loop; all windows 6.9 against 6.8 mm. A null result.
+
+**The information is there.** 60 % of bodies are dropped and 15 % thrown, so gravity shows in their
+own early flight. Fitting a parabola to each free flight, from observations only (airborne: more
+than 5 mm above the known support; a flight is cut at a bounce, where one parabola stops fitting),
+gives g with a median error of 0.3 % (p90 1.3 %). On validation, gravity is identified (relative
+uncertainty below 5 %) before 64-65 % of the fall windows. World v0, through the loop: v2.1 35.4 mm
+on those windows; the g-given network with the identified g 18.3 mm, as with the true g (18.3).
+All fall windows, switching to the g-given network only when g is identified: 38.8 -> 25.4 mm.
+
+**The method.** Each body's gravity is identified from its own free flights and kept for the rest
+of its track (`lrn/identify.py`). While it is identified, the loop runs a g-given twin of the release
+with it; before, the release. No hidden value is read. The twin: v3-actions' recipe with g given
+(`python -m lrn.train --world v1 --actions --train-kicks 0.5 --g-given --tag v3_actions_g_s{seed}`,
+20k steps, seeds 0-2). It is never given the true g in the hybrid.
+
+**Measured by** `python -m lrn.identify` (new): world v1 test set (2000 trajectories, seed 2, noise
+202, the gate's 100k windows with seed 2024), each window forecast 0.5 s ahead from the loop's own
+state, the loop running from frame 0 with every frame observed (noise scale 2). By regime, for
+v3-actions, the hybrid, and the twin given the true g (a reference row, it reads hidden physics).
+
+**Predictions**, every seed (hybrid of seed s against v3-actions seed s):
+1. Fall ("bounce") windows where gravity is identified: hybrid p50 at most 60 % of v3-actions'.
+2. All fall windows: hybrid p50 at most 80 % of v3-actions'.
+3. No other regime (all, free, landing, belt, rest) worse than v3-actions by more than 5 %.
+
+**Decision.** If 1 to 3 hold, identify-and-keep becomes part of the loop's forecasting (the twin
+ships in `checkpoints/v3-actions-g/`), and open problem 3 is rewritten around what is left: falls
+before any flight was seen, and true rebounds (restitution). If 1 fails, the method is recorded as a
+negative result. If only 3 fails, it ships as an option.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
