@@ -1,6 +1,6 @@
 {
  "harness": "lrn.hypotheses",
- "date": "2026-11-19T16:08",
+ "date": "2026-11-19T16:39",
  "gaps": [
   15,
   30,
@@ -797,13 +797,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.6467191576957703,
-    "swapped": 0.1299854964017868,
-    "missed": 0.22329531610012054,
-    "correct_after_gap": 0.380952388048172,
-    "swapped_after_gap": 0.27397260069847107,
-    "owned_at_end": 0.39149999618530273,
-    "impulses": 4.557000160217285
+    "correct": 0.653663158416748,
+    "swapped": 0.11288373172283173,
+    "missed": 0.23345309495925903,
+    "correct_after_gap": 0.3891063332557678,
+    "swapped_after_gap": 0.23124592006206512,
+    "owned_at_end": 0.40700000524520874,
+    "impulses": 0.7235000133514404
    },
    "impulse": 1.0
   },
@@ -847,13 +847,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9921770095825195,
-    "swapped": 0.0006482519092969596,
-    "missed": 0.007174720522016287,
-    "correct_after_gap": 0.9784736037254333,
-    "swapped_after_gap": 0.001956947147846222,
-    "owned_at_end": 0.9879999756813049,
-    "impulses": 1.4609999656677246
+    "correct": 0.9925780892372131,
+    "swapped": 0.000126354192616418,
+    "missed": 0.007295581046491861,
+    "correct_after_gap": 0.9797782301902771,
+    "swapped_after_gap": 0.0,
+    "owned_at_end": 0.9890000224113464,
+    "impulses": 1.3645000457763672
    },
    "impulse": 1.0
   },
@@ -897,13 +897,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9898586869239807,
-    "swapped": 0.00098885886836797,
-    "missed": 0.00915243849158287,
-    "correct_after_gap": 0.976516604423523,
-    "swapped_after_gap": 0.002935420721769333,
+    "correct": 0.9901553392410278,
+    "swapped": 0.000736150483135134,
+    "missed": 0.009108488447964191,
+    "correct_after_gap": 0.9784736037254333,
+    "swapped_after_gap": 0.0006523157353512943,
     "owned_at_end": 0.9829999804496765,
-    "impulses": 1.506500005722046
+    "impulses": 1.381500005722046
    },
    "impulse": 1.0
   },
@@ -947,13 +947,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9916056990623474,
-    "swapped": 0.0004175181966274977,
-    "missed": 0.007976794615387917,
-    "correct_after_gap": 0.9778212904930115,
-    "swapped_after_gap": 0.0022831049282103777,
+    "correct": 0.9918254613876343,
+    "swapped": 0.00028017666772939265,
+    "missed": 0.007894390262663364,
+    "correct_after_gap": 0.9787997603416443,
+    "swapped_after_gap": 0.000978473573923111,
     "owned_at_end": 0.9850000143051147,
-    "impulses": 1.4155000448226929
+    "impulses": 1.31850004196167
    },
    "impulse": 1.0
   },
@@ -997,13 +997,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9878315329551697,
-    "swapped": 0.0006262772949412465,
-    "missed": 0.011542180553078651,
-    "correct_after_gap": 0.9683626890182495,
-    "swapped_after_gap": 0.003587736515328288,
-    "owned_at_end": 0.9815000295639038,
-    "impulses": 1.5785000324249268
+    "correct": 0.9885786771774292,
+    "swapped": 0.0002307337272213772,
+    "missed": 0.011190585792064667,
+    "correct_after_gap": 0.970971941947937,
+    "swapped_after_gap": 0.000978473573923111,
+    "owned_at_end": 0.9835000038146973,
+    "impulses": 1.434499979019165
    },
    "impulse": 1.0
   },
@@ -1047,13 +1047,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9905893802642822,
-    "swapped": 0.0011042257538065314,
-    "missed": 0.008306414820253849,
-    "correct_after_gap": 0.9739073514938354,
-    "swapped_after_gap": 0.0016307892510667443,
-    "owned_at_end": 0.9850000143051147,
-    "impulses": 1.5134999752044678
+    "correct": 0.9909409284591675,
+    "swapped": 0.0006097963196225464,
+    "missed": 0.008449249900877476,
+    "correct_after_gap": 0.9752119779586792,
+    "swapped_after_gap": 0.00032615786767564714,
+    "owned_at_end": 0.9860000014305115,
+    "impulses": 1.4305000305175781
    },
    "impulse": 1.0
   },
@@ -1097,13 +1097,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9908475875854492,
-    "swapped": 0.000505416770465672,
-    "missed": 0.008647020906209946,
-    "correct_after_gap": 0.9748858213424683,
-    "swapped_after_gap": 0.001956947147846222,
-    "owned_at_end": 0.9835000038146973,
-    "impulses": 1.5850000381469727
+    "correct": 0.9911826848983765,
+    "swapped": 9.339222742710263e-05,
+    "missed": 0.008723932318389416,
+    "correct_after_gap": 0.9758642911911011,
+    "swapped_after_gap": 0.00032615786767564714,
+    "owned_at_end": 0.984000027179718,
+    "impulses": 1.4980000257492065
    },
    "impulse": 1.0
   },
@@ -1147,13 +1147,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9914683699607849,
-    "swapped": 0.0009174412698484957,
-    "missed": 0.007614213041961193,
-    "correct_after_gap": 0.9771689772605896,
-    "swapped_after_gap": 0.002935420721769333,
-    "owned_at_end": 0.9829999804496765,
-    "impulses": 1.4869999885559082
+    "correct": 0.9923528432846069,
+    "swapped": 0.00017030346498358995,
+    "missed": 0.007476871833205223,
+    "correct_after_gap": 0.9797782301902771,
+    "swapped_after_gap": 0.00032615786767564714,
+    "owned_at_end": 0.9850000143051147,
+    "impulses": 1.3680000305175781
    },
    "impulse": 1.0
   },
@@ -1197,13 +1197,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9933362007141113,
-    "swapped": 0.0005878216470591724,
-    "missed": 0.00607598852366209,
-    "correct_after_gap": 0.9810828566551208,
-    "swapped_after_gap": 0.0016307892510667443,
-    "owned_at_end": 0.9915000200271606,
-    "impulses": 1.5130000114440918
+    "correct": 0.9939075112342834,
+    "swapped": 0.0002307337272213772,
+    "missed": 0.005861735437065363,
+    "correct_after_gap": 0.9820613265037537,
+    "swapped_after_gap": 0.0006523157353512943,
+    "owned_at_end": 0.9925000071525574,
+    "impulses": 1.4455000162124634
    },
    "impulse": 1.0
   },
@@ -1247,13 +1247,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9924242496490479,
-    "swapped": 0.0006647328846156597,
-    "missed": 0.006911024451255798,
-    "correct_after_gap": 0.9784736037254333,
-    "swapped_after_gap": 0.0022831049282103777,
-    "owned_at_end": 0.9894999861717224,
-    "impulses": 1.4895000457763672
+    "correct": 0.9934900403022766,
+    "swapped": 0.00017579713312443346,
+    "missed": 0.006334190256893635,
+    "correct_after_gap": 0.9797782301902771,
+    "swapped_after_gap": 0.00032615786767564714,
+    "owned_at_end": 0.9915000200271606,
+    "impulses": 1.3984999656677246
    },
    "impulse": 1.0
   },
@@ -1297,13 +1297,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9921990036964417,
-    "swapped": 0.0007141758687794209,
-    "missed": 0.007086821831762791,
-    "correct_after_gap": 0.9791259169578552,
-    "swapped_after_gap": 0.0022831049282103777,
-    "owned_at_end": 0.9879999756813049,
-    "impulses": 1.5405000448226929
+    "correct": 0.9924846887588501,
+    "swapped": 0.00028017666772939265,
+    "missed": 0.007235150784254074,
+    "correct_after_gap": 0.9807567000389099,
+    "swapped_after_gap": 0.0006523157353512943,
+    "owned_at_end": 0.987500011920929,
+    "impulses": 1.4589999914169312
    },
    "impulse": 1.0
   },
@@ -1347,13 +1347,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.6399015784263611,
-    "swapped": 0.13064473867416382,
-    "missed": 0.22945371270179749,
-    "correct_after_gap": 0.3685583770275116,
-    "swapped_after_gap": 0.281474232673645,
-    "owned_at_end": 0.38499999046325684,
-    "impulses": 4.710000038146973
+    "correct": 0.6436647176742554,
+    "swapped": 0.11689410358667374,
+    "missed": 0.2394411861896515,
+    "correct_after_gap": 0.38421395421028137,
+    "swapped_after_gap": 0.23124592006206512,
+    "owned_at_end": 0.40149998664855957,
+    "impulses": 0.8019999861717224
    },
    "impulse": 1.0
   },
@@ -1397,13 +1397,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8974553346633911,
-    "swapped": 0.002664425177499652,
-    "missed": 0.09988024085760117,
-    "correct_after_gap": 0.7742987871170044,
-    "swapped_after_gap": 0.004566209856420755,
-    "owned_at_end": 0.7875000238418579,
-    "impulses": 2.305500030517578
+    "correct": 0.8988891839981079,
+    "swapped": 0.001692047342658043,
+    "missed": 0.0994187742471695,
+    "correct_after_gap": 0.77625572681427,
+    "swapped_after_gap": 0.0022831049282103777,
+    "owned_at_end": 0.7885000109672546,
+    "impulses": 2.132999897003174
    },
    "impulse": 1.0
   },
@@ -1447,13 +1447,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8939448595046997,
-    "swapped": 0.0030160194728523493,
-    "missed": 0.10303909331560135,
-    "correct_after_gap": 0.7713633179664612,
-    "swapped_after_gap": 0.007501630578190088,
-    "owned_at_end": 0.7829999923706055,
-    "impulses": 2.3359999656677246
+    "correct": 0.8957358002662659,
+    "swapped": 0.002219438785687089,
+    "missed": 0.1020447388291359,
+    "correct_after_gap": 0.7736464738845825,
+    "swapped_after_gap": 0.004240052308887243,
+    "owned_at_end": 0.7860000133514404,
+    "impulses": 2.182499885559082
    },
    "impulse": 1.0
   },
@@ -1497,13 +1497,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8950710892677307,
-    "swapped": 0.001961236819624901,
+    "correct": 0.8953842520713806,
+    "swapped": 0.0016480981139466166,
     "missed": 0.10296767204999924,
-    "correct_after_gap": 0.7694063782691956,
-    "swapped_after_gap": 0.005870841443538666,
-    "owned_at_end": 0.7864999771118164,
-    "impulses": 2.2320001125335693
+    "correct_after_gap": 0.7697325348854065,
+    "swapped_after_gap": 0.004240052308887243,
+    "owned_at_end": 0.7875000238418579,
+    "impulses": 2.1059999465942383
    },
    "impulse": 1.0
   },
@@ -1547,13 +1547,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8934504389762878,
-    "swapped": 0.002697387244552374,
-    "missed": 0.10385215282440186,
-    "correct_after_gap": 0.7664709687232971,
-    "swapped_after_gap": 0.007827788591384888,
+    "correct": 0.8940382599830627,
+    "swapped": 0.0018898191628977656,
+    "missed": 0.10407190024852753,
+    "correct_after_gap": 0.7681017518043518,
+    "swapped_after_gap": 0.004892367869615555,
     "owned_at_end": 0.784500002861023,
-    "impulses": 2.2885000705718994
+    "impulses": 2.0910000801086426
    },
    "impulse": 1.0
   },
@@ -1597,13 +1597,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8922088742256165,
-    "swapped": 0.002961082849651575,
-    "missed": 0.10483002662658691,
-    "correct_after_gap": 0.7622309327125549,
-    "swapped_after_gap": 0.005218525882810354,
-    "owned_at_end": 0.7785000205039978,
-    "impulses": 2.3615000247955322
+    "correct": 0.893582284450531,
+    "swapped": 0.0016151361633092165,
+    "missed": 0.10480255633592606,
+    "correct_after_gap": 0.7641878724098206,
+    "swapped_after_gap": 0.002609262941405177,
+    "owned_at_end": 0.781000018119812,
+    "impulses": 2.1689999103546143
    },
    "impulse": 1.0
   },
@@ -1647,13 +1647,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8920990228652954,
-    "swapped": 0.0025875139981508255,
-    "missed": 0.10531346499919891,
-    "correct_after_gap": 0.7632094025611877,
-    "swapped_after_gap": 0.004892367869615555,
-    "owned_at_end": 0.7795000076293945,
-    "impulses": 2.3494999408721924
+    "correct": 0.8930439352989197,
+    "swapped": 0.0015876678517088294,
+    "missed": 0.10536840558052063,
+    "correct_after_gap": 0.7645140290260315,
+    "swapped_after_gap": 0.003587736515328288,
+    "owned_at_end": 0.781000018119812,
+    "impulses": 2.193000078201294
    },
    "impulse": 1.0
   },
@@ -1697,13 +1697,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.8929944634437561,
-    "swapped": 0.0024886280298233032,
-    "missed": 0.1045168861746788,
-    "correct_after_gap": 0.7612524628639221,
-    "swapped_after_gap": 0.005870841443538666,
+    "correct": 0.8932691812515259,
+    "swapped": 0.0016041487688198686,
+    "missed": 0.10512668639421463,
+    "correct_after_gap": 0.7632094025611877,
+    "swapped_after_gap": 0.004240052308887243,
     "owned_at_end": 0.7770000100135803,
-    "impulses": 2.2950000762939453
+    "impulses": 2.1445000171661377
    },
    "impulse": 1.0
   },
@@ -1747,13 +1747,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9023886322975159,
-    "swapped": 0.0026424506213515997,
-    "missed": 0.09496890753507614,
-    "correct_after_gap": 0.7837573289871216,
-    "swapped_after_gap": 0.005218525882810354,
-    "owned_at_end": 0.8004999756813049,
-    "impulses": 2.0204999446868896
+    "correct": 0.9039158821105957,
+    "swapped": 0.0016755664255470037,
+    "missed": 0.0944085493683815,
+    "correct_after_gap": 0.7863665819168091,
+    "swapped_after_gap": 0.0032615785021334887,
+    "owned_at_end": 0.8019999861717224,
+    "impulses": 1.8730000257492065
    },
    "impulse": 1.0
   },
@@ -1797,13 +1797,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9016634821891785,
-    "swapped": 0.00220295786857605,
-    "missed": 0.09613355994224548,
-    "correct_after_gap": 0.7857142686843872,
-    "swapped_after_gap": 0.005870841443538666,
-    "owned_at_end": 0.8004999756813049,
-    "impulses": 1.9574999809265137
+    "correct": 0.9026633501052856,
+    "swapped": 0.001214098883792758,
+    "missed": 0.09612257778644562,
+    "correct_after_gap": 0.7873450517654419,
+    "swapped_after_gap": 0.002935420721769333,
+    "owned_at_end": 0.7990000247955322,
+    "impulses": 1.7979999780654907
    },
    "impulse": 1.0
   },
@@ -1847,13 +1847,13 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
-    "correct": 0.9006691575050354,
-    "swapped": 0.0026369569823145866,
-    "missed": 0.09669391810894012,
-    "correct_after_gap": 0.787018895149231,
-    "swapped_after_gap": 0.005870841443538666,
-    "owned_at_end": 0.796500027179718,
-    "impulses": 2.015500068664551
+    "correct": 0.9017019271850586,
+    "swapped": 0.001488781999796629,
+    "missed": 0.0968092828989029,
+    "correct_after_gap": 0.7879973649978638,
+    "swapped_after_gap": 0.003587736515328288,
+    "owned_at_end": 0.7975000143051147,
+    "impulses": 1.843999981880188
    },
    "impulse": 1.0
   }

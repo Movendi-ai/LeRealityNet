@@ -902,6 +902,57 @@ gap. **Decision, as fixed above: the impulse hypothesis is on by default** in `l
 (`--impulse 0` turns it off), H2 and the viewer; the published tables keep the rows without it.
 What is left of open problem 4: bodies pushed while hidden, which reappear far from their track.
 
+**Correction (19 Nov 2026, same day).** The numbers above came from code with a bug: the mask of
+observations already taken was built with `scatter_`, and a track that took nothing wrote False over
+observation 0, so two tracks could take the same observation (it also affected the older `recover`
+option). Fixed (`multi.taken`, with a regression test), all tables republished. The three
+predictions still hold, slightly better: pushed scenes 89.3-89.4 % (v3) and 90.2-90.4 %
+(v3-actions) correct, swaps 0.12-0.17 %; ordinary scenes 99.1-99.4 %, swaps 0.01-0.06 %. The rows
+without the rule did not use the mask and are unchanged.
+
+## Elimination: pre-registration (19 Nov 2026, before the test scenes)
+
+**The case left.** A body pushed while hidden reappears 6-70 cm from its track (median 24 cm, after
+a gap of about 0.7 s; validation, v3-actions). Friction has by then taken most of the push's
+velocity back, so the body moves like its track again, only displaced. Two to four tracks are free at
+that moment, and any gate wide enough to reach the body reaches them too (the failed second stage).
+
+**The rule** (`lrn.multi.track(eliminate=True, pair=True)`), after the impulse hypothesis, with no
+gate:
+1. An observation nobody claims (a stray) belongs to a track that holds nothing. Its candidates are
+   the tracks free when it first appears.
+2. Strays are followed frame to frame (nearest observation within 5 cm of the last position plus the
+   last step). A candidate that takes an observation in its normal gate (its own body reappeared) is
+   crossed off.
+3. When one candidate is left, it takes the stray; its state restarts there (position from the
+   observation, velocity unknown, fresh memory).
+4. A closed set (as many strays as candidates, two or more lost bodies in one scene) is paired by
+   distance between each stray and each track's predicted position.
+
+**Explored on validation only** (same scenes as the impulse hypothesis; seed 0; with the impulse
+hypothesis in every row):
+
+| rule | v3, pushed: correct / swaps | v3-actions, pushed: correct / swaps | v3-actions, ordinary: correct / swaps |
+|---|---|---|---|
+| impulse only | 89.0 / 0.32 % | 89.6 / 0.35 % | 99.4 / 0.03 % |
+| + elimination (1-3) | 92.4 / 0.42 % | 93.3 / 0.43 % | 99.7 / 0.01 % |
+| + pairing (4) | **94.0 / 0.43 %** | **94.5 / 0.54 %** | **99.7 / 0.01 %** |
+
+v3 in ordinary scenes: 99.1 -> 99.3 %, swaps 0.02 -> 0.07 %. The link distance does not matter (2 to
+10 cm: 94.3-94.5 %). Constant velocity gains 2-3 points of correct but its swaps rise from 12 to 15 %:
+elimination trusts that a free track is really free, and a weak model's association breaks that.
+What stays lost: candidates whose body stays hidden until the end of the scene (never crossed off).
+
+**Fixed: steps 1-4, 5 cm link.** **Predictions** on H2's test scenes (the impulse hypothesis'
+protocol), for v3 and v3-actions, every seed:
+1. Unannounced pushes: at least 92 % of associations correct (impulse only: 89.3-90.4 %).
+2. Unannounced pushes: at most 0.8 % swaps.
+3. Ordinary scenes: correct not lower than with the impulse hypothesis alone, swaps at most 0.3 %.
+
+**Decision.** If 1 to 3 hold, elimination is on by default with the impulse hypothesis, and the
+tables keep the rows without it. If 1 fails, it is recorded as a partial result. If 2 or 3 fails,
+it stays off by default.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis, about 90 % correct under unmodelled

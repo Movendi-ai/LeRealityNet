@@ -256,6 +256,20 @@ def test_multi_body_metrics_are_consistent():
     assert abs(owned - r["owned_at_end"]) < 1e-6
 
 
+def test_no_observation_is_taken_twice():
+    """Regression: the impulse hypothesis and recover marked the taken observations with scatter_,
+    and a track that took nothing wrote False over observation 0, so two tracks could take it."""
+    from lrn.multi import K_BODIES, track, visibility
+    es = EpisodeSet(sim.simulate_groups(40, K_BODIES, frames=120, seed=11, kick_frac=0.5), CPU,
+                    noise_seed=5)
+    vis = visibility(es.n, es.frames, seed=1)
+    for kw in ({"impulse": 1.0}, {"recover": True}, {"impulse": 1.0, "eliminate": True, "pair": True}):
+        t = track(ConstantVelocity(), es, vis, K_BODIES, q_scale=1.0, sigma_a=10.0, states=True,
+                  **kw)["took"][:, 32:].reshape(-1, K_BODIES, es.frames - 32)
+        for b in range(K_BODIES):
+            assert ((t == b).sum(1) <= 1).all(), kw
+
+
 def test_physics_informed_variants_have_finite_gradients():
     """Regression: the fit-residual input sqrt(mean(r^2)) had an infinite gradient once the rollout
     extends an exact parabola (r = 0), and training went NaN from the first step."""

@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import itertools
 import json
 
 import numpy as np
@@ -48,6 +49,7 @@ from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T
 from .sim import DT
 
 K_BODIES = 4
+STRAY_LINK = 0.05        # m, a stray observation is the same stream if it moved less from its guess
 IMPULSE = 1.0            # m/s, the impulse hypothesis (docs/design.md; 0 turns it off)
 GAP_RATE = 1 / 45        # per body per frame, chance a gap starts
 GAP_LEN = (6, 45)        # frames (0.1-0.75 s)
@@ -63,6 +65,11 @@ def visibility(n: int, frames: int, seed: int) -> torch.Tensor:
         for i in np.flatnonzero(start):
             vis[i, f:f + rng.integers(GAP_LEN[0], GAP_LEN[1] + 1)] = False
     return torch.from_numpy(vis)
+
+
+def taken(take: torch.Tensor, k: int) -> torch.Tensor:
+    """(G, k) bool: the observations some track took. take (G, k tracks), -1 for none."""
+    return (take[:, :, None] == torch.arange(k)).any(1)
 
 
 def associate(nis: torch.Tensor) -> torch.Tensor:
@@ -85,8 +92,9 @@ def associate(nis: torch.Tensor) -> torch.Tensor:
 
 def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma_a: float,
           recover: bool = False, states: bool = False, attribution: str = "predicted",
-          actions: bool = False, impulse: float = 0.0) -> dict:
+          actions: bool = False, impulse: float = 0.0, eliminate: bool = False, pair: bool = False) -> dict:
     """impulse > 0: the impulse hypothesis (m/s, see below), how a pushed body is found again.
+    eliminate=True: the elimination rule (see below), how a body lost while hidden is found again.
     states=True also returns the per-frame track means and variances (for the viewer).
     actions=True announces each push to models that take actions (a commanded intervention).
     attribution="static" associates with each track's last corrected position instead of its
@@ -101,6 +109,8 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
     means = torch.zeros(n, frames, 3)
     pvars = torch.zeros(n, frames, 3)
     pushed = torch.zeros(n, frames, dtype=torch.bool)          # re-acquired under the impulse hypothesis
+    found = torch.zeros(n, frames, dtype=torch.bool)           # re-acquired by elimination
+    strays: list[list[dict]] = [[] for _ in range(g)]          # per group: unclaimed observation streams
     with torch.no_grad():
         last = trk.p.clone()                                    # last corrected position per track
         for f in range(T, frames):
@@ -115,8 +125,7 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
             if recover:
                 # the number of bodies is known: leftover observations go to leftover tracks by
                 # likelihood, without a gate (how a lost track is found again)
-                used = torch.zeros(g, k, dtype=torch.bool)
-                used.scatter_(1, take.clamp(min=0), take >= 0)
+                used = taken(take, k)
                 free_t = (take < 0)[:, :, None]
                 free_o = (v & ~used)[:, None, :]
                 late = associate(torch.where(free_t & free_o, raw, inf))
@@ -131,8 +140,7 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
                 # (Widening tracks hidden for m frames by s^2 (m dt)^2 as well fails: 7-17 % swaps;
                 # docs/design.md, the impulse hypothesis.)
                 s2 = impulse ** 2
-                used = torch.zeros(g, k, dtype=torch.bool)
-                used.scatter_(1, take.clamp(min=0), take >= 0)
+                used = taken(take, k)
                 fresh = (took[:, f - 1] != -1).reshape(g, k)            # had its body last frame
                 cand = ((take < 0) & fresh)[:, :, None] & (v & ~used)[:, None, :]
                 var_i = var + s2 * DT * DT
@@ -145,9 +153,63 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
                     trk.P11 = torch.where(hit[:, None], trk.P11 + s2, trk.P11)
                     take = torch.where(take >= 0, take, late)
                     pushed[:, f] = hit
+            reborn = torch.zeros(g, k, dtype=torch.bool)
+            if eliminate:
+                # the elimination rule: an observation nobody claims belongs to a track that holds
+                # nothing. A track that holds its body at any frame after the stray first appeared is
+                # not its owner. Strays are followed frame to frame by proximity; when exactly one
+                # candidate is left, it takes the stray (its state restarts there).
+                left = v & ~taken(take, k)
+                free = take < 0
+                busy = left.any(1) | torch.tensor([bool(x) for x in strays])
+                for gi in torch.nonzero(busy).flatten().tolist():
+                    obs = {j: z[gi, j] for j in torch.nonzero(left[gi]).flatten().tolist()}
+                    fr = set(torch.nonzero(free[gi]).flatten().tolist())
+                    kept = []
+                    for st in strays[gi]:
+                        guess = st["p"] + st["d"]
+                        near = [(float((obs[j] - guess).norm()), j) for j in obs]
+                        if not near:
+                            continue
+                        dist, j = min(near)
+                        if dist > STRAY_LINK:
+                            continue
+                        st["d"], st["p"] = obs[j] - st["p"], obs.pop(j)
+                        st["cand"] &= fr
+                        st["j"] = j
+                        kept.append(st)
+                    for j, zj in obs.items():                       # new strays
+                        kept.append({"p": zj, "d": torch.zeros(3), "cand": set(fr), "j": j})
+                    strays[gi] = []
+                    for st in kept:
+                        c = st["cand"] & fr
+                        if len(c) == 1 and take[gi, (t := c.pop())] < 0:
+                            take[gi, t] = st["j"]
+                            reborn[gi, t] = True
+                            fr.discard(t)
+                        elif st["cand"]:
+                            strays[gi].append(st)
+                    union = set().union(*(st["cand"] for st in strays[gi])) & fr if strays[gi] else set()
+                    if pair and len(strays[gi]) > 1 and len(union) == len(strays[gi]):
+                        # a closed set: as many strays as candidates, so each candidate owns one;
+                        # pair them by distance to each track's predicted position
+                        ts = sorted(union)
+                        best = min(itertools.permutations(ts), key=lambda perm: sum(
+                            float((st["p"] - p[gi, t]).norm()) if t in st["cand"] else 1e9
+                            for st, t in zip(strays[gi], perm, strict=True)))
+                        for st, t in zip(strays[gi], best, strict=True):
+                            take[gi, t] = st["j"]
+                            reborn[gi, t] = True
+                        strays[gi] = []
+                rb = reborn.reshape(n)
+                if rb.any():
+                    zr = torch.gather(z, 1, take.clamp(min=0)[..., None].expand(-1, -1, 3)).reshape(n, 3)
+                    rows = torch.nonzero(rb).flatten()
+                    trk.reset(rows, zr[rows], torch.full((len(rows), 3), SIGMA_OBS ** 2))
+                    found[:, f] = rb
             got = take >= 0
             zt = torch.gather(z, 1, take.clamp(min=0)[..., None].expand(-1, -1, 3))
-            trk.correct(zt.reshape(n, 3), got.reshape(n))
+            trk.correct(zt.reshape(n, 3), (got & ~reborn).reshape(n))
             last = torch.where(got.reshape(n)[:, None], trk.p, last)
             took[:, f] = take.reshape(n)
             means[:, f], pvars[:, f] = trk.p, trk.P00
@@ -169,6 +231,8 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
            "correct_after_gap": ((correct & reap).sum() / nr).item(),
            "swapped_after_gap": ((swapped & reap).sum() / nr).item(),
            "owned_at_end": owned.float().mean().item()}
+    if eliminate:
+        out["eliminations"] = (found.sum() / n).item()          # tracks restarted by elimination
     if impulse > 0:
         out["impulses"] = (pushed.sum() / n).item()            # impulse hypotheses taken, per track
     if states:
