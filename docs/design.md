@@ -970,6 +970,15 @@ by default** with the impulse hypothesis (`multi.ELIMINATE`); the tables keep th
 impulse hypothesis only and with neither. What is left: candidates whose body stays hidden until the
 end, and weak process models (constant velocity: more swaps).
 
+## The two rules on announced pushes: prediction (20 Nov 2026, before the run)
+
+`lrn.actions` scored announced pushes with association alone, so the README compared unannounced
+pushes with the two rules (95.0-95.1 %) against announced pushes without them (93.4-94.2 %). The
+harness now also scores every row with both rules. **Prediction:** with the rules, v3-actions told
+about every push is right at least 97 % of the time, on every seed. v3 with the push applied by the
+filter gains too, but stays below v3-actions. No decision depends on it: it makes the comparison
+fair.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
