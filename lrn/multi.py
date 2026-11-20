@@ -39,6 +39,7 @@ from .data import EpisodeSet
 from .loop import GATE_99, Tracker
 from .model import OUT, load, model_paths, output_paths
 from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T
+from .sim import DT
 
 K_BODIES = 4
 GAP_RATE = 1 / 45        # per body per frame, chance a gap starts
@@ -77,8 +78,9 @@ def associate(nis: torch.Tensor) -> torch.Tensor:
 
 def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma_a: float,
           recover: bool = False, states: bool = False, attribution: str = "predicted",
-          actions: bool = False) -> dict:
-    """states=True also returns the per-frame track means and variances (for the viewer).
+          actions: bool = False, impulse: float = 0.0) -> dict:
+    """impulse > 0: the impulse hypothesis (m/s, see below), how a pushed body is found again.
+    states=True also returns the per-frame track means and variances (for the viewer).
     actions=True announces each push to models that take actions (a commanded intervention).
     attribution="static" associates with each track's last corrected position instead of its
     prediction (the filter still predicts and corrects): the H2 ablation of the reality-model draft."""
@@ -91,6 +93,7 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
     took = torch.full((n, frames), -2, dtype=torch.long)       # -2 before start, -1 none, else body index
     means = torch.zeros(n, frames, 3)
     pvars = torch.zeros(n, frames, 3)
+    pushed = torch.zeros(n, frames, dtype=torch.bool)          # re-acquired under the impulse hypothesis
     with torch.no_grad():
         last = trk.p.clone()                                    # last corrected position per track
         for f in range(T, frames):
@@ -111,6 +114,30 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
                 free_o = (v & ~used)[:, None, :]
                 late = associate(torch.where(free_t & free_o, raw, inf))
                 take = torch.where(take >= 0, take, late)
+            if impulse > 0:
+                # the impulse hypothesis: a track that had its body last frame and finds nothing now,
+                # while an observation is left unclaimed, may have been pushed. A push changes the
+                # velocity by an unknown dv ~ N(0, impulse^2) per axis at this frame; the prediction
+                # gains that uncertainty (P00 + s^2 dt^2, P01 + s^2 dt, P11 + s^2) and the track may
+                # take a leftover observation inside the 99 % gate of the widened prediction. A hidden
+                # body leaves no observation behind, so this does not hand strays to hidden tracks.
+                # (Widening tracks hidden for m frames by s^2 (m dt)^2 as well fails: 7-17 % swaps;
+                # docs/design.md, the impulse hypothesis.)
+                s2 = impulse ** 2
+                used = torch.zeros(g, k, dtype=torch.bool)
+                used.scatter_(1, take.clamp(min=0), take >= 0)
+                fresh = (took[:, f - 1] != -1).reshape(g, k)            # had its body last frame
+                cand = ((take < 0) & fresh)[:, :, None] & (v & ~used)[:, None, :]
+                var_i = var + s2 * DT * DT
+                raw_i = ((z[:, None] - p[:, :, None]) ** 2 / var_i[:, :, None]).sum(-1)
+                late = associate(torch.where(cand & (raw_i < GATE_99), raw_i, inf))
+                hit = (late >= 0).reshape(n)
+                if hit.any():
+                    trk.P00 = torch.where(hit[:, None], trk.P00 + s2 * DT * DT, trk.P00)
+                    trk.P01 = torch.where(hit[:, None], trk.P01 + s2 * DT, trk.P01)
+                    trk.P11 = torch.where(hit[:, None], trk.P11 + s2, trk.P11)
+                    take = torch.where(take >= 0, take, late)
+                    pushed[:, f] = hit
             got = take >= 0
             zt = torch.gather(z, 1, take.clamp(min=0)[..., None].expand(-1, -1, 3))
             trk.correct(zt.reshape(n, 3), got.reshape(n))
@@ -135,6 +162,8 @@ def track(pred, es: EpisodeSet, vis: torch.Tensor, k: int, q_scale: float, sigma
            "correct_after_gap": ((correct & reap).sum() / nr).item(),
            "swapped_after_gap": ((swapped & reap).sum() / nr).item(),
            "owned_at_end": owned.float().mean().item()}
+    if impulse > 0:
+        out["impulses"] = (pushed.sum() / n).item()            # impulse hypotheses taken, per track
     if states:
         out.update(took=took, means=means, pvars=pvars)
     return out

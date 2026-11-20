@@ -840,6 +840,49 @@ Unlike v2-actions, it does not hedge: landings are unchanged. The cost is 0.2 mm
 world v1 (4.6 against 4.4 mm). Trained 20k steps, about 2.2 h per seed with three in parallel.
 **Decision, as fixed above: v3-actions becomes the default model.**
 
+## The impulse hypothesis: pre-registration (19 Nov 2026, before the test scenes)
+
+**Why tracks are lost under pushes.** In H2's pushed scenes, every model loses about 29 % of its
+track-frames as *missed*, not as swaps (0.05-0.1 %). A push of 0.5-2 m/s moves the body 8-33 mm away
+from its prediction within one frame, far outside the 99 % gate (a few mm). The track never finds its
+body again.
+
+**The rule** (`lrn.multi.track(impulse=s)`). After normal association, a track that took its body's
+observation on the last frame, finds nothing now, and sees an observation nobody claimed may have
+been pushed. The filter adds an unknown velocity change dv ~ N(0, s^2) per axis at this frame to the
+prediction (P00 + s^2 dt^2, P01 + s^2 dt, P11 + s^2). The track may take the leftover observation
+inside the 99 % gate of this widened prediction, then corrects as usual; the velocity follows from
+the gain. A hidden body leaves no observation behind, so this rule does not hand strays to hidden
+tracks, the failure of the two earlier recovery rules.
+
+**Explored on validation only** (300 scenes, sim seed 12, noise seed 112, visibility seed 17; v3 and
+v3-actions seed 0, noise scale 2):
+
+| s (m/s) | pushed: correct | pushed: swapped | ordinary: correct | ordinary: swapped |
+|---|---|---|---|---|
+| 0 (today) | 70.8-71.1 % | 0.13-0.25 % | 97.7 % | 0.02-0.03 % |
+| 0.25 | 74.6-74.7 % | 0.31-0.52 % | 98.9-99.2 % | 0.05-0.09 % |
+| 0.5 | 85.0-85.5 % | 0.34-0.51 % | 99.0-99.3 % | 0.09-0.11 % |
+| **1** | **89.1-89.5 %** | 0.46-0.58 % | **99.1-99.5 %** | 0.09-0.15 % |
+| 2 | 88.7-89.4 % | 0.59-0.68 % | 98.9-99.2 % | 0.25-0.27 % |
+
+The rule also helps ordinary scenes: it catches the ordinary moments a track falls out of its gate.
+Of the tracks still lost under pushes at s = 1, most (230 of 266 on v3-actions) belong to bodies pushed
+while hidden. A second stage for those, the same widening for tracks that missed m > 1 frames with
+s^2 (m dt)^2, fails: 7-17 % swaps in ordinary and pushed scenes alike. It is the 23 Sep negative
+result again; a gate that grows with the gap catches everything. It is not pursued.
+
+**Fixed: s = 1 m/s.** **Predictions** on H2's test scenes (500 scenes, sim seed 2, noise seed 202,
+visibility seed 7; the same noise scales as H2), for v3 and v3-actions, every seed:
+1. Unannounced pushes: at least 87 % of associations correct (today 70.4-70.7 %).
+2. Ordinary scenes: correct not lower than without the rule, swaps at most 0.3 %.
+3. `lrn.multi`'s scenes (ordinary): correct not lower than without the rule, swaps at most 0.3 %.
+
+**Decision.** If 1 to 3 hold, the impulse hypothesis becomes part of the association (on by default
+in `lrn.multi` and H2, with the old rows kept as an ablation), and open problem 4 is rewritten around
+what is left: pushes while hidden. If 1 fails, the rule is recorded as a partial result. If 2 or 3
+fails, it stays off by default.
+
 ## Next
 
 1. **Unexpected interventions**: v2.1 still falls from about 97 % to about 70 % correct under unmodelled
