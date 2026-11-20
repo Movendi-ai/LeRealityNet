@@ -56,28 +56,37 @@ landing 39.4 vs 42.0 mm, free flight 15.1 vs 14.0 mm. Loop identity was the same
 ## 4. Learned association
 
 **Status.**
-- v2.1 associates by greedy NIS inside a 99 % gate: 96.9-97.5 % of decisions correct, 0.01-0.05 %
-  swaps. Under unexpected pushes it drops to about 70 % correct (H2).
-- Two recovery rules made things worse on earlier models (tried on v1 and v1.1, not re-run on v2 or
-  v2.1),
-  and both are negative results worth knowing:
+- Association is greedy on NIS inside a 99 % gate, plus the impulse hypothesis (19 Nov 2026,
+  pre-registered in `docs/design.md`): a track that had its body last frame and suddenly finds nothing,
+  while an observation is left unclaimed, may take it if an unknown push of about 1 m/s explains it.
+  A hidden body leaves no observation behind, so the rule does not feed strays to hidden tracks.
+- v3-actions: 99.2-99.3 % of decisions correct in ordinary scenes, 0.06-0.07 % swaps. Under unexpected
+  pushes, 90.1-90.2 % correct (70.5-70.7 % without the rule; 93.4-94.2 % when every push is announced).
+- What is left: bodies pushed **while hidden**. They reappear far from their track, which has been
+  coasting for many frames. Most of the remaining losses under pushes are these (230 of 266 lost
+  tracks on validation scenes).
+- Three recovery rules for those made things worse, and all are negative results worth knowing:
   - handing leftover observations to leftover tracks without a gate (see `lrn/multi.py`);
   - a second chance for tracks missing 2+ frames, inside the 99 % gate with the variance inflated
-    by (s x frames missed x dt)^2, s swept over 0.5-8 m/s on validation scenes (23 Sep 2026). On
-    ordinary scenes it fell from 93.7 % to 76 % correct at s = 0.5 and to 51 % at s = 8, and it
-    did not help under pushes (71.1 % -> 70.6 %).
+    by (s x frames missed x dt)^2, s swept over 0.5-8 m/s on validation scenes (v1.1, 23 Sep 2026).
+    On ordinary scenes it fell from 93.7 % to 76 % correct at s = 0.5 and to 51 % at s = 8, and it
+    did not help under pushes (71.1 % -> 70.6 %);
+  - the same widening as a second stage after the impulse hypothesis (v3 and v3-actions, s = 0.5-2,
+    19 Nov 2026): 7-17 % swaps, in ordinary and pushed scenes alike.
 
-  Most tracks that have missed a few frames belong to bodies that are only hidden. Any rule that
-  lets them take unclaimed observations creates swaps. Telling hidden from lost is the real problem.
+  A track hidden for a while has a wide gate, and any rule that lets it take unclaimed observations
+  creates swaps. Telling hidden from lost is still the real problem.
 
-**Measured by:** `python -m lrn.multi`.
+**Measured by:** `python -m lrn.multi` and `python -m lrn.hypotheses` (H2).
 
 **Question.** Can association be learned, for example with a transformer over tracks and
-observations, and can it recover lost tracks without creating swaps?
+observations, and can it find bodies pushed while hidden without creating swaps? The number to beat:
+90.1-90.2 % correct under pushes (`python -m lrn.hypotheses`, H2, "+ impulse" rows), with at most
+0.3 % swaps and at least 99.2 % correct in ordinary scenes (`python -m lrn.multi`).
 
-**A trade-off measured:** train with the unexpected. With 30 % of training trajectories pushed
-once (`--train-kicks 0.3`; 4k-step pilot, seed 0, against the same pilot without pushes), results
-move both ways:
+**A trade-off measured** (before the impulse hypothesis): train with the unexpected. With 30 % of
+training trajectories pushed once (`--train-kicks 0.3`; 4k-step pilot, seed 0, against the same
+pilot without pushes), results move both ways:
 
 | metric | pilot without pushes | pilot with 30 % pushes |
 |---|---|---|
@@ -89,14 +98,15 @@ move both ways:
 With 10 % pushed (`--train-kicks 0.1`, same protocol): 74.0 % under pushes, 95.0 % ordinary,
 identity 0.91, AUROC 0.994. Same pattern, smaller.
 
-The model learns that pushes happen, and it stops being sure of anything. A model that stays
-confident about physics and still recovers quickly from the impossible is the open target.
+The model learns that pushes happen, and it stops being sure of anything. The impulse hypothesis
+does the opposite: the model stays confident about physics, and the filter alone allows for the
+impossible, only when a body is visibly lost.
 
 ## 5. Actions without hedging
 
 **Status.** `checkpoints/v2-actions/` reads commanded pushes: 92.4-93.0 % of associations correct
 under announced pushes. v2.1 with the impulse applied by the filter reaches 83.8-85.0 %, and
-without the announcement it gets about 70 %. It is still surprised by unannounced ones (99.8 % flagged).
+without the announcement it gets about 70 % (about 90 % with the impulse hypothesis, problem 4). It is still surprised by unannounced ones (99.8 % flagged).
 But trained on half-pushed data, it is worse on ordinary landings (33 mm at 0.5 s, against 27 mm for
 v2 at the same training length and 19 mm for v2.1).
 

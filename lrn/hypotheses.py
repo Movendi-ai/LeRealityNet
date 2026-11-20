@@ -22,6 +22,8 @@ filter predicts and corrects identically in both). Each attribution mode gets it
 tuned for the fraction of correct associations on separate validation scenes, so the static mode
 is not held to the predicted mode's gate. Scored on ordinary scenes and on scenes where
 half the bodies receive one unexpected push (the draft's "failures under unexpected interventions").
+A third row adds the impulse hypothesis to the predicted mode (lrn.multi, same noise scale): a track
+that suddenly finds nothing may take a leftover observation reachable by an unknown push.
 """
 from __future__ import annotations
 
@@ -36,7 +38,7 @@ from . import sim
 from .data import EpisodeSet
 from .loop import DISTRACTOR_CM, GATE_99, Tracker
 from .model import OUT, load, model_paths, output_paths
-from .multi import K_BODIES, track, visibility
+from .multi import IMPULSE, K_BODIES, track, visibility
 from .predict import SIGMA_OBS, ConstantVelocity, T
 
 GAPS = (15, 30, 60)
@@ -175,13 +177,16 @@ def results_md(rep: dict) -> str:
         L.append("")
     L += ["## H2: predictive attribution improves continuity", "",
           "Several bodies, unlabeled observations. Attribution by the predicted state versus by each "
-          "track's last corrected position; the filter is otherwise identical.", "",
+          "track's last corrected position; the filter is otherwise identical. Rows marked "
+          "\"+ impulse\" add the impulse hypothesis to the predicted attribution (`lrn.multi`, "
+          "`docs/design.md`).", "",
           "| process model | scenes | attribution | noise scale | correct | swapped | missed "
           "| owned at end |",
           "|---|---|---|---|---|---|---|---|"]
     for row in rep["h2"]:
         r = row["result"]
-        L.append(f"| {row['name']} | {row['scenes']} | {row['attribution']} | {row['tuned']:g} | "
+        att = row["attribution"] + (f" + impulse {row['impulse']:g} m/s" if row.get("impulse") else "")
+        L.append(f"| {row['name']} | {row['scenes']} | {att} | {row['tuned']:g} | "
                  f"{r['correct']:.3f} | "
                  f"{r['swapped']:.3f} | {r['missed']:.3f} | {r['owned_at_end']:.3f} |")
     return "\n".join(L) + "\n"
@@ -227,15 +232,15 @@ def main() -> None:
         vis = visibility(esg.n, esg.frames, seed=7)
         for name, pred in entries:
             key = tuned[name][0]
-            for attribution in ("predicted", "static"):
+            for attribution, imp in (("predicted", 0.0), ("static", 0.0), ("predicted", IMPULSE)):
                 val = scale[(name, attribution)]
                 kw = ({"q_scale": val, "sigma_a": 1.0} if key == "q_scale"
                       else {"q_scale": 1.0, "sigma_a": val})
-                r = track(pred, esg, vis, K_BODIES, attribution=attribution, **kw)
+                r = track(pred, esg, vis, K_BODIES, attribution=attribution, impulse=imp, **kw)
                 h2.append({"name": name, "scenes": scenes, "attribution": attribution, "tuned": val,
-                           "result": r})
-                print(f"H2 {name:>12s} {scenes:>8s} {attribution:>9s} correct {r['correct']:.3f} "
-                      f"swapped {r['swapped']:.3f}", flush=True)
+                           "result": r} | ({"impulse": imp} if imp else {}))
+                print(f"H2 {name:>12s} {scenes:>8s} {attribution:>9s} {'+ impulse' if imp else '':9s} "
+                      f"correct {r['correct']:.3f} swapped {r['swapped']:.3f}", flush=True)
     rep = {"harness": "lrn.hypotheses", "date": _dt.datetime.now().isoformat(timespec="minutes"),
            "gaps": GAPS, "h1": h1, "h2": h2}
     js, md = output_paths(a.publish, "hypotheses")

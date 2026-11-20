@@ -134,13 +134,16 @@ that knows physics should flag the push and not the landings.
 | **LeRealityNet v3-actions** (v3 the same) | **0.999** | **0.0 %** |
 
 **Several bodies, unlabeled observations** (world v0). Four bodies per scene. Each is hidden at
-random, and the sensor never says which observation is which. [Full table](docs/results_multi.md).
+random, and the sensor never says which observation is which. Association is greedy inside the
+99 % gate, plus the impulse hypothesis: a track that suddenly loses its body may take an
+observation nobody claimed, if a push explains it (see H2 below). [Full table](docs/results_multi.md).
 
 | process model | associations correct | identity swaps | tracks holding their own body at its last sighting |
 |---|---|---|---|
-| constant velocity | 57.9 % | 6.4 % | 40 % |
-| LeRealityNet v3 | 97.4-97.7 % | 0.01-0.03 % | 97-98 % |
-| **LeRealityNet v3-actions** | **97.2-97.6 %** | **0.02-0.03 %** | **97.5-98.2 %** |
+| constant velocity | 68.1 % | 8.5 % | 46 % |
+| LeRealityNet v3 | 99.1 % | 0.05-0.11 % | 98.3-98.5 % |
+| **LeRealityNet v3-actions** | **99.2-99.3 %** | **0.06-0.07 %** | **98.8-99.2 %** |
+| LeRealityNet v3-actions, without the impulse hypothesis | 97.2-97.6 % | 0.02-0.03 % | 97.5-98.2 % |
 
 ![Identity through occlusion, seen from above](docs/img/multi.gif)
 
@@ -215,18 +218,31 @@ picks the widest gate on its grid):
 
 | association | ordinary scenes: correct / swaps | scenes with unexpected pushes: correct / swaps |
 |---|---|---|
-| **LeRealityNet v3-actions, predicted** | **97.2-97.6 % / 0.02-0.03 %** | **70.5-70.7 % / 0.07-0.10 %** |
+| **LeRealityNet v3-actions, predicted + impulse hypothesis** | **99.2-99.3 % / 0.06-0.07 %** | **90.1-90.2 % / 0.22-0.26 %** |
+| LeRealityNet v3, predicted + impulse hypothesis | 99.1 % / 0.05-0.11 % | 89.2-89.3 % / 0.25-0.30 % |
+| LeRealityNet v2.1, predicted + impulse hypothesis | 98.8-99.2 % / 0.04-0.10 % | 89.3-89.5 % / 0.20-0.30 % |
+| LeRealityNet v3-actions, predicted | 97.2-97.6 % / 0.02-0.03 % | 70.5-70.7 % / 0.07-0.10 % |
 | LeRealityNet v3, predicted | 97.4-97.7 % / 0.01-0.03 % | 70.4-70.7 % / 0.05 % |
 | LeRealityNet v2.1, predicted | 96.9-97.7 % / 0.01-0.02 % | 70.0-70.8 % / 0.05-0.09 % |
 | LeRealityNet v3-actions, last position | 45.7-47.0 % / 9.2-11.3 % | 40.6-42.1 % / 10.5-12.4 % |
+| constant velocity, predicted + impulse hypothesis | 64.7 % / 13.0 % | 64.0 % / 13.1 % |
 | constant velocity, predicted | 63.1 % / 11.1 % | 61.9 % / 11.5 % |
 | constant velocity, last position | 57.0 % / 18.8 % | 55.3 % / 19.3 % |
 
-Supported in this testbed. The failure mode the draft warns about is also visible, and **neither
-v3 nor v3-actions fixes it**: under unexpected pushes the learned model falls from about 97 % to about 70 % correct,
-while constant velocity barely moves (63 % to 62 %). A confident model is hurt more by the
-impossible, although it stays well ahead. This is open problem 4
-([docs/open_problems.md](docs/open_problems.md)).
+Supported in this testbed. The failure mode the draft warns about is also visible: with
+association alone, the learned model falls from about 97 % to about 70 % correct under unexpected
+pushes, while constant velocity barely moves (63 % to 62 %). A confident model is hurt more by the
+impossible. The tracks are not confused (swaps stay under 0.1 %); they are lost. A push moves the
+body out of the gate in one frame, and the track never finds it again.
+
+**The impulse hypothesis** fixes most of it. A track that had its body on the last frame and
+suddenly finds nothing, while an observation is left unclaimed, may take it if an unknown push of
+about 1 m/s explains it. A hidden body leaves no observation behind, so hidden tracks are not fed
+strays, the failure of earlier recovery rules. Under pushes, v3-actions goes from 70.5-70.7 % to
+90.1-90.2 % correct, close to the 93-94 % it reaches when every push is announced. Ordinary scenes
+gain too (99.2-99.3 %); swaps stay under 0.3 %. Pre-registered in `docs/design.md`; the confident
+model gains most (constant velocity: 62 % to 64 %). What is left, bodies pushed while hidden, is
+open problem 4 ([docs/open_problems.md](docs/open_problems.md)).
 
 ### Actions: commanded vs unexpected interventions
 
@@ -242,12 +258,14 @@ Same pushed scenes, 3 seeds ([full table](docs/results_actions.md)):
 | model, push | associations correct | push surprise (median NIS) | pushes flagged |
 |---|---|---|---|
 | v3-actions, push not announced | 70.5-70.7 % | 236-238 | 99.8-99.9 % |
+| v3-actions, push not announced, impulse hypothesis | 90.1-90.2 % (H2) | 236-238 | 99.8-99.9 % |
 | **v3-actions, push announced, read by the model** | **93.4-94.2 %** | **2.4-2.9** | **1-2 %** |
 | v3, push announced, applied by the filter | 81.8-82.7 % | 3.2-3.8 | 8-13 % |
 | v2.1, push announced, applied by the filter | 83.8-85.0 % | 4.8-5.2 | 20-26 % |
 | v2-actions, push announced, read by the model | 92.4-93.0 % | 6.9-7.1 | 28 % |
 
-All stay surprised by pushes they are not told about. Supplied physics recovers most of the gain
+All stay surprised by pushes they are not told about. The impulse hypothesis keeps the surprise
+and acts on it: the push is still flagged, and the track follows the body. Supplied physics recovers most of the gain
 for free. Reading the action recovers more, because the memory also learns what the push means for
 the motion that follows: v3-actions is right 93-94 % of the time and almost never alarmed by a
 push it was told about. Its predecessor, v2-actions, paid for this in ordinary forecasting (landings
@@ -528,7 +546,9 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   measurement model and the association (hard, greedy on NIS) are given. The support space is 3-D
   space. The dynamics and a compact per-body memory are learned.
 - **Unexpected interventions.** Under unmodelled pushes, multi-body association falls from about
-  97 % to about 70 % correct (H2). Two recovery rules were tried on earlier models (v1 and v1.1) and failed ([docs/open_problems.md](docs/open_problems.md), problem 4).
+  99 % to about 90 % correct with the impulse hypothesis (to about 70 % without it). Bodies pushed
+  while hidden are still lost; three recovery rules for them failed
+  ([docs/open_problems.md](docs/open_problems.md), problem 4).
 - **Bounces** remain the hardest simulated regime (restitution is hidden): 35-36 mm at 0.5 s for v3
   in world v1. In world v0, a model given the gravity reaches 12 mm.
 - **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1

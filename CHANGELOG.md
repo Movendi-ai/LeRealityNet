@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **The impulse hypothesis** (open problem 4; pre-registered in `docs/design.md`, all three predictions
+  hold on every seed). A track that had its body last frame and suddenly finds nothing, while an
+  observation is left unclaimed, may take it if an unknown push of about 1 m/s explains it
+  (`lrn.multi.track(impulse=...)`, `IMPULSE = 1.0`). Under unexpected pushes (H2): v3-actions 70.5-70.7 %
+  -> 90.1-90.2 % correct, v3 70.4-70.7 % -> 89.2-89.3 %. Ordinary scenes improve too: 97.2-97.7 % ->
+  99.1-99.3 %, swaps 0.05-0.11 %. On by default in `lrn.multi` (`--impulse 0` turns it off), H2 and
+  the viewer; the published tables keep the rows without it. What is left: bodies pushed while
+  hidden. Widening hidden tracks the same way fails (7-17 % swaps), a third negative result.
+
 ## Model v3-actions: package 0.4.0 (19 Nov 2026)
 
 - **v3-actions, the new default model** (`checkpoints/v3-actions/`, pre-registered in

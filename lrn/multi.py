@@ -6,6 +6,12 @@ keeps one track per body (its own belief of where that body is, with a covarianc
 of them, associates the observations to the tracks by likelihood (greedy on NIS inside the 99 %
 gate), corrects the tracks that got an observation and lets the others coast on prediction.
 
+The impulse hypothesis (on by default, `impulse=IMPULSE`): a track that had its body last frame
+and finds nothing now, while an observation is left unclaimed, may have been pushed; it may take that
+observation inside the 99 % gate of a prediction widened by an unknown velocity change of about
+1 m/s. It brings H2's pushed scenes from about 70 % to about 90 % correct (pre-registered,
+docs/design.md). The published tables keep the association without it as an ablation.
+
 `recover=True` also hands observations nobody took to tracks that took nothing, without a gate. It
 is off by default because it was measured to hurt every process model (baseline swaps 6 % -> 24 %,
 300 scenes, historical run of 23 Sep 2026): a track that took nothing is usually a track whose body is
@@ -42,6 +48,7 @@ from .predict import SIGMA_OBS, Ballistic, ConstantVelocity, QuadraticFit, T
 from .sim import DT
 
 K_BODIES = 4
+IMPULSE = 1.0            # m/s, the impulse hypothesis (docs/design.md; 0 turns it off)
 GAP_RATE = 1 / 45        # per body per frame, chance a gap starts
 GAP_LEN = (6, 45)        # frames (0.1-0.75 s)
 ROOT = OUT.parent
@@ -179,10 +186,20 @@ def results_md(rep: dict) -> str:
          "`python -m lrn.loop` (`results/loop.json`).", "",
          "| process model | correct | swapped | missed | correct after a gap | swapped after a gap | "
          "tracks owned at the end |", "|---|---|---|---|---|---|---|"]
-    for m in rep["models"]:
-        r = m["result"]
-        L.append(f"| {m['name']} | {r['correct']:.3f} | {r['swapped']:.3f} | {r['missed']:.3f} | "
-                 f"{r['correct_after_gap']:.3f} | {r['swapped_after_gap']:.3f} | {r['owned_at_end']:.3f} |")
+    head = L[-2:]
+
+    def rows(key):
+        for m in rep["models"]:
+            r = m[key]
+            L.append(f"| {m['name']} | {r['correct']:.3f} | {r['swapped']:.3f} | {r['missed']:.3f} | "
+                     f"{r['correct_after_gap']:.3f} | {r['swapped_after_gap']:.3f} | "
+                     f"{r['owned_at_end']:.3f} |")
+    rows("result")
+    if "impulse" in rep:
+        L += ["", f"The association uses the impulse hypothesis (s = {rep['impulse']:g} m/s, "
+              "`docs/design.md`). Without it (the association before 19 Nov 2026), on the same scenes:", ""]
+        L += head
+        rows("without_impulse")
     return "\n".join(L) + "\n"
 
 
@@ -191,6 +208,8 @@ def main() -> None:
     ap.add_argument("--models", nargs="*",
                     help="checkpoints (default: out/models/*.pt, else the shipped release)")
     ap.add_argument("--groups", type=int, default=500)
+    ap.add_argument("--impulse", type=float, default=IMPULSE,
+                    help="the impulse hypothesis, m/s (0: off)")
     ap.add_argument("--publish", action="store_true",
                     help="write results/multi.json and docs/results_multi.md (the published tables)")
     a = ap.parse_args()
@@ -216,13 +235,16 @@ def main() -> None:
                              "run lrn.loop on the same models")
         key, val = tuned[name]
         kw = {"q_scale": val, "sigma_a": 1.0} if key == "q_scale" else {"q_scale": 1.0, "sigma_a": val}
-        r = track(pred, es, vis, K_BODIES, **kw)
-        models.append({"name": name, "tuned_key": key, "tuned": val, "result": r})
+        r = track(pred, es, vis, K_BODIES, impulse=a.impulse, **kw)
+        r0 = track(pred, es, vis, K_BODIES, **kw) if a.impulse > 0 else None
+        models.append({"name": name, "tuned_key": key, "tuned": val, "result": r}
+                      | ({"without_impulse": r0} if r0 else {}))
         print(f"{name:>14s} correct {r['correct']:.3f} swapped {r['swapped']:.3f} missed {r['missed']:.3f} "
               f"after gap {r['correct_after_gap']:.3f} owned {r['owned_at_end']:.3f}", flush=True)
     rep = {"harness": "lrn.multi", "date": _dt.datetime.now().isoformat(timespec="minutes"),
-           "n_groups": a.groups, "k": K_BODIES, "frames": es.frames,
-           "hidden_frac": 1 - vis[:, T:].float().mean().item(), "models": models}
+           "n_groups": a.groups, "k": K_BODIES, "frames": es.frames}
+    rep |= {"impulse": a.impulse} if a.impulse > 0 else {}
+    rep |= {"hidden_frac": 1 - vis[:, T:].float().mean().item(), "models": models}
     js, md = output_paths(a.publish, "multi")
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))

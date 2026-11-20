@@ -245,7 +245,7 @@ def main_multi(a) -> None:
     import rerun as rr
     import rerun.blueprint as rrb
 
-    from .multi import K_BODIES, track, visibility
+    from .multi import IMPULSE, K_BODIES, track, visibility
 
     dev = torch.device("cpu")
     ep = sim.simulate_groups(a.groups, K_BODIES, seed=2, world=a.world)
@@ -261,7 +261,7 @@ def main_multi(a) -> None:
     rows = [("constant velocity", ConstantVelocity(), {"q_scale": 1.0, "sigma_a": tuned.get("cv", 10.0)}),
             ("LeRealityNet", load(model, dev), {"q_scale": tuned.get(model.stem, 2.0), "sigma_a": 1.0})]
     # the tuned scales come from results/loop.json when you ran it; else defaults (x2 for v2.1, 10 for cv)
-    res = [track(pred, es, vis, K_BODIES, states=True, **kw) for _, pred, kw in rows]
+    res = [track(pred, es, vis, K_BODIES, states=True, impulse=IMPULSE, **kw) for _, pred, kw in rows]
     own = torch.arange(es.n) % K_BODIES
 
     def swaps(r):

@@ -883,10 +883,30 @@ in `lrn.multi` and H2, with the old rows kept as an ablation), and open problem 
 what is left: pushes while hidden. If 1 fails, the rule is recorded as a partial result. If 2 or 3
 fails, it stays off by default.
 
+**Outcome (19 Nov 2026): all three hold, on every seed.**
+
+| check | rule | v3, without / with | v3-actions, without / with |
+|---|---|---|---|
+| pushed scenes: correct | at least 87 % | 70.4-70.7 / **89.2-89.3 %** | 70.5-70.7 / **90.1-90.2 %** |
+| pushed scenes: swapped | | 0.05 / 0.25-0.30 % | 0.07-0.10 / 0.22-0.26 % |
+| pushed scenes: tracks owned at the end | | 51-52 / 78 % | 52 / 80 % |
+| ordinary scenes: correct | not lower | 97.4-97.7 / **99.1-99.2 %** | 97.2-97.6 / **99.2-99.3 %** |
+| ordinary scenes: swapped | at most 0.3 % | 0.01-0.03 / **0.05-0.11 %** | 0.02-0.03 / **0.06-0.07 %** |
+| ordinary scenes: correct after a gap | | 98.0-98.3 / 97.4-97.7 % | 98.2-98.5 / 97.8-98.1 % |
+
+Prediction 3 adds no evidence of its own: `lrn.multi`'s scenes, seeds and noise scale (2) are the
+same as H2's ordinary scenes, so its numbers are the same. Unannounced, v3-actions with the rule
+(90 %) comes close to the same model told about every push (93.4-94.2 %, `lrn.actions`). The cost is
+a few more swaps (still under 0.3 %) and 0.3-0.7 points fewer correct on the first frame after a
+gap. **Decision, as fixed above: the impulse hypothesis is on by default** in `lrn.multi`
+(`--impulse 0` turns it off), H2 and the viewer; the published tables keep the rows without it.
+What is left of open problem 4: bodies pushed while hidden, which reappear far from their track.
+
 ## Next
 
-1. **Unexpected interventions**: v2.1 still falls from about 97 % to about 70 % correct under unmodelled
-   pushes. Telling a hidden body from a lost one is the open problem.
+1. **Unexpected interventions**: with the impulse hypothesis, about 90 % correct under unmodelled
+   pushes (70 % before). What is left: bodies pushed while hidden. Telling a hidden body from a lost
+   one is still the open problem.
 2. **Actions without hedging**: a model that reads announced actions (92-93 % correct under
    commanded pushes) without losing accuracy on ordinary motion.
 3. **Tumbling** (boxes rotating about horizontal axes; rotation about the vertical axis and rolling

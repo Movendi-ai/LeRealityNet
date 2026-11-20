@@ -1,9 +1,10 @@
 {
  "harness": "lrn.multi",
- "date": "2026-11-19T12:19",
+ "date": "2026-11-19T16:06",
  "n_groups": 500,
  "k": 4,
  "frames": 180,
+ "impulse": 1.0,
  "hidden_frac": 0.3850405216217041,
  "models": [
   {
@@ -11,6 +12,17 @@
    "tuned_key": "sigma_a",
    "tuned": 10,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.6805436611175537,
+    "swapped": 0.0848880410194397,
+    "missed": 0.23456831276416779,
+    "correct_after_gap": 0.46412262320518494,
+    "swapped_after_gap": 0.20123940706253052,
+    "owned_at_end": 0.45899999141693115,
+    "impulses": 4.228499889373779
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.5786032676696777,
@@ -28,6 +40,17 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
+    "correct": 0.6599918603897095,
+    "swapped": 0.07930648326873779,
+    "missed": 0.26070165634155273,
+    "correct_after_gap": 0.44911935925483704,
+    "swapped_after_gap": 0.19015003740787506,
+    "owned_at_end": 0.42399999499320984,
+    "impulses": 3.746000051498413
+   },
+   "without_impulse": {
+    "track_frames": 182028,
+    "reappearances": 3066,
     "correct": 0.5439767241477966,
     "swapped": 0.059205178171396255,
     "missed": 0.396818071603775,
@@ -41,6 +64,17 @@
    "tuned_key": "sigma_a",
    "tuned": 10,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.6267497539520264,
+    "swapped": 0.056293535977602005,
+    "missed": 0.3169567286968231,
+    "correct_after_gap": 0.37181997299194336,
+    "swapped_after_gap": 0.15720808506011963,
+    "owned_at_end": 0.33399999141693115,
+    "impulses": 3.4674999713897705
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.460418164730072,
@@ -58,6 +92,17 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
+    "correct": 0.9921770095825195,
+    "swapped": 0.0006482519092969596,
+    "missed": 0.007174720522016287,
+    "correct_after_gap": 0.9784736037254333,
+    "swapped_after_gap": 0.001956947147846222,
+    "owned_at_end": 0.9879999756813049,
+    "impulses": 1.4609999656677246
+   },
+   "without_impulse": {
+    "track_frames": 182028,
+    "reappearances": 3066,
     "correct": 0.9789592623710632,
     "swapped": 0.00010437954915687442,
     "missed": 0.02093634009361267,
@@ -71,6 +116,17 @@
    "tuned_key": "q_scale",
    "tuned": 2,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9898586869239807,
+    "swapped": 0.00098885886836797,
+    "missed": 0.00915243849158287,
+    "correct_after_gap": 0.976516604423523,
+    "swapped_after_gap": 0.002935420721769333,
+    "owned_at_end": 0.9829999804496765,
+    "impulses": 1.506500005722046
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.9748280644416809,
@@ -88,6 +144,17 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
+    "correct": 0.9878260493278503,
+    "swapped": 0.0014063770649954677,
+    "missed": 0.010767574422061443,
+    "correct_after_gap": 0.9726027250289917,
+    "swapped_after_gap": 0.005218525882810354,
+    "owned_at_end": 0.9779999852180481,
+    "impulses": 1.4184999465942383
+   },
+   "without_impulse": {
+    "track_frames": 182028,
+    "reappearances": 3066,
     "correct": 0.9695596098899841,
     "swapped": 0.0004779484588652849,
     "missed": 0.02996242418885231,
@@ -101,6 +168,17 @@
    "tuned_key": "q_scale",
    "tuned": 2,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9878315329551697,
+    "swapped": 0.0006262772949412465,
+    "missed": 0.011542180553078651,
+    "correct_after_gap": 0.9683626890182495,
+    "swapped_after_gap": 0.003587736515328288,
+    "owned_at_end": 0.9815000295639038,
+    "impulses": 1.5785000324249268
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.9693948030471802,
@@ -118,6 +196,17 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
+    "correct": 0.9905893802642822,
+    "swapped": 0.0011042257538065314,
+    "missed": 0.008306414820253849,
+    "correct_after_gap": 0.9739073514938354,
+    "swapped_after_gap": 0.0016307892510667443,
+    "owned_at_end": 0.9850000143051147,
+    "impulses": 1.5134999752044678
+   },
+   "without_impulse": {
+    "track_frames": 182028,
+    "reappearances": 3066,
     "correct": 0.9766629338264465,
     "swapped": 0.00025820202426984906,
     "missed": 0.02307886630296707,
@@ -131,6 +220,17 @@
    "tuned_key": "q_scale",
    "tuned": 2,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9908475875854492,
+    "swapped": 0.000505416770465672,
+    "missed": 0.008647020906209946,
+    "correct_after_gap": 0.9748858213424683,
+    "swapped_after_gap": 0.001956947147846222,
+    "owned_at_end": 0.9835000038146973,
+    "impulses": 1.5850000381469727
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.9737458229064941,
@@ -148,6 +248,17 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
+    "correct": 0.9914683699607849,
+    "swapped": 0.0009174412698484957,
+    "missed": 0.007614213041961193,
+    "correct_after_gap": 0.9771689772605896,
+    "swapped_after_gap": 0.002935420721769333,
+    "owned_at_end": 0.9829999804496765,
+    "impulses": 1.4869999885559082
+   },
+   "without_impulse": {
+    "track_frames": 182028,
+    "reappearances": 3066,
     "correct": 0.9744819402694702,
     "swapped": 0.00015382248966488987,
     "missed": 0.025364229455590248,
@@ -161,6 +272,17 @@
    "tuned_key": "q_scale",
    "tuned": 2,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9933362007141113,
+    "swapped": 0.0005878216470591724,
+    "missed": 0.00607598852366209,
+    "correct_after_gap": 0.9810828566551208,
+    "swapped_after_gap": 0.0016307892510667443,
+    "owned_at_end": 0.9915000200271606,
+    "impulses": 1.5130000114440918
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.9760915637016296,
@@ -178,6 +300,17 @@
    "result": {
     "track_frames": 182028,
     "reappearances": 3066,
+    "correct": 0.9924242496490479,
+    "swapped": 0.0006647328846156597,
+    "missed": 0.006911024451255798,
+    "correct_after_gap": 0.9784736037254333,
+    "swapped_after_gap": 0.0022831049282103777,
+    "owned_at_end": 0.9894999861717224,
+    "impulses": 1.4895000457763672
+   },
+   "without_impulse": {
+    "track_frames": 182028,
+    "reappearances": 3066,
     "correct": 0.975382924079895,
     "swapped": 0.00026369569241069257,
     "missed": 0.024353396147489548,
@@ -191,6 +324,17 @@
    "tuned_key": "q_scale",
    "tuned": 2,
    "result": {
+    "track_frames": 182028,
+    "reappearances": 3066,
+    "correct": 0.9921990036964417,
+    "swapped": 0.0007141758687794209,
+    "missed": 0.007086821831762791,
+    "correct_after_gap": 0.9791259169578552,
+    "swapped_after_gap": 0.0022831049282103777,
+    "owned_at_end": 0.9879999756813049,
+    "impulses": 1.5405000448226929
+   },
+   "without_impulse": {
     "track_frames": 182028,
     "reappearances": 3066,
     "correct": 0.9715867638587952,
