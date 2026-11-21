@@ -16,7 +16,8 @@ by hand).
 
 ## Results in simulation
 
-- Forecasting: [results.md](results.md) (world v0), [results_gate_v1.md](results_gate_v1.md) (world v1).
+- Forecasting: [results.md](results.md) (world v0), [results_gate_v1.md](results_gate_v1.md) (world v1);
+  falls with gravity identified from flights: [results_identify.md](results_identify.md) (negative).
 - The loop (persistence, identity, surprise, filtering): [results_loop.md](results_loop.md),
   [results_loop_v1.md](results_loop_v1.md); several bodies: [results_multi.md](results_multi.md).
 - The model's memory: [results_probe.md](results_probe.md) (hidden physics, v3-actions; v3 in [results_probe_v3.md](results_probe_v3.md), v2.1 in [results_probe_v2.1.md](results_probe_v2.1.md)),

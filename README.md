@@ -561,8 +561,10 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   models ([docs/open_problems.md](docs/open_problems.md), problem 4).
   The two rules are tested in simulation only. In the 24 real takes, two or more objects are live
   at once for about 37 s in all, and the moments a hand pushes objects are filtered out.
-- **Bounces** remain the hardest simulated regime (restitution is hidden): 35-36 mm at 0.5 s for v3
-  in world v1. In world v0, a model given the gravity reaches 12 mm.
+- **Bounces** remain the hardest simulated regime: 35-36 mm at 0.5 s for v3 in world v1. Most of
+  them are bodies falling off the belt end, with an unknown gravity; given g, 12-13 mm. Identifying
+  g from each body's own flights brings them to 23-25 mm, but missed its pre-registered bar on one
+  seed and does not ship ([docs/open_problems.md](docs/open_problems.md), problem 3).
 - **Scope.** The benchmark v0 world is translation only, with box-centre observations. World v1
   adds rotation (rolling spheres, spinning boxes) and guide rails, and the point-cloud pipeline
   covers both. Bodies do not collide with each other, and boxes do not tumble. The model runs at

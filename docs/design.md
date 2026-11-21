@@ -1027,9 +1027,39 @@ v3-actions, the hybrid, and the twin given the true g (a reference row, it reads
 3. No other regime (all, free, landing, belt, rest) worse than v3-actions by more than 5 %.
 
 **Decision.** If 1 to 3 hold, identify-and-keep becomes part of the loop's forecasting (the twin
-ships in `checkpoints/v3-actions-g/`), and open problem 3 is rewritten around what is left: falls
+ships in checkpoints/v3-actions-g/), and open problem 3 is rewritten around what is left: falls
 before any flight was seen, and true rebounds (restitution). If 1 fails, the method is recorded as a
 negative result. If only 3 fails, it ships as an option.
+
+## Identify-and-keep gravity: outcome (20 Nov 2026)
+
+**Negative, by half a point.** Prediction 1 fails on seed 1; 2 and 3 hold on every seed. By the
+rule above the method is recorded as a negative result: the twin does not ship and the loop does not
+change. Table: [results_identify.md](results_identify.md).
+
+The twins trained as planned (best step 19,500-20,000, validation score 2.14-2.18 mm against the
+release's 2.28). Gravity was identified on 64 % of the test frames (median error 0.35 %, p90 1.7 %)
+and before 55 % of the fall windows (4427 of 8030).
+
+| seed | 1. identified falls (bar 60 %) | 2. all falls (bar 80 %) | 3. worst other regime (bar +5 %) |
+|---|---|---|---|
+| 0 | 29.5 -> 15.6 mm, **53 %** | 32.9 -> 22.7 mm, 69 % | landing +0.8 % |
+| 1 | 28.9 -> 17.5 mm, **60.5 %, fails** | 33.0 -> 24.5 mm, 74 % | landing +2.2 % |
+| 2 | 31.7 -> 18.0 mm, **57 %** | 35.0 -> 25.2 mm, 72 % | belt +2.0 % |
+
+What the numbers say:
+- **Identification is not the limit.** On identified falls the hybrid equals the twin given the true
+  g (15.6, 17.5, 18.0 mm against 15.6, 17.5, 17.8). The gap to the bar is the twin itself.
+- **The bar was set on world v0**, where the release was worse on these windows (35.4 mm). In world v1
+  the release starts lower (29-32 mm) and the twin's floor is the same, so the ratio is tighter.
+- **Free flight gains too** (not predicted): 11.1-12.9 -> 7.2-8.5 mm, 29-38 % lower. All windows:
+  4.4-4.5 -> 4.3-4.4 mm.
+- **What is left:** falls with no flight seen before (45 %), 40 mm with or without the hybrid. Given
+  the true g the twin is 8-9 mm there: gravity is still the whole gap, and only a prior over g (or
+  watching other bodies in the same scene, which share it) can close it.
+
+The twins stay in `out/models/` and `lrn.identify` reads them there. Shipping identify-and-keep would
+need a new pre-registration; this one is spent.
 
 ## Next
 

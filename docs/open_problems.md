@@ -43,15 +43,33 @@ bounce?
 Restitution (0.1-0.7) is never given. v2.1's latent decodes restitution only weakly (probe R² 0.25
 after 90 frames).
 
-**Measured by:** `python -m lrn.gate`, the "bounce" column.
+**Measured by:** `python -m lrn.gate`, the "bounce" column; `python -m lrn.identify` splits it by
+whether the body's g was identified.
 
-**Question.** How many bounces must a model see before it knows an object's restitution, and can
-it carry that estimate as a latent per-object state across occlusions?
+**Question.** How can a model know g for a body it has not seen fly (a prior, or the other bodies in
+the scene)? How many bounces must it see before it knows an object's restitution, and can it carry
+both as a per-object state across occlusions?
 
 **Tried: a bigger memory.** A 128-float latent in place of 64 (`--latent 128`; 4k-step pilots,
 seed 0, 24 Sep 2026) was within noise of the 64-float one. At 0.5 s: bounce 42.8 vs 43.5 mm,
 landing 39.4 vs 42.0 mm, free flight 15.1 vs 14.0 mm. Loop identity was the same, and filtering was
 0.71 vs 0.61 mm. Memory size is not the bottleneck; training length was (v2 -> v2.1).
+
+**Most "bounces" are falls.** In world v1, 83 % of the "bounce" windows are bodies sliding off the
+end of the belt, not rebounds. Their error is gravity (sampled in 1-25 m/s^2), which the frames
+before the fall do not show. Given the true g, a twin of v3-actions is 12-13 mm off on them, not 33-35.
+
+**Tried: a longer memory.** Training the loop on whole trajectories (`--loop-seg 138`) in place of
+60-frame segments: no change (4k-step pilots). The memory does not keep g from an early flight.
+
+**Tried: identify-and-keep gravity** (`python -m lrn.identify`, 20 Nov 2026). Each body's g is fitted
+from its own free flights (median error 0.35 %) and fed to a g-given twin. Falls: 33-35 -> 23-25 mm;
+falls where g was identified: 29-32 -> 16-18 mm; free flight 29-38 % better; nothing else worse.
+The pre-registered bar (identified falls at most 60 % of the release, every seed) failed on one seed
+(60.5 %), so it does not ship ([design.md](design.md), [results](results_identify.md)).
+
+**What is left:** falls with no flight seen before (45 % of them, 40 mm; 8-9 mm given g), and true
+rebounds, where restitution is the hidden number.
 
 ## 4. Learned association
 

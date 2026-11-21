@@ -1,6 +1,9 @@
 """Identify-and-keep: each body's gravity, identified from its own free flights, kept for its track.
 
-    python -m lrn.identify                     # -> out/results/ (needs checkpoints/v3-actions-g/)
+    python -m lrn.identify                     # -> out/results/ (needs the twins in out/models/)
+
+The twins are not shipped (the pre-registered test was negative, docs/design.md); train them with
+    python -m lrn.train --world v1 --actions --train-kicks 0.5 --g-given --tag v3_actions_g_s0  # 1, 2
     python -m lrn.identify --publish           # -> results/identify.json, docs/results_identify.md
 
 Most windows of the gate's "bounce" regime are bodies sliding off the end of the belt and falling.
@@ -49,7 +52,7 @@ REL_SD = 0.05        # g is identified below this relative standard deviation
 G_PRIOR = 13.0       # m/s^2, fed to the twin before g is identified (simulator range 1-25)
 H = 30               # forecast horizon (0.5 s)
 Q_SCALE = 2.0        # the release's loop noise scale
-TWINS = RELEASE.parent / "v3-actions-g"
+TWINS = OUT / "models"          # not shipped: the test was negative (docs/design.md)
 ROOT = OUT.parent
 
 

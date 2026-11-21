@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Falls, not bounces** (open problem 3). In world v1, 83 % of the gate's "bounce" windows are bodies
+  falling off the belt end; their error is the unknown gravity.
+- **Identify-and-keep gravity: a negative result** (`lrn.identify`, pre-registered in
+  `docs/design.md`). g fitted from each body's own free flights (median error 0.35 %) and fed to a
+  g-given twin of v3-actions: falls 33-35 -> 23-25 mm, free flight 29-38 % better, nothing worse.
+  The bar on identified falls (at most 60 % of the release) failed on seed 1 (60.5 %), so the twin
+  does not ship and the loop is unchanged. Table in `docs/results_identify.md`.
+- **`--loop-seg`** in `lrn.train`: loop training segments of any length (138 = whole trajectory).
+  Longer segments do not teach the memory to keep g (a null result).
+
 ## Association rules: package 0.5.0 (20 Nov 2026)
 
 - **Announced pushes with the two rules** (`lrn.actions` scores every row with association alone and
