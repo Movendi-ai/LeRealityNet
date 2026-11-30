@@ -1138,6 +1138,30 @@ tracks (22 Sep, observations only), the twin's simulated observations mixed in a
 4. v4 anchored beats v4 at 1 s (every seed; interval below zero).
 If 4 holds and v4 anchored meets 2 and 3, the anchored version is the one that ships as v4.
 
+**Second addendum (30 Nov 2026, before v4wide is trained and before the release's test split is
+scored): the team's own benchmark.** A full copy of the team's Sept 2 release (305 segments, its
+split labels, sphere-fit centres) sits in PhI_iMODE's git history (branch `anamika`,
+`ball_markers/diff/exports/data_withomega.npz`), so `lrn.conveyor bench --source release` runs the
+team's NEXUS benchmark on its own windows. It reproduces their published test rows: 840 windows in
+23 segments, hold 7.89 / 19.35 cm at 1 / 3 s (theirs 7.89 / 19.34), constant velocity 6.49 / 25.67
+(6.49 / 25.70), Kartik's model 3.40 / 11.09 (3.41 / 11.18; it reads the release's quality channel,
+and the radius is the object's fitted one, theirs a per-clip fit we do not have).
+
+On the release's validation split (balls, 914 windows) Kartik's model, trained on this release, is
+ahead: 2.74 / 9.63 cm at 1 / 3 s, the fitted simulator 3.25 / 10.36, constant velocity 4.98 / 20.59,
+v3 3.79 / 15.93. v4 is out of range there: the Sept 2 rig's rails sit at +-0.139 m, the twin's at
+0.085-0.11. So the fair test is a v4 that has seen this rig the way Kartik's model has.
+
+**v4wide**: v4's recipe with the twin's rails at 0.085-0.16 m (`WIDE`), seeds 0-2, then anchored on
+the release's training split (balls; `finetune_v4(source="release", init="v4wide_twin",
+tag="v4wide_anchored")`, early stopping on the release's validation split). Scored once on the
+release's test split (balls), against Kartik's model on the same windows.
+5. v4wide anchored beats Kartik's model at 1 s (every seed; interval below zero).
+6. v4wide anchored is within 10 % of Kartik's model at 3 s, or better (every seed).
+7. Kartik's model beats the fitted simulator at 1 s (as on validation).
+If 5 and 6 hold, LeRealityNet matches or beats the team's best model on the team's own benchmark,
+and that is the result we bring to the team. If 5 fails, the claim stays with our rig days.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under

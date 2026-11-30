@@ -60,6 +60,7 @@ class RigTake:
     rail_h: float
     tracks: list = field(default_factory=list)    # (frames (n,), z (n, 3), extent (3,))
     moving: bool = False         # the belt (the motor's run bit, set by apply_rig)
+    obj_code: int = 1            # the team's object code: 0 red ball, 1 yellow ball, 2 egg
 
 
 def cache(root: Path) -> list[RigTake]:
@@ -80,6 +81,43 @@ def cache(root: Path) -> list[RigTake]:
             print(f"{n} {obj}: {len(rt.tracks)} tracks", flush=True)
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_bytes(pickle.dumps(out))
+    return out
+
+
+RELEASE_NPZ = Path.home() / "dev" / "Movendi" / "datasets" / "team" / "sept2-release" / "data_withomega.npz"
+RELEASE_RAILS = (-0.138, 0.140)    # m: the rail planes of the Sept 2 rig (v6's, as iMODE's benchmark uses)
+RELEASE_SPLIT = {"train": "train", "val": "validation", "test": "test"}
+# m: each object's fitted radius (v6's ball_params; the eggs' mean semi-axis), as the team converts
+# with; the team's benchmark uses a per-clip sphere fit from annotations this copy does not hold
+RELEASE_RADIUS = {0: 0.0352, 1: 0.0352, 2: 0.0354}
+
+
+def load_release(obj: str | None = None, split: str | None = None, path: Path = RELEASE_NPZ) -> list[RigTake]:
+    """The team's Sept 2 causal release (sphere-fit centres, ~30 Hz, the release's own split), one
+    RigTake per segment, in our rig frame: y re-centred between the rail planes, z = 0 on the belt.
+    The radius is the object's fitted one (RELEASE_RADIUS). The belt state is the
+    release's code."""
+    z = np.load(path)
+    lo, hi = RELEASE_RAILS
+    y0 = (lo + hi) / 2
+    out = []
+    for i, (s, n) in enumerate(zip(z["segment_start"], z["segment_count"], strict=True)):
+        code = int(z["object_type_code"][i])
+        o = "eggs" if code == 2 else "balls"
+        if (obj and o != obj) or (split and z["split_label"][i] != RELEASE_SPLIT[split]):
+            continue
+        sl = slice(int(s), int(s + n))
+        t = z["time_s"][sl].astype(np.float64)
+        fps = 1.0 / float(np.median(np.diff(t)))
+        fr = np.round((t - t[0]) * fps).astype(int)
+        keep = np.concatenate([[True], np.diff(fr) > 0])                 # one observation per frame
+        c = z["centers"][sl].astype(np.float32) - np.array([0.0, y0, 0.0], np.float32)
+        r = RELEASE_RADIUS[code]
+        tk = RigTake(f"seg{i:03d}", o, "20260902", fps, int(fr[-1]) + 1, True, (hi - lo) / 2, 0.03,
+                     [(fr[keep], c[keep], np.full(3, r, np.float32), (t - t[0])[keep],
+                       z["quality"][sl].astype(np.float64)[keep])])
+        tk.moving, tk.obj_code = bool(z["belt_state_code"][i]), code
+        out.append(tk)
     return out
 
 
@@ -139,7 +177,7 @@ def apply_rig(takes: list[RigTake]) -> list[RigTake]:
         tk.moving = r["belt"] == "moving"
         tk.obj = "eggs" if "egg" in r["objects"] else "balls" if "pickleball" in r["objects"] else tk.obj
         shift = np.array([0.0, r["y0"] - d["y0"], 0.0], np.float32)       # to_model subtracted the take's y0
-        tk.tracks = [(fr, z + shift, ext) for fr, z, ext in tk.tracks]
+        tk.tracks = [(fr, z + shift, ext, *x) for fr, z, ext, *x in tk.tracks]
         tk.rails, tk.rail_w, tk.rail_h = True, d["half"], d["rail_h"]
         out.append(tk)
     return out
@@ -168,7 +206,7 @@ def rest_height(takes: list[RigTake]) -> float:
     the ball's radius: the centroid-to-centre offset. From the given (training) takes only."""
     dz = []
     for tk in takes:
-        for fr, z, ext in tk.tracks:
+        for fr, z, ext, *_ in tk.tracks:
             v = _speeds(fr, z, tk.fps)
             s = np.linalg.norm(v, axis=1)
             low = s < REST_SPEED
@@ -184,7 +222,7 @@ def belt_speed(takes: list[RigTake]) -> float:
     for tk in takes:
         if not tk.moving:
             continue
-        for fr, z, _ in tk.tracks:
+        for fr, z, *_ in tk.tracks:
             v = _speeds(fr, z, tk.fps, gap=10)
             ok = ~np.isnan(v[:, 0]) & (np.abs(v[:, 1]) < 0.03) & (v[:, 0] > 0.1) & (v[:, 0] < 0.3)
             vx.append(v[ok, 0])
@@ -211,22 +249,24 @@ class Track:
     moving: bool                 # the belt
     belt_vx: float               # m/s along +x (0 when stopped)
     anchors: np.ndarray          # observation indices
+    quality: np.ndarray | None = None   # the release's per-observation quality (Kartik's model reads it)
 
 
 def tracks(takes: list[RigTake], dz: float, vb: float, stride: int = 2) -> list[Track]:
     """Every track with at least one anchor; dz the centroid-to-centre offset and vb the running belt's
-    speed, both measured on the training day."""
+    speed, both measured on the training day. Anchors: every second valid observation; on the team's
+    release (day 20260902) the team's own rule, the even observations that are valid."""
     out = []
     for tk in takes:
-        for fr, z, ext in tk.tracks:
-            t = (fr - fr[0]) / tk.fps
+        for fr, z, ext, *extra in tk.tracks:           # extra (the release): exact times, quality
+            t = extra[0] if extra else (fr - fr[0]) / tk.fps
             q = z.astype(np.float64) - np.array([0.0, 0.0, dz])
             i = np.arange(len(t))
             ok = (t >= PAST) & (t[-1] - t >= FUTURE)
-            anchors = i[ok][::stride]
+            anchors = i[ok & (i % stride == 0)] if tk.day == "20260902" else i[ok][::stride]
             if len(anchors):
                 out.append(Track(tk, t, q, float(np.mean(ext)), ext, tk.moving, vb if tk.moving else 0.0,
-                                 anchors))
+                                 anchors, extra[1] if extra else None))
     return out
 
 
@@ -411,13 +451,13 @@ class Kartik:
             for k in range(3):
                 h[:, k] = np.interp(grid, th, tr.p[:a + 1, k])
                 h[:, 3 + k] = np.interp(grid, th, vs[:a + 1, k])
-            h[:, 6] = 1.0
+            h[:, 6] = 1.0 if tr.quality is None else np.interp(grid, th, tr.quality[:a + 1])
             h[-1, :3], h[-1, 3:6] = tr.p[a], vs[a]
             H.append(h)
         hist = torch.from_numpy(np.stack(H))
         n = len(H)
         obj = torch.zeros(n, 2)
-        obj[:, 1] = 1.0
+        obj[:, min(tr.take.obj_code, 1)] = 1.0          # the team's rule: eggs given as the yellow ball
         belt = torch.full((n,), float(tr.moving))
         r = torch.full((n,), tr.radius, dtype=torch.float32)
         v0 = hist[:, -1, 3:6].clone()
@@ -514,7 +554,7 @@ TWIN = {"r": (0.030, 0.040), "vb": (0.16, 0.23), "stopped": 0.5, "mu": (0.1, 0.8
         "e": (0.3, 0.9), "rail_w": (0.085, 0.11), "rail_h": (0.03, 0.06)}
 
 
-def simulate_twin(n: int, seed: int, frames: int = 180, kick_frac: float = 0.0):
+def simulate_twin(n: int, seed: int, frames: int = 180, kick_frac: float = 0.0, ranges: dict | None = None):
     """A ball on the conveyor between its rails, the world v1 physics, every scene drawn around the rig
     (TWIN: ranges that hold the training day's fit with room on each side; mu and crr log-uniform).
     Launches: rolled along the belt by hand (50 %: on the belt, 0-0.8 m/s in a direction within 45
@@ -522,19 +562,20 @@ def simulate_twin(n: int, seed: int, frames: int = 180, kick_frac: float = 0.0):
     (25 %: carried by the belt)."""
     from . import sim
     S = sim.S
+    TW = {**TWIN, **(ranges or {})}
     rng = np.random.default_rng(seed)
     sc = np.zeros((n, len(sim.SCENE_COLS)))
-    r = rng.uniform(*TWIN["r"], n)
+    r = rng.uniform(*TW["r"], n)
     sc[:, S["x_end"]], sc[:, S["z_floor"]] = TWIN_X_END, -0.5
     for k in ("hx", "hy", "hz"):
         sc[:, S[k]] = r
     sc[:, S["shape"]], sc[:, S["g"]] = 1.0, 9.81
-    sc[:, S["vb"]] = np.where(rng.random(n) < TWIN["stopped"], 0.0, rng.uniform(*TWIN["vb"], n))
-    sc[:, S["mu"]] = np.exp(rng.uniform(*np.log(TWIN["mu"]), n))
-    sc[:, S["crr"]] = np.exp(rng.uniform(*np.log(TWIN["crr"]), n))
-    sc[:, S["e"]] = rng.uniform(*TWIN["e"], n)
-    sc[:, S["rail_w"]] = rng.uniform(*TWIN["rail_w"], n)
-    sc[:, S["rail_h"]] = rng.uniform(*TWIN["rail_h"], n)
+    sc[:, S["vb"]] = np.where(rng.random(n) < TW["stopped"], 0.0, rng.uniform(*TW["vb"], n))
+    sc[:, S["mu"]] = np.exp(rng.uniform(*np.log(TW["mu"]), n))
+    sc[:, S["crr"]] = np.exp(rng.uniform(*np.log(TW["crr"]), n))
+    sc[:, S["e"]] = rng.uniform(*TW["e"], n)
+    sc[:, S["rail_w"]] = rng.uniform(*TW["rail_w"], n)
+    sc[:, S["rail_h"]] = rng.uniform(*TW["rail_h"], n)
     vb = sc[:, S["vb"]]
     mode = rng.choice(3, n, p=[0.5, 0.25, 0.25])
     p, v, w = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3))
@@ -556,14 +597,20 @@ def simulate_twin(n: int, seed: int, frames: int = 180, kick_frac: float = 0.0):
     return sim._integrate(p, v, sc, frames, kick_frame, kick_dv, w, yaw)
 
 
-def train_v4(seed: int, steps: int, horizon: int, tag: str, n_train: int = 16000, **kw) -> dict:
+WIDE = {"rail_w": (0.085, 0.16)}     # v4wide: a channel range that holds the Sept 2 rig (0.139) too
+
+
+def train_v4(seed: int, steps: int, horizon: int, tag: str, n_train: int = 16000,
+             ranges: dict | None = None, **kw) -> dict:
     """v4: v3-actions' recipe (LatentNet, actions, half the training trajectories pushed once) trained
-    in the twin, reading the physics (g, belt speed, mu, e, crr), on the rig's sensor (30 fps, drift)."""
+    in the twin, reading the physics (g, belt speed, mu, e, crr), on the rig's sensor (30 fps, drift).
+    ranges: twin ranges replacing TWIN's (v4wide: WIDE)."""
     from .train import train
     return train(seed=seed, steps=steps, horizon=horizon, tag=tag, world="v1", actions=True,
                  train_kicks=0.5, physics_given=True, sensor="matched",
-                 train_episodes=simulate_twin(n_train, seed=100 + seed, frames=150 + horizon, kick_frac=0.5),
-                 val_episodes=simulate_twin(2000, seed=1, frames=180), **kw)
+                 train_episodes=simulate_twin(n_train, seed=100 + seed, frames=150 + horizon, kick_frac=0.5,
+                                              ranges=ranges),
+                 val_episodes=simulate_twin(2000, seed=1, frames=180, ranges=ranges), **kw)
 
 
 def real_sequences(trs: list[Track], phys: dict):
@@ -588,24 +635,28 @@ def real_sequences(trs: list[Track], phys: dict):
                      scenes, sub)
 
 
-def finetune_v4(seed: int, obj: str = "balls", steps: int = 2000) -> Path:
-    """v4, anchored (E6's recipe): fine-tuned on the training day's real tracks with the twin's
-    simulated observations mixed in at equal weight, early stopping on the validation day's ADE at
-    1 s. -> the checkpoint (out/models/v4_anchored_s{seed}.pt)."""
+def finetune_v4(seed: int, obj: str = "balls", steps: int = 2000, source: str = "ours",
+                init: str = "v4_twin", tag: str = "v4_anchored", ranges: dict | None = None) -> Path:
+    """v4, anchored (E6's recipe): fine-tuned on the training split's real tracks with the twin's
+    simulated observations mixed in at equal weight, early stopping on the validation split's ADE at
+    1 s. source "release": the team's Sept 2 release instead of our takes.
+    -> the checkpoint (out/models/{tag}_s{seed}.pt)."""
     from .selfsup import fine_tune, from_sim
     from .tracklets import noise_kw
-    train_takes = load(obj, "train")
-    dz, vb = rest_height(train_takes), belt_speed(train_takes)
-    train, val = tracks(train_takes, dz, vb), tracks(load(obj, "val"), dz, vb)
+    ld = load_release if source == "release" else load
+    train_takes = ld(obj, "train")
+    dz = 0.0 if source == "release" else rest_height(train_takes)
+    vb = belt_speed(train_takes)
+    train, val = tracks(train_takes, dz, vb), tracks(ld(obj, "val"), dz, vb)
     phys = rig_fit(train)
-    mix = from_sim(simulate_twin(2000, seed=500 + seed, frames=210), noise=0.004, every=2)
+    mix = from_sim(simulate_twin(2000, seed=500 + seed, frames=210, ranges=ranges), noise=0.004, every=2)
 
     def validate(net):
         return min(mean_ade(run(Loop(net.eval(), noise_kw("q_scale", q), "", 1.0, phys), val))
                    for q in (2, 4, 8, 16)) * 100
 
-    _, path = fine_tune(str(OUT / "models" / f"v4_twin_s{seed}.pt"), real_sequences(train, phys),
-                        steps=steps, batch=64, lr=1e-4, seed=seed, tag=f"v4_anchored_s{seed}",
+    _, path = fine_tune(str(OUT / "models" / f"{init}_s{seed}.pt"), real_sequences(train, phys),
+                        steps=steps, batch=64, lr=1e-4, seed=seed, tag=f"{tag}_s{seed}",
                         validate=validate, every=250, mix=mix, mix_weight=1.0)
     return Path(path)
 
@@ -686,8 +737,10 @@ def verdicts(rep: dict) -> dict:
     """The pre-registered predictions (docs/design.md, v4), on the rows present."""
     rows = rep["rows"]
     kart = next((k for k in rows if k.startswith("kartik")), None)
-    v4 = [k for k in rows if k.startswith("v4")]
     out = {}
+    if rep.get("source") == "release":
+        return release_verdicts(rep, kart)
+    v4 = [k for k in rows if k.startswith("v4_twin")]
     if kart and "rig_physics" in rows:
         ci = rows["rig_physics"]["ci"].get(kart, {})
         out["1 the fitted simulator beats Kartik's model at 1 s and 3 s"] = bool(
@@ -706,6 +759,22 @@ def verdicts(rep: dict) -> dict:
     return out
 
 
+def release_verdicts(rep: dict, kart: str | None) -> dict:
+    """The predictions for the team's release (docs/design.md, v4, second addendum)."""
+    rows, out = rep["rows"], {}
+    wide = [k for k in rows if k.startswith("v4wide_anchored")]
+    if kart and wide:
+        out["5 v4wide anchored beats Kartik's model at 1 s (every seed)"] = all(
+            rows[k]["ci"][kart]["ade1"][1] < 0 for k in wide)
+        ref = rows[kart]["all"]["3s"]["ade_mean"]
+        out["6 v4wide anchored within 10 % of Kartik's model at 3 s or better (every seed)"] = all(
+            rows[k]["all"]["3s"]["ade_mean"] <= 1.10 * ref for k in wide)
+    if kart and "rig_physics" in rows:
+        ci = rows["rig_physics"]["ci"][kart]["ade1"]
+        out["7 Kartik's model beats the fitted simulator at 1 s"] = ci[0] > 0
+    return out
+
+
 def paired_ci(rep: dict, a: str, b: str) -> list:
     """The interval of mean ADE@1 s, row a minus row b (needs the raw rows kept in rep['_raw'])."""
     return clip_bootstrap(rep["_raw"][b], rep["_raw"][a], "ade1")
@@ -713,7 +782,8 @@ def paired_ci(rep: dict, a: str, b: str) -> list:
 
 def results_md(rep: dict) -> str:
     hs = [f"{h:g}s" for h in HORIZONS]
-    L = [f"# The conveyor benchmark: {rep['object']}, {rep['split']} day ({rep['day']})", "",
+    L = [f"# The conveyor benchmark: {rep['object'] or 'all objects'}, {rep['split']} "
+         f"({'the team release' if rep.get('source') == 'release' else 'day'} {rep['day']})", "",
          "Generated by `python -m lrn.conveyor bench`; every number is from the json beside it. The team's "
          "NEXUS protocol on our own takes (`lrn/conveyor.py`, its docstring has the details): from each "
          "anchor a 3 s forecast; ADE@H is the mean 3-D error over the observations within H of the anchor, "
@@ -753,18 +823,23 @@ def results_md(rep: dict) -> str:
     return "\n".join(L) + "\n"
 
 
-def bench(obj: str, split: str, names: list[str], publish: bool = False) -> dict:
+def bench(obj: str, split: str, names: list[str], publish: bool = False, source: str = "ours") -> dict:
+    """source "ours": our takes of 16-23 Sep (raw centroids, the offset measured on the training day);
+    "release": the team's Sept 2 release (sphere-fit centres, no offset; its own split)."""
     import json
 
     from .model import output_paths
-    train_takes = load(obj, "train")
-    dz, vb = rest_height(train_takes), belt_speed(train_takes)
-    train, test = tracks(train_takes, dz, vb), tracks(load(obj, split), dz, vb)
-    shape = 1.0 if obj == "balls" else 0.0
-    rep = {"harness": "lrn.conveyor", "object": obj, "split": split, "day": SPLITS[obj][split],
+    ld = load_release if source == "release" else load
+    train_takes, test_takes = ld(obj, "train"), ld(obj, split)
+    dz = 0.0 if source == "release" else rest_height(train_takes)
+    vb = belt_speed(train_takes)
+    train, test = tracks(train_takes, dz, vb), tracks(test_takes, dz, vb)
+    shape = 0.0 if obj == "eggs" else 1.0
+    rep = {"harness": "lrn.conveyor", "source": source, "object": obj, "split": split,
+           "day": "20260902" if source == "release" else SPLITS[obj or "balls"][split],
            "centroid_offset_m": dz, "belt_speed_m_s": vb, "tracks": len(test),
            "takes": len({t.take.name for t in test}),
-           "belt_moving_takes": sum(1 for tk in load(obj, split) if tk.moving),
+           "belt_moving_takes": sum(1 for tk in test_takes if tk.moving),
            "rows": {}}
     raw = {}
     for pr in predictors(names, train, shape):
@@ -783,7 +858,8 @@ def bench(obj: str, split: str, names: list[str], publish: bool = False) -> dict
     rep["_raw"] = raw
     rep["verdicts"] = verdicts(rep)
     del rep["_raw"]
-    js, md = output_paths(publish, f"conveyor_{obj}_{split}")
+    tag = f"{'release_' if source == 'release' else ''}{obj or 'all'}_{split}"
+    js, md = output_paths(publish, f"conveyor_{tag}")
     js.write_text(json.dumps(rep, indent=1))
     md.write_text(results_md(rep))
     for k, v in rep["verdicts"].items():
@@ -800,17 +876,18 @@ def main() -> None:
     r.add_argument("root", type=Path)
     r.add_argument("registry", type=Path, help="demo_benchmark registry/registry.csv")
     b = sub.add_parser("bench")
-    b.add_argument("--object", default="balls", choices=tuple(SPLITS))
+    b.add_argument("--object", default="balls", choices=(*SPLITS, "all"))
     b.add_argument("--split", default="val", choices=("train", "val", "test"))
     b.add_argument("--models", nargs="+", default=["hold", "const_vel", "kalman_cv", "v3", "kartik"])
     b.add_argument("--publish", action="store_true")
+    b.add_argument("--source", default="ours", choices=("ours", "release"))
     a = ap.parse_args()
     if a.cmd == "cache":
         cache(a.root)
     elif a.cmd == "rig":
         rig(a.root, a.registry)
     else:
-        bench(a.object, a.split, a.models, a.publish)
+        bench(None if a.object == "all" else a.object, a.split, a.models, a.publish, a.source)
 
 
 if __name__ == "__main__":
