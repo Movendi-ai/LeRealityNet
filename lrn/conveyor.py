@@ -1,0 +1,689 @@
+"""The conveyor benchmark: forecasts to 3 s on real ball and egg takes, scored like the team's.
+
+    python -m lrn.conveyor cache TAKES_DIR            # -> out/conveyor/tracks.pkl (once, ~12 min)
+    python -m lrn.conveyor bench --split val          # -> out/results/conveyor_val.json
+
+Data: the clean single-object takes of 16, 17, 22 and 23 Sep 2026 (the survey's ball and egg lists,
+lrn.e4), the same recording days as the team's conveyor release, which is not reachable from here.
+Tracks are lrn.tracklets' benchmark tracks (raw centroids, 30 fps, hands and merged pairs left out),
+kept in the model frame WITHOUT the turn toward +x, so the belt keeps one direction per take.
+
+The rig (lrn.conveyor rig): the belt state of each take is the conveyor motor's run bit, from the
+team's recording registry (demo_benchmark, registry/registry.csv; takes whose belt changed state are
+left out), and so is the object; the channel between the rails is the day's median of the takes'
+detected channels (a take's own detection fails on about one in eight), and every take is re-centred
+on it. A running belt moves toward +x in the model frame; its speed is measured on the training
+day's running takes.
+
+The split is E4's, fixed in September before any of this: balls train on 22 Sep, validate on 16 Sep,
+test on 23 Sep; eggs train on 16 Sep, validate on 17 Sep, test on 23 Sep.
+
+Protocol (the team's NEXUS benchmark, as its README defines it): an anchor at every second
+observation of a track with at least 0.3 s of track before it and 1 s after it. From the anchor the
+predictor forecasts 3 s. ADE@H is the mean 3-D error over the observations within H of the anchor;
+FDE@H the error at the last of them; a horizon is scored only if the window has an observation in
+[0.8 H, H]. H = 0.5, 1, 2, 3 s. The headline is the mean over windows (the team's); the median is
+also reported. Unlike the team's release, there is no ground truth: the target is the observed
+centroid.
+"""
+from __future__ import annotations
+
+import argparse
+import pickle
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .model import OUT
+
+DAYS = ("20260916", "20260917", "20260922", "20260923")
+SPLITS = {"balls": {"train": "20260922", "val": "20260916", "test": "20260923"},
+          "eggs": {"train": "20260916", "val": "20260917", "test": "20260923"}}
+LISTS = {"balls": "ball_takes.txt", "eggs": "egg_takes.txt"}
+CACHE = OUT / "conveyor" / "tracks.pkl"
+RIG = OUT / "conveyor" / "rig.json"
+HORIZONS = (0.5, 1.0, 2.0, 3.0)
+PAST, FUTURE = 0.3, 1.0          # s of track needed before and after an anchor
+
+
+@dataclass
+class RigTake:
+    """One take's tracks and the rig as the take shows it (model frame)."""
+    name: str
+    obj: str                     # balls | eggs
+    day: str
+    fps: float
+    n_frames: int
+    rails: bool
+    rail_w: float                # half-width of the channel between the rails' inner faces (m)
+    rail_h: float
+    tracks: list = field(default_factory=list)    # (frames (n,), z (n, 3), extent (3,))
+    moving: bool = False         # the belt (the motor's run bit, set by apply_rig)
+
+
+def cache(root: Path) -> list[RigTake]:
+    from .take import Take
+    from .tracklets import extract
+    out = []
+    for obj, lst in LISTS.items():
+        allowed = set((root / "logs" / lst).read_text().split())
+        for n in sorted(allowed):
+            if not (root / n / ".done").exists() or n[4:12] not in DAYS:
+                continue
+            tk = Take(root / n)
+            rt = RigTake(n, obj, n[4:12], tk.fps, len(tk), tk.rails, tk.belt_half, tk.rail_h)
+            for tr in extract(tk, n):
+                z = tr.z * np.array([-1, -1, 1], np.float32) if tr.flipped else tr.z
+                rt.tracks.append((tr.frames, z.astype(np.float32), tr.extent.astype(np.float32)))
+            out.append(rt)
+            print(f"{n} {obj}: {len(rt.tracks)} tracks", flush=True)
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_bytes(pickle.dumps(out))
+    return out
+
+
+def load(obj: str | None = None, split: str | None = None) -> list[RigTake]:
+    takes = apply_rig(pickle_takes())
+    if obj:
+        takes = [t for t in takes if t.obj == obj]
+        if split:
+            takes = [t for t in takes if t.day == SPLITS[obj][split]]
+    return takes
+
+
+# ---------------------------------------------------------------------------------------------------
+# The rig as each take shows it
+# ---------------------------------------------------------------------------------------------------
+REST_SPEED = 0.03        # m/s: below this a ball is at rest (the team's threshold)
+PLAUSIBLE_HALF = (0.08, 0.16)      # m: a detected channel half-width outside this is a failed detection
+
+
+def rig(root: Path, registry: Path) -> dict:
+    """-> out/conveyor/rig.json: per take, the motor's belt state and the object (registry), the take's
+    own channel detection (lrn.take.Take); per day, the median plausible channel."""
+    import csv
+    import json
+
+    from .take import Take
+    reg = {r["recording_id"]: r for r in csv.DictReader(registry.open())}
+    takes, days = {}, {}
+    for tk in pickle_takes():
+        t = Take(root / tk.name)
+        r = reg.get(tk.name, {})
+        takes[tk.name] = {"belt": r.get("belt_state", ""), "objects": r.get("objects", ""),
+                          "y0": t.belt_y0, "half": t.belt_half, "rail_h": t.rail_h}
+    for d in DAYS:
+        v = np.array([(x["y0"], x["half"], x["rail_h"]) for k, x in takes.items() if k[4:12] == d
+                      and PLAUSIBLE_HALF[0] < x["half"] < PLAUSIBLE_HALF[1]])
+        days[d] = {"y0": float(np.median(v[:, 0])), "half": float(np.median(v[:, 1])),
+                   "rail_h": float(np.median(v[:, 2])), "takes": len(v)}
+    out = {"takes": takes, "days": days, "registry": str(registry)}
+    RIG.write_text(json.dumps(out, indent=1))
+    return out
+
+
+def apply_rig(takes: list[RigTake]) -> list[RigTake]:
+    """The motor's belt state and the registry's object on each take, the day's channel, the take
+    re-centred on it. Takes whose belt changed state (or is unknown) are dropped."""
+    import json
+    if not RIG.exists():
+        return takes
+    rg = json.loads(RIG.read_text())
+    out = []
+    for tk in takes:
+        r = rg["takes"].get(tk.name)
+        if r is None or r["belt"] not in ("moving", "stopped"):
+            continue
+        d = rg["days"][tk.day]
+        tk.moving = r["belt"] == "moving"
+        tk.obj = "eggs" if "egg" in r["objects"] else "balls" if "pickleball" in r["objects"] else tk.obj
+        shift = np.array([0.0, r["y0"] - d["y0"], 0.0], np.float32)       # to_model subtracted the take's y0
+        tk.tracks = [(fr, z + shift, ext) for fr, z, ext in tk.tracks]
+        tk.rails, tk.rail_w, tk.rail_h = True, d["half"], d["rail_h"]
+        out.append(tk)
+    return out
+
+
+def pickle_takes() -> list[RigTake]:
+    class _Here(pickle.Unpickler):                 # our own cache, written by cache() above; run as
+        def find_class(self, module, name):        # `python -m lrn.conveyor`, its class says __main__
+            return RigTake if name == "RigTake" else super().find_class(module, name)
+    with CACHE.open("rb") as f:
+        return _Here(f).load()
+
+
+def _speeds(fr: np.ndarray, z: np.ndarray, fps: float, gap: int = 5) -> np.ndarray:
+    """Horizontal velocity over `gap` frames, where the track has both ends (n, 2); NaN elsewhere."""
+    v = np.full((len(fr), 2), np.nan)
+    j = np.searchsorted(fr, fr + gap)
+    ok = (j < len(fr))
+    ok[ok] &= fr[j[ok]] == fr[ok] + gap
+    v[ok] = (z[j[ok], :2] - z[ok, :2]) / (gap / fps)
+    return v
+
+
+def rest_height(takes: list[RigTake]) -> float:
+    """The raw centroid's height above the belt for a ball at rest (it sees the top of the ball), minus
+    the ball's radius: the centroid-to-centre offset. From the given (training) takes only."""
+    dz = []
+    for tk in takes:
+        for fr, z, ext in tk.tracks:
+            v = _speeds(fr, z, tk.fps)
+            s = np.linalg.norm(v, axis=1)
+            low = s < REST_SPEED
+            if low.sum() >= 5:
+                dz.append(np.median(z[low, 2]) - float(np.mean(ext)))
+    return float(np.median(dz)) if dz else 0.0
+
+
+def belt_speed(takes: list[RigTake]) -> float:
+    """The running belt's speed (m/s, toward +x) from the given (training) takes: the median x-velocity
+    of the running takes' frames that move steadily along the belt (a ball carried by it)."""
+    vx = []
+    for tk in takes:
+        if not tk.moving:
+            continue
+        for fr, z, _ in tk.tracks:
+            v = _speeds(fr, z, tk.fps, gap=10)
+            ok = ~np.isnan(v[:, 0]) & (np.abs(v[:, 1]) < 0.03) & (v[:, 0] > 0.1) & (v[:, 0] < 0.3)
+            vx.append(v[ok, 0])
+    return float(np.median(np.concatenate(vx)))
+
+
+# ---------------------------------------------------------------------------------------------------
+# Windows and scoring
+# ---------------------------------------------------------------------------------------------------
+STEPS = 180                      # forecasts on the model's 60 Hz grid, 3 s
+T_PRED = np.arange(1, STEPS + 1) / 60.0
+
+
+@dataclass
+class Track:
+    """One track in the rig frame (the model frame, re-centred on the day's channel): the belt runs
+    toward +x, z = 0 on the belt, observations shifted down by the centroid-to-centre offset (so a
+    resting ball's centre sits at its radius)."""
+    take: RigTake
+    t: np.ndarray                # (n,) s from the track's first observation
+    p: np.ndarray                # (n, 3)
+    radius: float
+    extent: np.ndarray           # (3,)
+    moving: bool                 # the belt
+    belt_vx: float               # m/s along +x (0 when stopped)
+    anchors: np.ndarray          # observation indices
+
+
+def tracks(takes: list[RigTake], dz: float, vb: float, stride: int = 2) -> list[Track]:
+    """Every track with at least one anchor; dz the centroid-to-centre offset and vb the running belt's
+    speed, both measured on the training day."""
+    out = []
+    for tk in takes:
+        for fr, z, ext in tk.tracks:
+            t = (fr - fr[0]) / tk.fps
+            q = z.astype(np.float64) - np.array([0.0, 0.0, dz])
+            i = np.arange(len(t))
+            ok = (t >= PAST) & (t[-1] - t >= FUTURE)
+            anchors = i[ok][::stride]
+            if len(anchors):
+                out.append(Track(tk, t, q, float(np.mean(ext)), ext, tk.moving, vb if tk.moving else 0.0,
+                                 anchors))
+    return out
+
+
+def interp_path(p0: np.ndarray, p: np.ndarray, tq: np.ndarray) -> np.ndarray:
+    """A forecast (STEPS, 3) on T_PRED, with p0 at t = 0, at the times tq (linear)."""
+    tt = np.concatenate([[0.0], T_PRED])
+    pp = np.concatenate([p0[None], p])
+    return np.stack([np.interp(tq, tt, pp[:, k]) for k in range(3)], -1)
+
+
+def score_track(tr: Track, fc: np.ndarray) -> list[dict]:
+    """fc (n_anchor, STEPS, 3): per window, ADE and FDE (m) at each horizon it reaches."""
+    rows = []
+    for a, f in zip(tr.anchors, fc, strict=True):
+        dt = tr.t - tr.t[a]
+        sel = (dt > 1e-9) & (dt <= HORIZONS[-1] + 1e-9)
+        tq, y = dt[sel], tr.p[sel]
+        e = np.linalg.norm(interp_path(tr.p[a], f, tq) - y, axis=1)
+        r = {"take": tr.take.name, "moving": tr.moving}
+        for h in HORIZONS:
+            m = tq <= h + 1e-9
+            if m.any() and tq[m][-1] >= 0.8 * h:
+                r[f"ade{h:g}"], r[f"fde{h:g}"] = float(e[m].mean()), float(e[m][-1])
+        rows.append(r)
+    return rows
+
+
+def summarise(rows: list[dict]) -> dict:
+    """Mean over windows (the team's headline) and median, in cm, per horizon; also by belt state."""
+    out = {}
+    for name, keep in (("all", lambda r: True), ("stopped", lambda r: not r["moving"]),
+                       ("moving", lambda r: r["moving"])):
+        sub = [r for r in rows if keep(r)]
+        d = {"windows": len(sub)}
+        for h in HORIZONS:
+            a = np.array([r[f"ade{h:g}"] for r in sub if f"ade{h:g}" in r]) * 100
+            f = np.array([r[f"fde{h:g}"] for r in sub if f"fde{h:g}" in r]) * 100
+            if len(a):
+                d[f"{h:g}s"] = {"n": len(a), "ade_mean": float(a.mean()), "ade_p50": float(np.median(a)),
+                                "fde_mean": float(f.mean())}
+        out[name] = d
+    return out
+
+
+def clip_bootstrap(rows_a: list[dict], rows_b: list[dict], key: str, n: int = 2000, seed: int = 0) -> list:
+    """95 % interval of mean(b) - mean(a) (cm) for one metric, takes resampled with replacement (the
+    team resamples clips; a take is our clip). Both lists hold the same windows in the same order."""
+    takes = sorted({r["take"] for r in rows_a})
+    idx = {k: [i for i, r in enumerate(rows_a) if r["take"] == k and key in r] for k in takes}
+    a = np.array([r.get(key, np.nan) for r in rows_a]) * 100
+    b = np.array([r.get(key, np.nan) for r in rows_b]) * 100
+    rng = np.random.default_rng(seed)
+    d = []
+    for _ in range(n):
+        pick = np.concatenate([idx[takes[j]] for j in rng.integers(0, len(takes), len(takes))]).astype(int)
+        if len(pick):
+            d.append(np.nanmean(b[pick] - a[pick]))
+    return [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Predictors: forecast(track) -> (n_anchor, STEPS, 3), causal (only observations up to the anchor)
+# ---------------------------------------------------------------------------------------------------
+def ls_slope(t: np.ndarray, p: np.ndarray, i: int, n: int = 4) -> np.ndarray:
+    """The team's v0: least-squares slope over the last n observations up to i."""
+    lo = max(0, i - n + 1)
+    if i - lo < 1:
+        return np.zeros(3)
+    tt, pp = t[lo:i + 1] - t[i], p[lo:i + 1]
+    tc = tt - tt.mean()
+    return (tc[:, None] * (pp - pp.mean(0))).sum(0) / max((tc * tc).sum(), 1e-9)
+
+
+class Hold:
+    name = "hold"
+
+    def forecast(self, tr: Track) -> np.ndarray:
+        return np.repeat(tr.p[tr.anchors][:, None], STEPS, 1)
+
+
+class ConstVel:
+    name = "const_vel"
+
+    def forecast(self, tr: Track) -> np.ndarray:
+        v = np.stack([ls_slope(tr.t, tr.p, i) for i in tr.anchors])
+        return tr.p[tr.anchors][:, None] + v[:, None] * T_PRED[None, :, None]
+
+
+class Loop:
+    """The reality-model loop (lrn.loop.Tracker) run over the track at 60 Hz from its first
+    observation, every observation corrected in; from each anchor, a copy of the loop's state is
+    rolled 3 s ahead with no observations (all anchors of a track in one batch)."""
+
+    STATE = ("p", "v", "P00", "P01", "P11", "hist", "h", "last_action")
+
+    def __init__(self, pred, kw: dict, name: str, shape: float = 1.0, phys: dict | None = None):
+        """phys: for a model that reads the physics (v4): the rig's fitted mu, e and crr; g is 9.81 and
+        the belt speed the measured one (0 on a stopped belt)."""
+        self.pred, self.kw, self.name, self.shape, self.phys = pred, kw, name, shape, phys
+
+    def scene(self, tr: Track):
+        from .sim import S
+        from .take import scene_vector
+        tk = tr.take
+        sc = scene_vector(tr.extent, TWIN_X_END if self.phys else 1.5, shape=self.shape,
+                          rail_w=tk.rail_w if tk.rails else 0.0, rail_h=tk.rail_h)
+        if self.phys:
+            sc[0, S["g"]], sc[0, S["vb"]] = 9.81, tr.belt_vx
+            for k in ("mu", "e", "crr"):
+                sc[0, S[k]] = self.phys[k]
+        return sc
+
+    def forecast(self, tr: Track) -> np.ndarray:
+        import torch
+
+        from .loop import Tracker
+        from .predict import T
+        from .take import CENTROID_SIGMA
+        fps = tr.take.fps
+        frames = np.round(tr.t * fps).astype(int)
+        z = torch.from_numpy(tr.p.astype(np.float32))
+        R = torch.full((1, 3), CENTROID_SIGMA ** 2)
+        sub = max(1, round(60 / fps))
+        no = torch.tensor([False])
+        with torch.no_grad():
+            trk = Tracker(self.pred, z[0][None, None].expand(1, T, 3).clone(), self.scene(tr), **self.kw)
+            trk.reset(torch.tensor([0]), z[0][None], R)
+            snaps, k_obs, want = [], 1, set(tr.anchors.tolist())
+            if 0 in want:
+                snaps.append({k: getattr(trk, k).clone() for k in self.STATE if hasattr(trk, k)})
+            for f in range(frames[0] + 1, frames[-1] + 1):
+                for s in range(sub):
+                    trk.predict()
+                    if s < sub - 1:
+                        trk.correct(trk.p, no)
+                seen = k_obs < len(frames) and frames[k_obs] == f
+                trk.correct(z[k_obs][None] if seen else trk.p, torch.tensor([seen]), R)
+                if seen:
+                    if k_obs in want:
+                        snaps.append({k: getattr(trk, k).clone() for k in self.STATE if hasattr(trk, k)})
+                    k_obs += 1
+            c = Tracker.__new__(Tracker)
+            c.__dict__.update(trk.__dict__)
+            for k in snaps[0]:
+                setattr(c, k, torch.cat([s[k] for s in snaps]))
+            c.scene = trk.scene.expand(len(snaps), -1)
+            if getattr(c, "r_support", None) is not None:
+                c.r_support = c.r_support.expand(len(snaps))
+            out = np.zeros((len(snaps), STEPS, 3))
+            unseen = torch.zeros(len(snaps), dtype=torch.bool)
+            for k in range(STEPS):
+                c.predict()
+                c.correct(c.p, unseen)
+                out[:, k] = c.p.numpy()
+        return out
+
+
+class Kartik:
+    """Kartik's ContactSwitchReal as the team's benchmark runs it (PhI_iMODE, branch anamika,
+    nexus_benchmark/bench/baselines.py): three seeds averaged, its own belt speed (0.2 m/s x the belt
+    flag), the residual faded after 1 s, history resampled to 60 Hz from past observations with the
+    team's 4-observation velocities, quality 1, eggs given as the yellow ball (out of its schema)."""
+
+    def __init__(self, root: Path, ckpts=("real_B_damping_s0.pt", "real_B_damping_s1.pt",
+                                          "real_B_damping_s2.pt"), name: str = "kartik_real_B_damping_x3"):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("kartik_model", root / "model.py")
+        km = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(km)                                 # Kartik's own file, unchanged
+        self.models = [km.load_checkpoint(str(root / "results" / c), str(root / "hybrid_B.pt"))
+                       for c in ckpts]
+        self.name = name
+
+    def forecast(self, tr: Track) -> np.ndarray:
+        import torch
+        grid = np.arange(-15, 1) / 60.0
+        vs = np.stack([ls_slope(tr.t, tr.p, i) for i in range(len(tr.t))])
+        H = []
+        for a in tr.anchors:
+            th = tr.t[:a + 1] - tr.t[a]
+            h = np.zeros((16, 7), np.float32)
+            for k in range(3):
+                h[:, k] = np.interp(grid, th, tr.p[:a + 1, k])
+                h[:, 3 + k] = np.interp(grid, th, vs[:a + 1, k])
+            h[:, 6] = 1.0
+            h[-1, :3], h[-1, 3:6] = tr.p[a], vs[a]
+            H.append(h)
+        hist = torch.from_numpy(np.stack(H))
+        n = len(H)
+        obj = torch.zeros(n, 2)
+        obj[:, 1] = 1.0
+        belt = torch.full((n,), float(tr.moving))
+        r = torch.full((n,), tr.radius, dtype=torch.float32)
+        v0 = hist[:, -1, 3:6].clone()
+        preds = []
+        with torch.no_grad():
+            for m, ck in self.models:
+                o = m(hist, obj, belt, r, v0, steps=STEPS, residual_horizon=1.0,
+                      spin_init=ck.get("spin_init", "zero"))
+                preds.append(o[:, :, :3].numpy())
+        return np.mean(preds, 0)
+
+
+SUPPORTED = 0.012       # m: a ball whose centre is less than this above its resting height is on the belt
+
+
+class RigPhysics:
+    """The simulator (lrn.sim, world v1's sphere: Coulomb friction toward the belt, rolling resistance,
+    restitution on the belt and the rails) rolled 3 s from the anchor's state, with the rig's
+    parameters. State: the anchor's observation and the team's 4-observation velocity; a ball on the
+    belt starts on it (height = radius, no vertical speed) rolling without slip relative to the belt.
+    params: mu, crr, e (belt and rails), rail (m added to the day's channel half-width), vb (m/s, None:
+    the measured belt speed)."""
+
+    def __init__(self, params: dict, name: str = "rig_physics"):
+        self.params, self.name = params, name
+
+    def forecast(self, tr: Track) -> np.ndarray:
+        from . import sim
+        S = sim.S
+        n = len(tr.anchors)
+        pr = self.params
+        sc = np.zeros((n, len(sim.SCENE_COLS)))
+        sc[:, S["x_end"]], sc[:, S["z_floor"]] = 100.0, -1.0
+        sc[:, [S["hx"], S["hy"], S["hz"]]] = tr.radius
+        sc[:, S["g"]] = 9.81
+        sc[:, S["vb"]] = tr.belt_vx if pr.get("vb") is None or not tr.moving else pr["vb"]
+        sc[:, S["e"]], sc[:, S["mu"]], sc[:, S["crr"]] = pr["e"], pr["mu"], pr["crr"]
+        sc[:, S["shape"]] = 1.0
+        sc[:, S["rail_w"]] = tr.take.rail_w + pr.get("rail", 0.0)
+        sc[:, S["rail_h"]] = max(tr.take.rail_h, 0.03)
+        p = tr.p[tr.anchors].copy()
+        v = np.stack([ls_slope(tr.t, tr.p, i) for i in tr.anchors])
+        on = p[:, 2] - tr.radius < SUPPORTED
+        p[on, 2], v[on, 2] = tr.radius, 0.0
+        lim = sc[:, S["rail_w"]] - tr.radius
+        p[:, 1] = np.clip(p[:, 1], -lim, lim)
+        w = np.zeros((n, 3))
+        u = sc[:, S["vb"]]
+        w[on, 0], w[on, 1] = -v[on, 1] / tr.radius, (v[on, 0] - u[on]) / tr.radius
+        yaw = np.zeros(n)
+        out = np.zeros((n, STEPS, 3))
+        dts = sim.DT / sim.SUBSTEPS
+        for k in range(STEPS):
+            for _ in range(sim.SUBSTEPS):
+                sim.step(p, v, sc, dts, w, yaw)
+            out[:, k] = p
+        return out
+
+
+def fit_rig(train: list[Track], n: int = 64, seed: int = 0) -> tuple[dict, dict]:
+    """The rig's physical parameters by random search on the training day (log-uniform where the
+    range spans decades), scored by the mean of ADE at 1 s and 3 s; then a local refinement around
+    the best. -> (best params, {"score_cm": ..., "tried": n})."""
+    rng = np.random.default_rng(seed)
+
+    def draw(c=None, s=1.0):
+        if c is None:
+            return {"mu": float(np.exp(rng.uniform(np.log(0.05), np.log(1.0)))),
+                    "crr": float(np.exp(rng.uniform(np.log(1e-3), np.log(0.05)))),
+                    "e": float(rng.uniform(0.05, 0.8)), "rail": float(rng.uniform(-0.02, 0.03))}
+        return {"mu": float(np.clip(c["mu"] * np.exp(rng.normal(0, 0.3 * s)), 0.02, 2.0)),
+                "crr": float(np.clip(c["crr"] * np.exp(rng.normal(0, 0.3 * s)), 2e-4, 0.1)),
+                "e": float(np.clip(c["e"] + rng.normal(0, 0.08 * s), 0.0, 0.95)),
+                "rail": float(c["rail"] + rng.normal(0, 0.005 * s))}
+
+    def score(pr):
+        rows = run(RigPhysics(pr), train)
+        return 0.5 * (mean_ade(rows, 1.0) + mean_ade(rows, 3.0)) * 100
+
+    best, best_s = None, np.inf
+    for k in range(n):
+        pr = draw() if k < n // 2 or best is None else draw(best, 1.0 if k < 3 * n // 4 else 0.4)
+        s = score(pr)
+        if s < best_s:
+            best, best_s = pr, s
+    return best, {"score_cm": best_s, "tried": n}
+
+
+# ---------------------------------------------------------------------------------------------------
+# The twin: the simulator's world drawn around the rig (v4)
+# ---------------------------------------------------------------------------------------------------
+TWIN_X_END = 3.0         # m: the belt's end, beyond the cameras' view as on the rig
+TWIN = {"r": (0.030, 0.040), "vb": (0.16, 0.23), "stopped": 0.5, "mu": (0.1, 0.8), "crr": (0.004, 0.04),
+        "e": (0.3, 0.9), "rail_w": (0.085, 0.11), "rail_h": (0.03, 0.06)}
+
+
+def simulate_twin(n: int, seed: int, frames: int = 180, kick_frac: float = 0.0):
+    """A ball on the conveyor between its rails, the world v1 physics, every scene drawn around the rig
+    (TWIN: ranges that hold the training day's fit with room on each side; mu and crr log-uniform).
+    Launches: rolled along the belt by hand (50 %: on the belt, 0-0.8 m/s in a direction within 45
+    degrees of the belt's axis, rolling or sliding), dropped (25 %: 1-15 cm above the belt) and placed
+    (25 %: carried by the belt)."""
+    from . import sim
+    S = sim.S
+    rng = np.random.default_rng(seed)
+    sc = np.zeros((n, len(sim.SCENE_COLS)))
+    r = rng.uniform(*TWIN["r"], n)
+    sc[:, S["x_end"]], sc[:, S["z_floor"]] = TWIN_X_END, -0.5
+    for k in ("hx", "hy", "hz"):
+        sc[:, S[k]] = r
+    sc[:, S["shape"]], sc[:, S["g"]] = 1.0, 9.81
+    sc[:, S["vb"]] = np.where(rng.random(n) < TWIN["stopped"], 0.0, rng.uniform(*TWIN["vb"], n))
+    sc[:, S["mu"]] = np.exp(rng.uniform(*np.log(TWIN["mu"]), n))
+    sc[:, S["crr"]] = np.exp(rng.uniform(*np.log(TWIN["crr"]), n))
+    sc[:, S["e"]] = rng.uniform(*TWIN["e"], n)
+    sc[:, S["rail_w"]] = rng.uniform(*TWIN["rail_w"], n)
+    sc[:, S["rail_h"]] = rng.uniform(*TWIN["rail_h"], n)
+    vb = sc[:, S["vb"]]
+    mode = rng.choice(3, n, p=[0.5, 0.25, 0.25])
+    p, v, w = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3))
+    p[:, 0] = rng.uniform(-0.7, 0.5, n)
+    lim = sc[:, S["rail_w"]] - r
+    p[:, 1] = rng.uniform(-1, 1, n) * lim
+    p[:, 2] = r
+    rolled, dropped, placed = mode == 0, mode == 1, mode == 2
+    speed = rng.uniform(0.0, 0.8, n)
+    ang = rng.uniform(-np.pi / 4, np.pi / 4, n) + np.where(rng.random(n) < 0.5, 0.0, np.pi)
+    v[rolled, 0], v[rolled, 1] = (speed * np.cos(ang))[rolled], (speed * np.sin(ang))[rolled]
+    rolls = rolled & (rng.random(n) < 0.5)                       # the rest leave the hand sliding
+    w[rolls, 0], w[rolls, 1] = (-v[:, 1] / r)[rolls], ((v[:, 0] - vb) / r)[rolls]
+    p[dropped, 2] += rng.uniform(0.01, 0.15, dropped.sum())
+    v[dropped] = rng.normal(0.0, [0.2, 0.1, 0.3], (dropped.sum(), 3))
+    v[placed, 0] = vb[placed]
+    yaw = rng.uniform(-np.pi, np.pi, n)
+    kick_frame, kick_dv = sim._kicks(n, kick_frac, seed + 1000, (45, frames - 40))
+    return sim._integrate(p, v, sc, frames, kick_frame, kick_dv, w, yaw)
+
+
+def train_v4(seed: int, steps: int, horizon: int, tag: str, n_train: int = 16000, **kw) -> dict:
+    """v4: v3-actions' recipe (LatentNet, actions, half the training trajectories pushed once) trained
+    in the twin, reading the physics (g, belt speed, mu, e, crr), on the rig's sensor (30 fps, drift)."""
+    from .train import train
+    return train(seed=seed, steps=steps, horizon=horizon, tag=tag, world="v1", actions=True,
+                 train_kicks=0.5, physics_given=True, sensor="matched",
+                 train_episodes=simulate_twin(n_train, seed=100 + seed, frames=150 + horizon, kick_frac=0.5),
+                 val_episodes=simulate_twin(2000, seed=1, frames=180), **kw)
+
+
+# ---------------------------------------------------------------------------------------------------
+# The benchmark
+# ---------------------------------------------------------------------------------------------------
+KARTIK = Path(__file__).resolve().parents[1] / "out" / "ext" / "kartik"   # PhI_iMODE files, not in git
+
+
+def run(pred, trs: list[Track]) -> list[dict]:
+    rows = []
+    for tr in trs:
+        rows += score_track(tr, pred.forecast(tr))
+    return rows
+
+
+def mean_ade(rows: list[dict], h: float = 1.0) -> float:
+    return float(np.mean([r[f"ade{h:g}"] for r in rows if f"ade{h:g}" in r]))
+
+
+def tuned_loop(net, name: str, key: str, grid, train: list[Track], shape: float,
+               phys: dict | None = None) -> tuple[Loop, dict]:
+    """The loop's one noise setting, chosen on the training day by the mean ADE at 1 s."""
+    from .tracklets import noise_kw
+    scores = {g: mean_ade(run(Loop(net, noise_kw(key, g), name, shape, phys), train)) for g in grid}
+    best = min(scores, key=scores.get)
+    return Loop(net, noise_kw(key, best), f"{name} ({key} {best:g})", shape, phys), scores
+
+
+_FIT: dict = {}
+
+
+def rig_fit(train: list[Track]) -> dict:
+    """The rig's parameters fitted on the training day (once per run)."""
+    key = id(train)
+    if key not in _FIT:
+        pr, info = fit_rig(train)
+        print(f"rig fit on the training day: {pr} ({info['score_cm']:.2f} cm)", flush=True)
+        _FIT[key] = pr
+    return _FIT[key]
+
+
+def predictors(names: list[str], train: list[Track], shape: float) -> list:
+    import torch
+
+    from .model import CHECKPOINTS, load
+    from .predict import ConstantVelocity
+    from .tracklets import Q_SCALE_GRID, SIGMA_A_GRID
+    out = []
+    for n in names:
+        if n == "hold":
+            out.append(Hold())
+        elif n == "const_vel":
+            out.append(ConstVel())
+        elif n == "kalman_cv":
+            out.append(tuned_loop(ConstantVelocity(), "kalman_cv", "sigma_a", SIGMA_A_GRID, train, shape)[0])
+        elif n == "kartik":
+            out.append(Kartik(KARTIK))
+        elif n == "rig_physics":
+            out.append(RigPhysics(rig_fit(train)))
+        elif n.startswith("v4"):                                # v4_twin_s0: reads the fitted rig
+            net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
+            out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])
+        else:                                                   # a checkpoint: v3, v3-actions, a path
+            path = Path(n) if n.endswith(".pt") else CHECKPOINTS.parent / n / f"{n.replace('-', '_')}_s0.pt"
+            net = load(path, torch.device("cpu"))
+            out.append(tuned_loop(net, Path(n).stem, "q_scale", Q_SCALE_GRID, train, shape)[0])
+    return out
+
+
+def bench(obj: str, split: str, names: list[str], publish: bool = False) -> dict:
+    import json
+
+    from .model import output_paths
+    train_takes = load(obj, "train")
+    dz, vb = rest_height(train_takes), belt_speed(train_takes)
+    train, test = tracks(train_takes, dz, vb), tracks(load(obj, split), dz, vb)
+    shape = 1.0 if obj == "balls" else 0.0
+    rep = {"harness": "lrn.conveyor", "object": obj, "split": split, "day": SPLITS[obj][split],
+           "centroid_offset_m": dz, "belt_speed_m_s": vb, "tracks": len(test),
+           "takes": len({t.take.name for t in test}),
+           "belt_moving_takes": sum(1 for tk in load(obj, split) if tk.moving),
+           "rows": {}}
+    base = None
+    for pr in predictors(names, train, shape):
+        rows = run(pr, test)
+        s = summarise(rows)
+        if base is None:
+            base = rows
+        else:
+            s["vs_first_ade1_ci_cm"] = clip_bootstrap(base, rows, "ade1")
+        rep["rows"][pr.name] = s
+        a = s["all"]
+        print(f"{pr.name:>34}: " + " | ".join(f"{h:g}s {a[f'{h:g}s']['ade_mean']:.2f}"
+                                              for h in HORIZONS if f"{h:g}s" in a), flush=True)
+    js, _ = output_paths(publish, f"conveyor_{obj}_{split}")
+    js.write_text(json.dumps(rep, indent=1))
+    return rep
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("cache")
+    c.add_argument("root", type=Path)
+    r = sub.add_parser("rig")
+    r.add_argument("root", type=Path)
+    r.add_argument("registry", type=Path, help="demo_benchmark registry/registry.csv")
+    b = sub.add_parser("bench")
+    b.add_argument("--object", default="balls", choices=tuple(SPLITS))
+    b.add_argument("--split", default="val", choices=("train", "val", "test"))
+    b.add_argument("--models", nargs="+", default=["hold", "const_vel", "kalman_cv", "v3", "kartik"])
+    b.add_argument("--publish", action="store_true")
+    a = ap.parse_args()
+    if a.cmd == "cache":
+        cache(a.root)
+    elif a.cmd == "rig":
+        rig(a.root, a.registry)
+    else:
+        bench(a.object, a.split, a.models, a.publish)
+
+
+if __name__ == "__main__":
+    main()

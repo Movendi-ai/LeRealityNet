@@ -1061,6 +1061,75 @@ What the numbers say:
 The twins stay in `out/models/` and `lrn.identify` reads them there. Shipping identify-and-keep would
 need a new pre-registration; this one is spent.
 
+## v4, a twin of the conveyor: pre-registration (30 Nov 2026, before the test day is scored)
+
+**The question.** The team's best conveyor predictor is Kartik's ContactSwitchReal (PhI_iMODE): an
+analytic contact law (gravity, restitution, Coulomb friction toward the belt, rolling resistance) with
+a learned residual, about 86k parameters, trained on the team's 2 Sep release. On the team's own
+benchmark it is 3.4 cm off at 1 s (window mean), against 6.5 cm for constant velocity. v3 ties
+constant velocity on real balls. What would reach or beat Kartik's model?
+
+**The benchmark** (`python -m lrn.conveyor`, new). The team's release is on servers this Mac cannot
+reach, so the benchmark is built from our own copies of the takes of 16, 17, 22 and 23 Sep (the same
+recording days; ball and egg takes, `lrn.tracklets`' tracks of raw centroids, 30 fps). The rig per
+take comes from the team's recording registry (`demo_benchmark`): the belt state is the motor's run
+bit (takes whose belt changed state are left out), the object its label; the channel between the
+rails is the day's median detection, every take re-centred on it. Measured on the training day only:
+the centroid's offset above a ball's centre (6 mm), the running belt's speed (0.193 m/s).
+Protocol, the team's NEXUS benchmark: an anchor at every second observation with 0.3 s of track
+behind and 1 s ahead; a 3 s forecast; ADE@H the mean error over the observations within H, scored
+when one falls in [0.8 H, H]; the mean over windows. Split: E4's, fixed in September. Balls train on
+22 Sep (31 tracks), validate on 16 Sep (17 tracks, 1,891 windows), test on 23 Sep (54 tracks, 2,666
+windows); eggs train on 16 Sep, validate on 17 Sep, test on 23 Sep.
+
+**Kartik's model runs unchanged**: its three published checkpoints (`real_B_damping_s{0,1,2}.pt`,
+averaged), wrapped as the team's benchmark wraps it (its own 0.2 m/s belt, residual faded after 1 s,
+history at 60 Hz from past observations, the team's 4-observation velocity). Eggs are outside its
+schema (it is given the yellow ball, as the team does).
+
+**Validation so far** (16 Sep balls, 17 Sep eggs; ADE, mean over windows, cm):
+
+| | balls 0.5 s | 1 s | 2 s | 3 s | eggs 1 s | eggs 3 s |
+|---|---|---|---|---|---|---|
+| constant velocity (4 observations) | 1.22 | 2.80 | 6.68 | 11.80 | 7.26 | 26.18 |
+| Kalman constant velocity | 1.20 | 2.75 | 6.58 | 11.66 | | |
+| v3 | 1.41 | 2.79 | 6.33 | 10.87 | | |
+| v3-actions | 1.57 | 2.90 | 6.32 | 10.63 | | |
+| Kartik | 1.18 | 2.28 | 4.81 | 7.67 | 5.82 | 19.06 |
+| **the simulator fitted to the rig** | 1.17 | **2.13** | **4.30** | **6.53** | **3.84** | **8.64** |
+
+"The simulator fitted to the rig" (`RigPhysics`) is world v1's sphere physics rolled from the anchor's
+state (the observation, the team's velocity; on the belt, rolling without slip), with four numbers
+fitted on the training day by random search (balls: mu 0.27, rolling resistance 0.0126, restitution
+0.73, rails 4 mm wider than detected). Kartik measured 0.013 for the rolling resistance on his own
+data. Kartik's model and the fitted simulator are both ahead of constant velocity at 1 s (take
+bootstrap intervals of the difference [-0.75, -0.28] and [-1.03, -0.30] cm).
+
+So knowing the rig's physics is most of it, and v3 does not: it learned a generic world (g 1-25,
+rails 0.1-0.35 m apart, belts 0-0.8 m/s) and was trained to 0.5 s.
+
+**v4** (`lrn.conveyor.train_v4`; the name was used in September for a co-trained candidate that was
+not promoted, above, and passes to this model): v3-actions' recipe trained in a twin of the conveyor instead of
+world v1. Every scene is a ball (radius 3-4 cm) between rails 0.085-0.11 m from the centre line,
+belt stopped (half) or running at 0.16-0.23 m/s, mu 0.1-0.8 and rolling resistance 0.004-0.04
+(log-uniform), restitution 0.3-0.9, g 9.81; launched rolled by hand (half), dropped or placed.
+The model reads the physics (g, belt speed, mu, e, crr; on real takes: 9.81, the measured belt
+speed or 0 when the motor is off, and the fitted rig values). The rig's sensor model (30 fps,
+4 mm drift, R 10 mm). Training horizon 1 s (60 steps) instead of 0.5 s. 20k steps, seeds 0-2. Balls
+only (the simulator has no egg).
+
+**Predictions** (test day, balls, 23 Sep; every v4 seed, its noise scale tuned on the training day;
+intervals: take bootstrap of the difference in mean ADE):
+1. The fitted simulator beats Kartik's model at 1 s and 3 s (intervals below zero).
+2. v4 beats Kartik's model at 1 s and at 3 s (intervals below zero).
+3. v4 is within 5 % of the fitted simulator at 1 s or better.
+
+**Decision.** If 2 and 3 hold, v4 becomes the conveyor model (in checkpoints/v4/), with the twin and
+the benchmark. If 2 fails, v4 is not promoted and the fitted simulator is what we show against
+Kartik's model. If only 3 fails, v4 ships as an option beside the fitted simulator, and the next
+step is the fine-tune on real tracks (E6's anchored recipe). The test day is scored once, after
+training, for every arm at the same time.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under

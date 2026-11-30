@@ -1141,3 +1141,26 @@ def test_toss_budget_subsets_are_nested():
     a, b = subset(obs, 5), subset(obs, 10)
     assert len(a) == 5 and len(b) == 10 and a.support_r.shape == (5, F) and a.group.shape == (5,)
     assert torch.equal(a.z, b.z[:5]) and torch.equal(b.scene, seqs.scene[:10])
+
+
+def test_conveyor_benchmark_scores_like_the_team_and_the_twin_keeps_its_rig():
+    """lrn.conveyor: a forecast that is the truth scores zero; a horizon is scored only when an
+    observation falls in its last fifth; constant velocity is exact on a straight line; the twin's
+    balls stay between their rails and never sink into the belt."""
+    from lrn import conveyor as cv
+    from lrn import sim
+    tk = cv.RigTake("rec-x", "balls", "20260922", 30.0, 200, True, 0.1, 0.05)
+    t = np.arange(120) / 30.0
+    p = np.stack([0.2 * t - 0.3, 0.01 * t, np.full_like(t, 0.035)], 1)
+    tr = cv.Track(tk, t, p, 0.035, np.full(3, 0.035), True, 0.2, np.array([20, 60]))
+    exact = np.stack([np.stack([np.interp(t[a] + cv.T_PRED, t, p[:, k]) for k in range(3)], -1)
+                      for a in tr.anchors])
+    rows = cv.score_track(tr, exact)
+    assert all(abs(r[k]) < 1e-9 for r in rows for k in r if k.startswith(("ade", "fde")))
+    assert "ade3" in rows[0] and "ade3" not in rows[1]          # from 60, 1.97 s left < 0.8 x 3 s
+    rows = cv.score_track(tr, cv.ConstVel().forecast(tr))
+    assert max(r["ade1"] for r in rows) < 1e-9
+    ep = cv.simulate_twin(64, seed=3, frames=120)
+    r = ep.scene[:, sim.S["hz"]]
+    assert (np.abs(ep.pos[:, :, 1]) < ep.scene[:, sim.S["rail_w"], None]).all()     # centre between the rails
+    assert (ep.pos[:, :, 2] >= r[:, None] - 1e-4).all()

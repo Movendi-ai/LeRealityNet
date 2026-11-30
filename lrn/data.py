@@ -47,6 +47,7 @@ class EpisodeSet:
         # a fixed noise draw (val/test: every run scores the same observations); None = redraw per batch
         self.obs = None
         self.every, self.R = 1, None
+        self.h_max = H_EVAL          # the longest horizon a window must leave room for (training sets it)
         if sensor == "matched":
             rng = np.random.default_rng(0 if noise_seed is None else noise_seed)
             a = np.exp(-1.0 / 60.0)
@@ -65,7 +66,7 @@ class EpisodeSet:
 
     @property
     def t_range(self) -> tuple[int, int]:
-        return T - 1, self.frames - 1 - H_EVAL
+        return T - 1, self.frames - 1 - max(H_EVAL, self.h_max)
 
     def sample_index(self, b: int, gen: torch.Generator) -> tuple[torch.Tensor, torch.Tensor]:
         lo, hi = self.t_range

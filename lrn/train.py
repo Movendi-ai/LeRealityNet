@@ -77,6 +77,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
                                 for k, v in vars(ep_tr).items()})
         print(f"training scenes: {len(keep)} spheres between rails", flush=True)
     tr = EpisodeSet(ep_tr, dev, sensor=sensor)
+    tr.h_max = horizon
     vs = EpisodeSet(val_episodes if val_episodes is not None else sim.simulate(n_val, seed=1, world=world),
                     dev, noise_seed=101)
     world_v1 = world != "v0"                   # the model reads v1's geometry: shape and rails
