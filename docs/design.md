@@ -1130,6 +1130,14 @@ Kartik's model. If only 3 fails, v4 ships as an option beside the fitted simulat
 step is the fine-tune on real tracks (E6's anchored recipe). The test day is scored once, after
 training, for every arm at the same time.
 
+**Addendum (30 Nov 2026, the same day, still before the test day is scored): the anchored arm.**
+E6's recipe is ready, so it joins the single test run instead of waiting for prediction 3. v4
+anchored (`lrn.conveyor.finetune_v4`): each v4 seed fine-tuned on the training day's real ball
+tracks (22 Sep, observations only), the twin's simulated observations mixed in at equal weight,
+2,000 steps at lr 1e-4, the best state kept by the validation day's ADE at 1 s.
+4. v4 anchored beats v4 at 1 s (every seed; interval below zero).
+If 4 holds and v4 anchored meets 2 and 3, the anchored version is the one that ships as v4.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under

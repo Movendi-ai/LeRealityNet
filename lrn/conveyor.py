@@ -566,6 +566,50 @@ def train_v4(seed: int, steps: int, horizon: int, tag: str, n_train: int = 16000
                  val_episodes=simulate_twin(2000, seed=1, frames=180), **kw)
 
 
+def real_sequences(trs: list[Track], phys: dict):
+    """Real tracks as observation sequences on the model's 60 Hz grid (lrn.selfsup.Sequences), each
+    with the scene v4 reads on that take (the day's rails, the belt's speed, the fitted physics)."""
+    import torch
+
+    from .selfsup import Sequences, _fill
+    from .take import CENTROID_SIGMA
+    loop = Loop(None, {}, "", 1.0, phys)
+    sub = 2
+    lens = [int(round(tr.t[-1] * 60)) + 1 for tr in trs]
+    F = max(lens)
+    Z = np.zeros((len(trs), F, 3), np.float32)
+    seen = np.zeros((len(trs), F), bool)
+    for k, tr in enumerate(trs):
+        idx = np.round(tr.t * 60).astype(int)
+        Z[k, idx], seen[k, idx] = tr.p, True
+        Z[k] = _fill(Z[k], seen[k])
+    scenes = torch.cat([loop.scene(tr) for tr in trs])
+    return Sequences(torch.from_numpy(Z), torch.full(Z.shape, CENTROID_SIGMA ** 2), torch.from_numpy(seen),
+                     scenes, sub)
+
+
+def finetune_v4(seed: int, obj: str = "balls", steps: int = 2000) -> Path:
+    """v4, anchored (E6's recipe): fine-tuned on the training day's real tracks with the twin's
+    simulated observations mixed in at equal weight, early stopping on the validation day's ADE at
+    1 s. -> the checkpoint (out/models/v4_anchored_s{seed}.pt)."""
+    from .selfsup import fine_tune, from_sim
+    from .tracklets import noise_kw
+    train_takes = load(obj, "train")
+    dz, vb = rest_height(train_takes), belt_speed(train_takes)
+    train, val = tracks(train_takes, dz, vb), tracks(load(obj, "val"), dz, vb)
+    phys = rig_fit(train)
+    mix = from_sim(simulate_twin(2000, seed=500 + seed, frames=210), noise=0.004, every=2)
+
+    def validate(net):
+        return min(mean_ade(run(Loop(net.eval(), noise_kw("q_scale", q), "", 1.0, phys), val))
+                   for q in (2, 4, 8, 16)) * 100
+
+    _, path = fine_tune(str(OUT / "models" / f"v4_twin_s{seed}.pt"), real_sequences(train, phys),
+                        steps=steps, batch=64, lr=1e-4, seed=seed, tag=f"v4_anchored_s{seed}",
+                        validate=validate, every=250, mix=mix, mix_weight=1.0)
+    return Path(path)
+
+
 # ---------------------------------------------------------------------------------------------------
 # The benchmark
 # ---------------------------------------------------------------------------------------------------
@@ -589,7 +633,9 @@ def tuned_loop(net, name: str, key: str, grid, train: list[Track], shape: float,
     from .tracklets import noise_kw
     scores = {g: mean_ade(run(Loop(net, noise_kw(key, g), name, shape, phys), train)) for g in grid}
     best = min(scores, key=scores.get)
-    return Loop(net, noise_kw(key, best), f"{name} ({key} {best:g})", shape, phys), scores
+    lp = Loop(net, noise_kw(key, best), name, shape, phys)
+    lp.noise = f"{key} {best:g}"
+    return lp, scores
 
 
 _FIT: dict = {}
@@ -623,7 +669,7 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(Kartik(KARTIK))
         elif n == "rig_physics":
             out.append(RigPhysics(rig_fit(train)))
-        elif n.startswith("v4"):                                # v4_twin_s0: reads the fitted rig
+        elif n.startswith("v4"):                 # v4_twin_s0, v4_anchored_s0: read the fitted rig
             net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
             out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])
         else:                                                   # a checkpoint: v3, v3-actions, a path
@@ -631,6 +677,80 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             net = load(path, torch.device("cpu"))
             out.append(tuned_loop(net, Path(n).stem, "q_scale", Q_SCALE_GRID, train, shape)[0])
     return out
+
+
+REFS = ("kartik", "rig_physics", "const_vel")     # the rows every other row is compared with
+
+
+def verdicts(rep: dict) -> dict:
+    """The pre-registered predictions (docs/design.md, v4), on the rows present."""
+    rows = rep["rows"]
+    kart = next((k for k in rows if k.startswith("kartik")), None)
+    v4 = [k for k in rows if k.startswith("v4")]
+    out = {}
+    if kart and "rig_physics" in rows:
+        ci = rows["rig_physics"]["ci"].get(kart, {})
+        out["1 the fitted simulator beats Kartik's model at 1 s and 3 s"] = bool(
+            ci and ci["ade1"][1] < 0 and ci["ade3"][1] < 0)
+    if kart and v4:
+        out["2 v4 beats Kartik's model at 1 s and 3 s (every seed)"] = all(
+            rows[k]["ci"][kart]["ade1"][1] < 0 and rows[k]["ci"][kart]["ade3"][1] < 0 for k in v4)
+    if v4 and "rig_physics" in rows:
+        ref = rows["rig_physics"]["all"]["1s"]["ade_mean"]
+        out["3 v4 within 5 % of the fitted simulator at 1 s (every seed)"] = all(
+            rows[k]["all"]["1s"]["ade_mean"] <= 1.05 * ref for k in v4)
+    pairs = [(k, k.replace("v4_anchored", "v4_twin")) for k in rows if k.startswith("v4_anchored")]
+    if pairs and all(b in rows for _, b in pairs):
+        out["4 v4 anchored beats v4 at 1 s (every seed)"] = all(
+            paired_ci(rep, a, b)[1] < 0 for a, b in pairs)
+    return out
+
+
+def paired_ci(rep: dict, a: str, b: str) -> list:
+    """The interval of mean ADE@1 s, row a minus row b (needs the raw rows kept in rep['_raw'])."""
+    return clip_bootstrap(rep["_raw"][b], rep["_raw"][a], "ade1")
+
+
+def results_md(rep: dict) -> str:
+    hs = [f"{h:g}s" for h in HORIZONS]
+    L = [f"# The conveyor benchmark: {rep['object']}, {rep['split']} day ({rep['day']})", "",
+         "Generated by `python -m lrn.conveyor bench`; every number is from the json beside it. The team's "
+         "NEXUS protocol on our own takes (`lrn/conveyor.py`, its docstring has the details): from each "
+         "anchor a 3 s forecast; ADE@H is the mean 3-D error over the observations within H of the anchor, "
+         "the mean over windows (the team's headline), in cm; the median in brackets. The target is the "
+         "observed centroid (no ground truth). Intervals: 95 %, takes resampled, of the difference in mean "
+         "ADE (negative: the row is better).", "",
+         f"{rep['tracks']} tracks in {rep['takes']} takes ({rep['belt_moving_takes']} with the belt "
+         "running); "
+         f"centroid offset {rep['centroid_offset_m'] * 1e3:.1f} mm and belt speed "
+         f"{rep['belt_speed_m_s']:.3f} m/s, both measured on the training day.", ""]
+    if rep.get("rig_fit"):
+        f = rep["rig_fit"]
+        L += [f"The simulator's rig, fitted on the training day: mu {f['mu']:.3f}, rolling resistance "
+              f"{f['crr']:.4f}, restitution {f['e']:.2f}, rails {f['rail'] * 1e3:+.1f} mm.", ""]
+    for part in ("all", "moving", "stopped"):
+        any_row = next(iter(rep["rows"].values()))[part]
+        if not any_row["windows"]:
+            continue
+        L += [f"## {part} ({any_row['windows']} windows)", "",
+              "| predictor | " + " | ".join(f"ADE {h}" for h in hs) + " |",
+              "|---|" + "---|" * len(hs)]
+        for name, r in rep["rows"].items():
+            c = r[part]
+            label = f"{name} ({r['noise']})" if r.get("noise") else name
+            L.append(f"| {label} | " + " | ".join(
+                f"{c[h]['ade_mean']:.2f} ({c[h]['ade_p50']:.2f})" if h in c else "-" for h in hs) + " |")
+        L.append("")
+    L += ["## Paired differences, all windows (cm, 95 % intervals over takes)", "",
+          "| predictor | against | ADE 1 s | ADE 3 s |", "|---|---|---|---|"]
+    for name, r in rep["rows"].items():
+        for ref, ci in r["ci"].items():
+            L.append(f"| {name} | {ref} | [{ci['ade1'][0]:+.2f}, {ci['ade1'][1]:+.2f}] | "
+                     f"[{ci['ade3'][0]:+.2f}, {ci['ade3'][1]:+.2f}] |")
+    if rep.get("verdicts"):
+        L += ["", "## Predictions (docs/design.md, set before the test day was scored)", ""]
+        L += [f"- {k}: **{'holds' if v else 'fails'}**" for k, v in rep["verdicts"].items()]
+    return "\n".join(L) + "\n"
 
 
 def bench(obj: str, split: str, names: list[str], publish: bool = False) -> dict:
@@ -646,20 +766,28 @@ def bench(obj: str, split: str, names: list[str], publish: bool = False) -> dict
            "takes": len({t.take.name for t in test}),
            "belt_moving_takes": sum(1 for tk in load(obj, split) if tk.moving),
            "rows": {}}
-    base = None
+    raw = {}
     for pr in predictors(names, train, shape):
-        rows = run(pr, test)
-        s = summarise(rows)
-        if base is None:
-            base = rows
-        else:
-            s["vs_first_ade1_ci_cm"] = clip_bootstrap(base, rows, "ade1")
-        rep["rows"][pr.name] = s
-        a = s["all"]
+        raw[pr.name] = run(pr, test)
+        rep["rows"][pr.name] = summarise(raw[pr.name])
+        if getattr(pr, "noise", None):
+            rep["rows"][pr.name]["noise"] = pr.noise
+        a = rep["rows"][pr.name]["all"]
         print(f"{pr.name:>34}: " + " | ".join(f"{h:g}s {a[f'{h:g}s']['ade_mean']:.2f}"
                                               for h in HORIZONS if f"{h:g}s" in a), flush=True)
-    js, _ = output_paths(publish, f"conveyor_{obj}_{split}")
+    for name, rows in raw.items():
+        rep["rows"][name]["ci"] = {ref: {k: clip_bootstrap(raw[ref], rows, k) for k in ("ade1", "ade3")}
+                                   for ref in raw if ref != name and ref.startswith(REFS)}
+    if _FIT:
+        rep["rig_fit"] = next(iter(_FIT.values()))
+    rep["_raw"] = raw
+    rep["verdicts"] = verdicts(rep)
+    del rep["_raw"]
+    js, md = output_paths(publish, f"conveyor_{obj}_{split}")
     js.write_text(json.dumps(rep, indent=1))
+    md.write_text(results_md(rep))
+    for k, v in rep["verdicts"].items():
+        print(f"{k}: {'holds' if v else 'fails'}")
     return rep
 
 
