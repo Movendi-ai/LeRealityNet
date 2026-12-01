@@ -693,6 +693,7 @@ def tuned_loop(net, name: str, key: str, grid, train: list[Track], shape: float,
 
 
 _FIT: dict = {}
+LAST_RAW: dict = {}
 
 
 def rig_fit(train: list[Track], observed_start: bool = False) -> dict:
@@ -784,6 +785,30 @@ def release_verdicts(rep: dict, kart: str | None) -> dict:
     if kart and "rig_physics" in rows:
         ci = rows["rig_physics"]["ci"][kart]["ade1"]
         out["7 Kartik's model beats the fitted simulator at 1 s"] = ci[0] > 0
+    raw = rep.get("_raw", {})
+
+    def below(a, b, key="ade1", moving=None):           # the interval of a - b below zero
+        ra, rb = raw[a], raw[b]
+        if moving is not None:
+            ra = [r for r in ra if r["moving"] == moving]
+            rb = [r for r in rb if r["moving"] == moving]
+        return clip_bootstrap(rb, ra, key)[1] < 0
+
+    for arm, n1, n2 in (("v5", 8, 9), ("v5s", 13, 14)):
+        seeds = sorted(k for k in raw if k.startswith(f"{arm}_s"))
+        if kart and seeds:
+            out[f"{n1} {arm} beats Kartik's model at 1 s (every seed)"] = all(below(k, kart) for k in seeds)
+            out[f"{n2} {arm} beats Kartik's model at 3 s (every seed)"] = all(below(k, kart, "ade3")
+                                                                            for k in seeds)
+    v5 = sorted(k for k in raw if k.startswith("v5_s"))
+    if v5 and "rig_physics_obs" in raw:
+        out["10 v5 beats the fitted simulator (observed start) at 1 s (every seed)"] = all(
+            below(k, "rig_physics_obs") for k in v5)
+    if v5 and all(k.replace("v5_", "v5_fixedbelt_") in raw for k in v5):
+        out["11 v5 beats v5_fixedbelt at 1 s on the moving belt (every seed)"] = all(
+            below(k, k.replace("v5_", "v5_fixedbelt_"), moving=True) for k in v5)
+    if v5 and all(k.replace("v5_", "v5s_") in raw for k in v5):
+        out["15 v5s beats v5 at 1 s (every seed)"] = all(below(k.replace("v5_", "v5s_"), k) for k in v5)
     return out
 
 
@@ -868,6 +893,8 @@ def bench(obj: str, split: str, names: list[str], publish: bool = False, source:
     if _FIT:
         rep["rig_fit"] = next(iter(_FIT.values()))
     rep["_raw"] = raw
+    LAST_RAW.clear()
+    LAST_RAW.update(raw)                         # the windows' rows, for analyses beyond the table
     rep["verdicts"] = verdicts(rep)
     del rep["_raw"]
     tag = f"{'release_' if source == 'release' else ''}{obj or 'all'}_{split}"
