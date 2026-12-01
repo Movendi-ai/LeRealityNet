@@ -1164,3 +1164,34 @@ def test_conveyor_benchmark_scores_like_the_team_and_the_twin_keeps_its_rig():
     r = ep.scene[:, sim.S["hz"]]
     assert (np.abs(ep.pos[:, :, 1]) < ep.scene[:, sim.S["rail_w"], None]).all()     # centre between the rails
     assert (ep.pos[:, :, 2] >= r[:, None] - 1e-4).all()
+
+
+def test_start_head_starts_as_the_loop_scores_like_the_benchmark_and_learns():
+    """lrn.start: with its zero last layer the head leaves the loop's forecast unchanged; the window
+    ADE is the benchmark's; the loss's gradient reaches the head through the 3 s rollout."""
+    import torch
+
+    from lrn import conveyor as cv
+    from lrn import start as st
+    from lrn.model import load
+    net = load("checkpoints/v3-actions/v3_actions_s0.pt", torch.device("cpu")).eval()
+    for q in net.parameters():
+        q.requires_grad_(False)
+    tk = cv.RigTake("rec-x", "balls", "20260922", 30.0, 200, True, 0.1, 0.05)
+    t = np.arange(120) / 30.0
+    p = np.stack([0.2 * t - 0.3, 0.01 * t, np.full_like(t, 0.035)], 1)
+    tr = cv.Track(tk, t, p, 0.035, np.full(3, 0.035), True, 0.2, np.array([20, 60]))
+    loop = cv.Loop(net, {}, "x", 1.0)
+    ref = loop.forecast(tr)
+    w = st.windows(loop, [tr])
+    template = loop.anchor_states(tr)
+    head = st.StartHead(latent=w["h"].shape[1])
+    with torch.no_grad():
+        plain, zero = st.forecast(None, template, w), st.forecast(head, template, w)
+    assert np.abs(plain.numpy() - ref).max() < 1e-6 and np.abs(zero.numpy() - ref).max() < 1e-6
+    a1, a3 = st.ade(plain, w)
+    rows = cv.score_track(tr, ref)
+    assert abs(float(a1[0]) - rows[0]["ade1"]) < 1e-5 and abs(float(a3[0]) - rows[0]["ade3"]) < 1e-5
+    assert torch.isnan(a3[1]) and "ade3" not in rows[1]
+    st.loss_fn(st.forecast(head, template, w), w).backward()
+    assert head.net[-1].weight.grad.abs().sum() > 0

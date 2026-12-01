@@ -379,7 +379,9 @@ class Loop:
                 sc[0, S[k]] = self.phys[k]
         return sc
 
-    def forecast(self, tr: Track) -> np.ndarray:
+    def anchor_states(self, tr: Track):
+        """The loop run over the whole track; -> a Tracker holding, as one batch, its state at every
+        anchor (after that anchor's observation is corrected in)."""
         import torch
 
         from .loop import Tracker
@@ -408,20 +410,33 @@ class Loop:
                     if k_obs in want:
                         snaps.append({k: getattr(trk, k).clone() for k in self.STATE if hasattr(trk, k)})
                     k_obs += 1
-            c = Tracker.__new__(Tracker)
-            c.__dict__.update(trk.__dict__)
-            for k in snaps[0]:
-                setattr(c, k, torch.cat([s[k] for s in snaps]))
-            c.scene = trk.scene.expand(len(snaps), -1)
-            if getattr(c, "r_support", None) is not None:
-                c.r_support = c.r_support.expand(len(snaps))
-            out = np.zeros((len(snaps), STEPS, 3))
-            unseen = torch.zeros(len(snaps), dtype=torch.bool)
-            for k in range(STEPS):
-                c.predict()
-                c.correct(c.p, unseen)
-                out[:, k] = c.p.numpy()
-        return out
+        c = Tracker.__new__(Tracker)
+        c.__dict__.update(trk.__dict__)
+        for k in snaps[0]:
+            setattr(c, k, torch.cat([s[k] for s in snaps]))
+        c.scene = trk.scene.expand(len(snaps), -1)
+        if getattr(c, "r_support", None) is not None:
+            c.r_support = c.r_support.expand(len(snaps))
+        return c
+
+    @staticmethod
+    def rollout(c):
+        """The loop rolled STEPS frames ahead with no observations -> (B, STEPS, 3) positions (a
+        tensor; differentiable when run with gradients)."""
+        import torch
+        unseen = torch.zeros(len(c.p), dtype=torch.bool)
+        out = []
+        for _ in range(STEPS):
+            c.predict()
+            c.correct(c.p, unseen)
+            out.append(c.p)
+        return torch.stack(out, 1)
+
+    def forecast(self, tr: Track) -> np.ndarray:
+        import torch
+        c = self.anchor_states(tr)
+        with torch.no_grad():
+            return self.rollout(c).double().numpy()
 
 
 class Kartik:
@@ -727,6 +742,9 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(RigPhysics(rig_fit(train)))
         elif n == "rig_physics_obs":                # the same simulator, its path starting at the observation
             out.append(RigPhysics(rig_fit(train, True), "rig_physics_obs", observed_start=True))
+        elif n.startswith("v4wide_start"):       # v4wide anchored with a learned start (lrn.start)
+            from .start import StartPredictor
+            out.append(StartPredictor(OUT / "models" / f"{n}.pt", train))
         elif n.startswith("v4"):                 # v4_twin_s0, v4_anchored_s0: read the fitted rig
             net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
             out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])
@@ -780,6 +798,22 @@ def release_verdicts(rep: dict, kart: str | None) -> dict:
         ci = rows["rig_physics"]["ci"][kart]["ade1"]
         out["7 Kartik's model beats the fitted simulator at 1 s"] = ci[0] > 0
     # predictions 8-15 (v5, v5s) live on the branch experiment/v5-physics-residual
+    raw = rep.get("_raw", {})
+
+    def below(x, y, key="ade1"):                        # the interval of x - y below zero
+        return clip_bootstrap(raw[y], raw[x], key)[1] < 0
+
+    start = sorted(k for k in raw if k.startswith("v4wide_start_s"))
+    if start and all(k.replace("start", "anchored") in raw for k in start):
+        out["16 v4wide_start beats v4wide anchored at 1 s (every seed)"] = all(
+            below(k, k.replace("start", "anchored")) for k in start)
+    if start and kart:
+        out["17 v4wide_start beats Kartik's model at 1 s (every seed)"] = all(below(k, kart) for k in start)
+        out["18 v4wide_start beats Kartik's model at 3 s (every seed)"] = all(below(k, kart, "ade3")
+                                                                             for k in start)
+    if start:
+        out["19 v4wide_start within 5 % of v5s at 1 s or better (every seed, at most 2.36 cm)"] = all(
+            rows[k]["all"]["1s"]["ade_mean"] <= 2.36 for k in start)
     return out
 
 
