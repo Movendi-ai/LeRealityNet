@@ -742,6 +742,15 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(RigPhysics(rig_fit(train)))
         elif n == "rig_physics_obs":                # the same simulator, its path starting at the observation
             out.append(RigPhysics(rig_fit(train, True), "rig_physics_obs", observed_start=True))
+        elif "_e2e_s" in n:                      # v4wide_e2e, v4_e2e (lrn.start): the noise they trained with
+            import json
+
+            from .tracklets import noise_kw
+            q = json.loads((OUT / "models" / f"{n}.json").read_text())["q_scale"]
+            lp = Loop(load(OUT / "models" / f"{n}.pt", torch.device("cpu")), noise_kw("q_scale", q), n, shape,
+                      rig_fit(train))
+            lp.noise = f"q_scale {q:g}"
+            out.append(lp)
         elif n.startswith("v4wide_start"):       # v4wide anchored with a learned start (lrn.start)
             from .start import StartPredictor
             out.append(StartPredictor(OUT / "models" / f"{n}.pt", train))

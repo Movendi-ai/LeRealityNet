@@ -7,7 +7,12 @@ start position by up to +-1 cm and the velocity by up to +-0.3 m/s; the loop the
 the benchmark runs it. The head is trained end to end through that rollout on the release's training
 split, loss 0.5 (ADE 1 s + ADE 3 s) per window, the best epoch on the release's validation split.
 
+v4wide_e2e / v4_e2e (docs/design.md, "v4wide fine-tuned end to end"): no head; every weight of v4wide
+anchored (the release) or v4 anchored (our rig) trained on the same loss through the same rollout, the
+anchor states rebuilt with the current weights every epoch.
+
     python -m lrn.start train --seed 0        # head on v4wide_anchored_s0 -> out/models/v4wide_start_s0.pt
+    python -m lrn.start e2e --seed 0 [--source ours]   # -> out/models/v4wide_e2e_s0.pt (v4_e2e_s0.pt)
 """
 from __future__ import annotations
 
@@ -139,22 +144,28 @@ def forecast(head: StartHead | None, template, w: dict) -> torch.Tensor:
 # ---------------------------------------------------------------------------------------------------
 # Training
 # ---------------------------------------------------------------------------------------------------
-def base_loop(seed: int, train: list[C.Track]) -> tuple[C.Loop, dict]:
-    """v4wide anchored, its noise chosen on the training split as the benchmark chooses it."""
+def base_loop(seed: int, train: list[C.Track], base: str = "v4wide_anchored",
+              trainable: bool = False) -> tuple[C.Loop, dict]:
+    """v4wide anchored (or v4 anchored), its noise chosen on the training split as the benchmark
+    chooses it; frozen unless trainable."""
     from .model import load
     from .tracklets import Q_SCALE_GRID
-    net = load(C.OUT / "models" / f"v4wide_anchored_s{seed}.pt", torch.device("cpu")).eval()
+    net = load(C.OUT / "models" / f"{base}_s{seed}.pt", torch.device("cpu")).eval()
     for p in net.parameters():
-        p.requires_grad_(False)
+        p.requires_grad_(trainable)
     phys = C.rig_fit(train)
-    lp, scores = C.tuned_loop(net, f"v4wide_anchored_s{seed}", "q_scale", Q_SCALE_GRID, train, 1.0, phys)
+    with torch.no_grad():
+        lp, scores = C.tuned_loop(net, f"{base}_s{seed}", "q_scale", Q_SCALE_GRID, train, 1.0, phys)
     return lp, {"q_scale": float(lp.noise.split()[1]), "phys": phys, "q_scores": scores}
 
 
-def release_tracks(split: str) -> tuple[list[C.Track], list[C.Track]]:
-    tr_takes = C.load_release("balls", "train")
+def release_tracks(split: str, source: str = "release") -> tuple[list[C.Track], list[C.Track]]:
+    """Balls: the training split's tracks and those of `split`, built as the benchmark builds them."""
+    ld = C.load_release if source == "release" else C.load
+    tr_takes = ld("balls", "train")
+    dz = 0.0 if source == "release" else C.rest_height(tr_takes)
     vb = C.belt_speed(tr_takes)
-    return C.tracks(tr_takes, 0.0, vb), C.tracks(C.load_release("balls", split), 0.0, vb)
+    return C.tracks(tr_takes, dz, vb), C.tracks(ld("balls", split), dz, vb)
 
 
 def evaluate(head, template, w: dict, batch: int = 256) -> tuple[float, float, float]:
@@ -202,7 +213,7 @@ def train(seed: int, epochs: int = 60, patience: int = 12, lr: float = 1e-3, bat
             loss.backward()
             opt.step()
             sched.step()
-            tot += float(loss) * len(sub["p"])
+            tot += float(loss.detach()) * len(sub["p"])
         head.eval()
         v = evaluate(head, template, wv)
         curve.append({"epoch": ep, "train": tot / len(perm) * 100, "val": v[0], "val_ade1": v[1],
@@ -223,6 +234,71 @@ def train(seed: int, epochs: int = 60, patience: int = 12, lr: float = 1e-3, bat
                 "q_scale": info["q_scale"]}, path)
     meta = {"tag": tag, "base": f"v4wide_anchored_s{seed}", "q_scale": info["q_scale"], "phys": info["phys"],
             "best_val": best, "curve": curve, "seconds": time.time() - t0}
+    path.with_suffix(".json").write_text(json.dumps(meta, indent=1, default=float))
+    print(f"[{tag}] kept validation {best:.2f} cm", flush=True)
+    return meta
+
+
+def train_e2e(seed: int, source: str = "release", epochs: int = 60, patience: int = 12, lr: float = 1e-4,
+              batch: int = 128, threads: int = 4, tag: str | None = None) -> dict:
+    """Every weight of the anchored model trained through the 3 s rollout (no start head)."""
+    torch.set_num_threads(threads)
+    torch.manual_seed(seed)
+    base = "v4wide_anchored" if source == "release" else "v4_anchored"
+    tag = tag or f"{'v4wide' if source == 'release' else 'v4'}_e2e_s{seed}"
+    t0 = time.time()
+    train_trs, val_trs = release_tracks("val", source)
+    loop, info = base_loop(seed, train_trs, base, trainable=True)
+    net = loop.pred
+    opt = torch.optim.Adam(net.parameters(), lr=lr)
+    n_win = sum(len(tr.anchors) for tr in train_trs)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * math.ceil(n_win / batch))
+
+    def states():
+        net.eval()
+        return windows(loop, train_trs), windows(loop, val_trs), loop.anchor_states(train_trs[0])
+
+    wt, wv, template = states()
+    v0 = evaluate(None, template, wv)
+    curve = [{"epoch": -1, "val": v0[0], "val_ade1": v0[1], "val_ade3": v0[2]}]
+    print(f"[{tag}] {base}_s{seed}, q_scale {info['q_scale']:g}; {len(wt['p'])} training windows, "
+          f"{len(wv['p'])} validation; start: validation {v0[1]:.2f} / {v0[2]:.2f} cm "
+          f"({time.time() - t0:.0f} s)", flush=True)
+    best, since = v0[0], 0
+    best_state = {k: x.clone() for k, x in net.state_dict().items()}
+    gen = torch.Generator().manual_seed(seed)
+    for ep in range(epochs):
+        if ep > 0:
+            wt, wv, template = states()                 # the anchor states under the current weights
+        perm = torch.randperm(len(wt["p"]), generator=gen)
+        tot = 0.0
+        for i in range(0, len(perm), batch):
+            sub = take(wt, perm[i:i + batch])
+            loss = loss_fn(forecast(None, template, sub), sub)
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sched.step()
+            tot += float(loss.detach()) * len(sub["p"])
+        _, wv, template = states()
+        v = evaluate(None, template, wv)
+        curve.append({"epoch": ep, "train": tot / len(perm) * 100, "val": v[0], "val_ade1": v[1],
+                      "val_ade3": v[2]})
+        print(f"[{tag}] epoch {ep} train {tot / len(perm) * 100:.2f} validation {v[1]:.2f} / {v[2]:.2f} cm "
+              f"({time.time() - t0:.0f} s)", flush=True)
+        if v[0] < best:
+            best, since = v[0], 0
+            best_state = {k: x.clone() for k, x in net.state_dict().items()}
+        else:
+            since += 1
+            if since >= patience:
+                break
+    ck = torch.load(C.OUT / "models" / f"{base}_s{seed}.pt", weights_only=True)
+    ck["state"] = best_state
+    path = C.OUT / "models" / f"{tag}.pt"
+    torch.save(ck, path)
+    meta = {"tag": tag, "base": f"{base}_s{seed}", "source": source, "q_scale": info["q_scale"],
+            "phys": info["phys"], "best_val": best, "curve": curve, "seconds": time.time() - t0}
     path.with_suffix(".json").write_text(json.dumps(meta, indent=1, default=float))
     print(f"[{tag}] kept validation {best:.2f} cm", flush=True)
     return meta
@@ -260,9 +336,17 @@ def main() -> None:
     t.add_argument("--epochs", type=int, default=60)
     t.add_argument("--threads", type=int, default=4)
     t.add_argument("--tag")
+    e = sub.add_parser("e2e")
+    e.add_argument("--seed", type=int, default=0)
+    e.add_argument("--source", default="release", choices=("release", "ours"))
+    e.add_argument("--epochs", type=int, default=60)
+    e.add_argument("--threads", type=int, default=4)
+    e.add_argument("--tag")
     a = ap.parse_args()
     if a.cmd == "train":
         train(a.seed, epochs=a.epochs, threads=a.threads, tag=a.tag)
+    elif a.cmd == "e2e":
+        train_e2e(a.seed, a.source, epochs=a.epochs, threads=a.threads, tag=a.tag)
 
 
 if __name__ == "__main__":

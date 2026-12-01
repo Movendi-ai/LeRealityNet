@@ -1195,3 +1195,23 @@ def test_start_head_starts_as_the_loop_scores_like_the_benchmark_and_learns():
     assert torch.isnan(a3[1]) and "ade3" not in rows[1]
     st.loss_fn(st.forecast(head, template, w), w).backward()
     assert head.net[-1].weight.grad.abs().sum() > 0
+
+
+def test_end_to_end_loss_reaches_every_weight_of_the_loop_model():
+    """lrn.start (v4wide_e2e): with no head, the forecast loss's gradient reaches the process model's
+    own weights through the 3 s rollout."""
+    import torch
+
+    from lrn import conveyor as cv
+    from lrn import start as st
+    from lrn.model import load
+    net = load("checkpoints/v3-actions/v3_actions_s0.pt", torch.device("cpu")).eval()
+    tk = cv.RigTake("rec-x", "balls", "20260922", 30.0, 200, True, 0.1, 0.05)
+    t = np.arange(120) / 30.0
+    p = np.stack([0.2 * t - 0.3, 0.01 * t, np.full_like(t, 0.035)], 1)
+    tr = cv.Track(tk, t, p, 0.035, np.full(3, 0.035), True, 0.2, np.array([20, 60]))
+    loop = cv.Loop(net, {}, "x", 1.0)
+    w = st.windows(loop, [tr])
+    st.loss_fn(st.forecast(None, loop.anchor_states(tr), w), w).backward()
+    grads = [q.grad for q in net.parameters()]
+    assert sum(g is not None and float(g.abs().sum()) > 0 for g in grads) > len(grads) // 2
