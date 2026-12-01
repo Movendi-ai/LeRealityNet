@@ -1391,6 +1391,45 @@ as an experiment: what hand-written physics buys on a real conveyor. The record 
 3 s on the team's benchmark; the gap left at 1 s is the start state, which a learned model can
 correct too.
 
+## v4wide with a learned start: pre-registration (1 Dec 2026, before any run)
+
+**Why.** On the team's release, the learned twin (v4wide anchored) ties Kartik's model at 1 s and
+beats it at 3 s. v5's experiment showed where the 1 s gap was: the state the forecast starts from.
+v5 tied Kartik's model at 1 s; a learned correction of its start position and velocity (v5s) took
+it from 2.37 to 2.24 cm. v4wide starts from its Kalman filter's state at the anchor, which lags a
+real track in the same way. A correction learned from observations keeps the principle: the forces
+stay those v4wide learned, and nothing is written by hand.
+
+**v4wide_start** (`lrn.conveyor`, new): v4wide anchored (seeds 0-2, frozen), its loop noise the one
+the benchmark chose on the training split (q_scale 8, 4, 4), plus a start head.
+- Head: an MLP (hidden 128) reads, at the anchor, the model's memory (64 numbers), the filter's
+  velocity and its position and velocity standard deviations, and the last 16 frames of the filter's
+  history relative to its position. It shifts the start position by up to +-1 cm (0.01 tanh) and
+  the velocity by up to +-0.3 m/s (0.3 tanh), as v5s. Its last layer is zero at the start, so it
+  starts as v4wide anchored.
+- Training: the head only, end to end through v4wide's 3 s rollout (the loop with no observations,
+  as the benchmark runs it), on the release's training split (balls). Loss 0.5 (ADE 1 s + ADE 3 s)
+  per window, as v5. Adam 1e-3, cosine, batch 128, up to 60 epochs, patience 12, the best epoch on
+  the release's validation split (balls). Seed k on v4wide_anchored_s{k}.
+- Validation numbers are reported in an addendum before the test is scored.
+
+**The test, and its weakness.** The release's test split (balls, 557 windows), scored once. It is a
+second look: it already decided v5, the idea comes from what it showed, and v4wide's own numbers
+there are known. So it can reject the idea, but only confirm it weakly. The clean test is the new
+takes (24-25 Sep, October) when the servers are reachable, with v4 anchored on our days and the same
+head, registered separately.
+
+**Predictions** (every seed; intervals: segment bootstrap of the difference in mean ADE):
+16. v4wide_start beats v4wide anchored at 1 s (interval below zero): the start correction helps.
+17. v4wide_start beats Kartik's model at 1 s (interval below zero).
+18. v4wide_start beats Kartik's model at 3 s (interval below zero).
+19. v4wide_start is within 5 % of v5s at 1 s or better (mean ADE, at most 2.36 cm): the learned line
+    matches the hand-written one.
+
+**Decision.** If 16 and 17 hold, v4wide_start is main's conveyor model (in `checkpoints/`, the
+data caveat noted) and our claim on the team's benchmark, marked "second look" until the new takes
+confirm it. If 16 fails, the start correction is dropped from main. 18 and 19 are reported either way.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
