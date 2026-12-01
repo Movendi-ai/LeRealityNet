@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The conveyor benchmark** (`lrn.conveyor`): the team's NEXUS protocol on our takes of 16-23 Sep
+  (balls and eggs, the team's registry for the belt state), and on the team's Sept 2 release
+  (`--source release`, reproduces their published test rows). Kartik's ContactSwitchReal runs
+  unchanged as a reference; `RigPhysics` is world v1's sphere physics with four numbers fitted on
+  the training day.
+- **v4, a twin of the conveyor: not promoted** (pre-registered in `docs/design.md`). On the test day
+  (23 Sep balls, ADE at 1 / 3 s): Kartik 2.16 / 7.31 cm, the fitted simulator 2.24 / 6.12, v4
+  3.54-4.69 / 7.50-9.18, v4 fine-tuned on real tracks 2.22-2.94 / 6.42-7.20. The fine-tune helps
+  every seed; only one seed ties Kartik. Table in `docs/results_conveyor_balls_test.md`.
 - **Falls, not bounces** (open problem 3). In world v1, 83 % of the gate's "bounce" windows are bodies
   falling off the belt end; their error is the unknown gravity.
 - **Identify-and-keep gravity: a negative result** (`lrn.identify`, pre-registered in

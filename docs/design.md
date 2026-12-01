@@ -1162,6 +1162,43 @@ release's test split (balls), against Kartik's model on the same windows.
 If 5 and 6 hold, LeRealityNet matches or beats the team's best model on the team's own benchmark,
 and that is the result we bring to the team. If 5 fails, the claim stays with our rig days.
 
+## v4, a twin of the conveyor: outcome (30 Nov 2026)
+
+**v4 is not promoted.** Predictions 1-3 fail, 4 holds. By the rule above, the fitted simulator is
+what we show against Kartik's model; `checkpoints/` is unchanged and the v4 checkpoints stay in
+`out/models/`. Table: [results_conveyor_balls_test.md](results_conveyor_balls_test.md) (23 Sep
+balls, 54 tracks, 2,666 windows, scored once).
+
+| | 0.5 s | 1 s | 2 s | 3 s |
+|---|---|---|---|---|
+| constant velocity | 1.19 | 2.86 | 7.39 | 13.43 |
+| v3 | 1.21 | 2.54 | 5.99 | 10.42 |
+| Kartik | **1.07** | **2.16** | 4.77 | 7.31 |
+| fitted simulator | 1.39 | 2.24 | **4.22** | **6.12** |
+| v4 (seeds 0-2) | 2.32-3.29 | 3.54-4.69 | 5.64-7.01 | 7.50-9.18 |
+| v4 anchored (seeds 0-2) | 1.23-1.83 | 2.22-2.94 | 4.41-5.10 | 6.42-7.20 |
+
+1. Fitted simulator against Kartik: a tie at 1 s ([-0.10, +0.30] cm), better at 3 s
+   ([-2.19, -0.08]). **Fails** (needs both).
+2. v4 against Kartik: v4 alone is 1.4-2.5 cm worse at 1 s. **Fails.** The best anchored seed (1)
+   ties Kartik at 1 s ([-0.13, +0.27]) and at 3 s ([-2.15, +0.50]); seeds 0 and 2 are worse at 1 s.
+3. v4 within 5 % of the fitted simulator at 1 s: v4 is 58-109 % worse. **Fails.**
+4. v4 anchored beats v4 at 1 s, every seed: 3.54-4.69 -> 2.22-2.94. **Holds.**
+
+What the numbers say:
+- **v4 alone is wrong at the start, not later.** At 0.5 s it is twice the others' error; by 3 s two
+  seeds are level with Kartik (7.50, 7.63 against 7.31). The twin's dynamics are close; its reading
+  of real observations (the sensor model) is not. The fine-tune on real tracks fixes most of the
+  start (0.5 s: 2.3-3.3 -> 1.2-1.8).
+- **Seeds disagree** (anchored, 1 s: 2.22, 2.45, 2.94). Early stopping on 17 validation tracks picks
+  noisy states; seed 1 alone reaches Kartik.
+- **Kartik's model leads up to 1 s, the fitted simulator from 2 s.** Four fitted numbers beat a
+  trained residual at long range on a day neither saw; the residual earns its keep at short range.
+- **v3 beats constant velocity on this day** (2.54 against 2.86 at 1 s, interval below zero), not
+  on validation.
+
+The release arm (v4wide, predictions 5-7) is unaffected: it was trained and is scored separately.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
