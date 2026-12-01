@@ -1,5 +1,11 @@
 # LeRealityNet
 
+> **Experiment branch: v5, hand-written physics plus a learned residual.** Not a reality model in
+> LeRealityNet's sense: its forces (gravity, bounce, friction, rolling, rails) are written by hand,
+> and the network only corrects them. It is kept here to see what that buys on a real conveyor. The
+> main line, where the network learns the forces itself, is on `main`. Start with
+> `lrn/residual.py` and "v5" in [docs/design.md](docs/design.md).
+
 **A minimal, reproducible testbed for reality models: learned physical prediction inside a persistent
 predict-observe-compare-correct loop, small enough to train, test and take apart on a laptop.**
 
@@ -344,7 +350,7 @@ point clouds, in a world that rotates, and on real recordings.
 - **Motion states** (`lrn/states.py`, `docs/results_states.md`): static, carried by the belt,
   moving on it (sliding or rolling) or airborne, read from the model's memory. Balanced accuracy is
   0.96, against 0.70 from the filter's state alone.
-- **The conveyor model, v5s** (`lrn/residual.py`, `checkpoints/v5/`, pre-registered in
+- **The experiment, v5s** (`lrn/residual.py`, `checkpoints/v5/`, pre-registered in
   [docs/design.md](docs/design.md)). World v1's sphere physics with the rails, its four numbers
   fitted to the rig, plus a learned residual acceleration and a correction of the start state, trained
   end to end on real tracks of balls and eggs. On a Movendi team's own conveyor benchmark (their
