@@ -1371,7 +1371,10 @@ What the numbers say:
   does not (8.83 against 8.11).
 - **Not the same size.** v5s has 262k parameters, Kartik's model 86k. On validation the wider
   residual alone did not help (2.66-2.71 at 1 s, against 2.69-2.71), so the gain is the correction,
-  but the test did not check that. A v5s at hidden 128 is the clean comparison.
+  but the test did not check that. Afterwards, on validation only (1 Dec): v5s at hidden 128 (82k
+  parameters, Kartik's size), seeds 0-2, 2.53-2.56 / 7.49-7.70 cm at 1 / 3 s, against 2.49-2.54 /
+  7.55-7.63 at hidden 256 and Kartik's 2.74 / 9.63. Size is not the gain. It is ready for the
+  second test (`out/models/v5s_h128_s*`), not shipped.
 - **Eggs** (beside, no prediction; [results_conveyor_release_eggs_test.md](results_conveyor_release_eggs_test.md),
   282 windows, only 6 segments): Kartik 5.17 / 16.27 cm at 1 / 3 s, the fitted simulator with the
   observed start 4.34 / 9.36, v5s 4.00-4.02 / 8.69-8.74; v5s against Kartik [-1.73, -0.71] at 1 s,
