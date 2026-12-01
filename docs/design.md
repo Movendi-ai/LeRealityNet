@@ -1302,6 +1302,27 @@ long-range model beside Kartik's. If 8 and 9 fail, the claim stays with our rig 
 simulator at 3 s). If 11 fails, the belt estimate is dropped from v5. When the servers are
 reachable, the takes of 24-25 Sep and October are a second test, pre-registered separately.
 
+**Addendum (30 Nov 2026, before the release's test split is scored): v5s, the anchor's state
+corrected.** v5 trained as registered (seeds 0-2, best epochs 25-49). On the release's validation
+split (balls, 914 windows; ADE at 0.5 / 1 / 3 s, cm): Kartik's model 1.57 / 2.74 / 9.63, the fitted
+simulator with the observed start 1.76 / 3.23 / 10.38, v5 1.51-1.53 / 2.71-2.72 / 8.22-8.28,
+v5_fixedbelt 1.51-1.54 / 2.69-2.71 / 7.76-7.83. At 1 s v5 ties Kartik's model. Validation-only
+variants (fixed belt, 2 seeds each): Kartik's 1 s loss, no better (2.63, 3.02 at 1 s); a residual
+twice as wide (hidden 256), 2.66-2.71; **a correction of the anchor's state** (the JEPA comparator
+corrects it; a bounded acceleration needs time to undo a wrong start velocity): from the encoded
+history, a shift of the start position (+-1 cm) and velocity (+-0.3 m/s), zero at the start of
+training. With it, 1.38-1.39 / 2.49-2.56 / 7.49-7.70, intervals against Kartik's model at 1 s
+[-0.43, -0.08] to [-0.36, +0.02], at 3 s all below zero. These were chosen on the validation split
+the runs also stop on, so the test decides.
+
+**v5s**: v5 with the start correction, the belt fixed at the training split's value, hidden 256
+(`python -m lrn.residual train --fixed-belt --start-corr --hidden 256`), seeds 0-2, trained fresh. It
+joins the single scoring of the release's test split.
+13. v5s beats Kartik's model at 1 s (every seed; interval below zero).
+14. v5s beats Kartik's model at 3 s (every seed; interval below zero).
+15. v5s beats v5 at 1 s (every seed).
+If 13 and 14 hold, v5s is the conveyor model in v5's place in the decision above.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under

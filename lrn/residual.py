@@ -130,9 +130,10 @@ class V5(nn.Module):
     """Physics (per object: mu, crr, e, rail offset) plus a bounded residual acceleration."""
 
     def __init__(self, phys: dict[int, dict], hidden: int = 128, fixed_belt: bool = False,
-                 residual: bool = True):
+                 residual: bool = True, start_corr: bool = False):
         super().__init__()
         self.fixed_belt, self.residual, self.hidden = fixed_belt, residual, hidden
+        self.start_corr = start_corr
         self.phys0 = {int(k): dict(v) for k, v in phys.items()}
         P = [self.phys0[k] for k in range(N_OBJ)]
         self.mu_raw = nn.Parameter(torch.tensor([_inv_softplus(p["mu"]) for p in P]))
@@ -145,6 +146,10 @@ class V5(nn.Module):
         self.res = nn.Sequential(nn.Linear(hidden + 8, hidden), nn.SiLU(), nn.Linear(hidden, 3))
         nn.init.zeros_(self.res[-1].weight)
         nn.init.zeros_(self.res[-1].bias)
+        if start_corr:          # the anchor's state corrected from the history: +-1 cm, +-0.3 m/s
+            self.start = nn.Linear(hidden, 6)
+            nn.init.zeros_(self.start.weight)
+            nn.init.zeros_(self.start.bias)
 
     def physics(self, obj):
         return (F.softplus(self.mu_raw)[obj], torch.exp(self.crr_log)[obj], torch.sigmoid(self.e_raw)[obj],
@@ -161,6 +166,13 @@ class V5(nn.Module):
         # the start: as RigPhysics (on the belt: at its radius, no vertical speed; inside the rails),
         # the path shifted back by that snap so it starts at the observation
         p_obs, v = w["p"], w["v"].clone()
+        ctx = None
+        if self.residual:
+            ctx = self.enc(torch.cat([w["hist"].flatten(1), F.one_hot(obj, N_OBJ).float(), w["belt"][:, None],
+                                      10 * r[:, None], (u / 0.2)[:, None]], -1))
+        if self.start_corr:
+            d = torch.tanh(self.start(ctx))
+            p_obs, v = p_obs + 0.01 * d[:, :3], v + 0.3 * d[:, 3:]
         on = (p_obs[:, 2] - r) < C.SUPPORTED
         lim = rw - r
         p = torch.stack([p_obs[:, 0], torch.maximum(torch.minimum(p_obs[:, 1], lim), -lim),
@@ -170,10 +182,6 @@ class V5(nn.Module):
         wx = torch.where(on, -v[:, 1] / r, torch.zeros_like(r))
         wy = torch.where(on, (v[:, 0] - u) / r, torch.zeros_like(r))
         p_start = p
-        ctx = None
-        if self.residual:
-            ctx = self.enc(torch.cat([w["hist"].flatten(1), F.one_hot(obj, N_OBJ).float(), w["belt"][:, None],
-                                      10 * r[:, None], (u / 0.2)[:, None]], -1))
         dts = sim.DT / SUBSTEPS
         out = []
         for k in range(steps):
@@ -227,7 +235,7 @@ class V5(nn.Module):
 
     def config(self) -> dict:
         return {"phys0": self.phys0, "hidden": self.hidden, "fixed_belt": self.fixed_belt,
-                "residual": self.residual}
+                "residual": self.residual, "start_corr": self.start_corr}
 
 
 def ade(fc: torch.Tensor, w: dict) -> tuple[torch.Tensor, torch.Tensor]:
@@ -249,9 +257,12 @@ def ade(fc: torch.Tensor, w: dict) -> tuple[torch.Tensor, torch.Tensor]:
     return out[0], out[1]
 
 
-def loss_fn(fc: torch.Tensor, w: dict) -> torch.Tensor:
-    """0.5 (ADE 1 s + ADE 3 s) per window where both are scored, else what is."""
+def loss_fn(fc: torch.Tensor, w: dict, horizons: str = "both") -> torch.Tensor:
+    """0.5 (ADE 1 s + ADE 3 s) per window where both are scored, else what is ("1s": ADE 1 s only,
+    Kartik's loss)."""
     a1, a3 = ade(fc, w)
+    if horizons == "1s":
+        return torch.nanmean(a1)
     both = torch.stack([a1, a3], 1)
     return torch.nanmean(both, 1).nanmean()
 
@@ -279,7 +290,8 @@ def fitted_physics(train: list[C.Track]) -> dict[int, dict]:
 
 
 def train(seed: int, fixed_belt: bool = False, epochs: int = 60, patience: int = 12, lr: float = 1e-3,
-          batch: int = 128, tag: str | None = None, threads: int = 4) -> dict:
+          batch: int = 128, tag: str | None = None, threads: int = 4, hidden: int = 128,
+          horizons: str = "both", start_corr: bool = False) -> dict:
     torch.manual_seed(seed)
     np.random.seed(seed)
     torch.set_num_threads(threads)
@@ -297,7 +309,7 @@ def train(seed: int, fixed_belt: bool = False, epochs: int = 60, patience: int =
     W, V = windows(tr_tracks, vb0), windows(va_tracks, vb0)
     n = len(W["r"])
     print(f"[{tag}] {n} training windows, {len(V['r'])} validation windows", flush=True)
-    model = V5(phys, fixed_belt=fixed_belt)
+    model = V5(phys, hidden, fixed_belt=fixed_belt, start_corr=start_corr)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=lr / 10)
 
@@ -324,7 +336,7 @@ def train(seed: int, fixed_belt: bool = False, epochs: int = 60, patience: int =
         losses = []
         for i in range(0, n, batch):
             wb = take(W, perm[i:i + batch])
-            loss = loss_fn(model(wb), wb)
+            loss = loss_fn(model(wb), wb, horizons)
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -354,7 +366,8 @@ def train(seed: int, fixed_belt: bool = False, epochs: int = 60, patience: int =
 def load(path) -> V5:
     ck = torch.load(path, map_location="cpu", weights_only=True)
     cfg = ck["config"]
-    m = V5({int(k): v for k, v in cfg["phys0"].items()}, cfg["hidden"], cfg["fixed_belt"], cfg["residual"])
+    m = V5({int(k): v for k, v in cfg["phys0"].items()}, cfg["hidden"], cfg["fixed_belt"], cfg["residual"],
+           cfg.get("start_corr", False))
     m.load_state_dict(ck["state"])
     m.eval()
     return m
@@ -380,9 +393,14 @@ def main() -> None:
     t.add_argument("--fixed-belt", action="store_true")
     t.add_argument("--epochs", type=int, default=60)
     t.add_argument("--threads", type=int, default=4)
+    t.add_argument("--hidden", type=int, default=128)
+    t.add_argument("--loss", default="both", choices=("both", "1s"))
+    t.add_argument("--tag")
+    t.add_argument("--start-corr", action="store_true")
     a = ap.parse_args()
     if a.cmd == "train":
-        train(a.seed, a.fixed_belt, a.epochs, threads=a.threads)
+        train(a.seed, a.fixed_belt, a.epochs, tag=a.tag, threads=a.threads, hidden=a.hidden, horizons=a.loss,
+              start_corr=a.start_corr)
 
 
 if __name__ == "__main__":
