@@ -479,10 +479,11 @@ class RigPhysics:
     parameters. State: the anchor's observation and the team's 4-observation velocity; a ball on the
     belt starts on it (height = radius, no vertical speed) rolling without slip relative to the belt.
     params: mu, crr, e (belt and rails), rail (m added to the day's channel half-width), vb (m/s, None:
-    the measured belt speed)."""
+    the measured belt speed). observed_start: the path is shifted by the snap (observed anchor minus
+    the simulator's start), so it starts at the observation (rig_physics_obs)."""
 
-    def __init__(self, params: dict, name: str = "rig_physics"):
-        self.params, self.name = params, name
+    def __init__(self, params: dict, name: str = "rig_physics", observed_start: bool = False):
+        self.params, self.name, self.observed_start = params, name, observed_start
 
     def forecast(self, tr: Track) -> np.ndarray:
         from . import sim
@@ -504,6 +505,7 @@ class RigPhysics:
         p[on, 2], v[on, 2] = tr.radius, 0.0
         lim = sc[:, S["rail_w"]] - tr.radius
         p[:, 1] = np.clip(p[:, 1], -lim, lim)
+        snap = tr.p[tr.anchors] - p if self.observed_start else np.zeros_like(p)
         w = np.zeros((n, 3))
         u = sc[:, S["vb"]]
         w[on, 0], w[on, 1] = -v[on, 1] / tr.radius, (v[on, 0] - u[on]) / tr.radius
@@ -514,10 +516,11 @@ class RigPhysics:
             for _ in range(sim.SUBSTEPS):
                 sim.step(p, v, sc, dts, w, yaw)
             out[:, k] = p
-        return out
+        return out + snap[:, None]
 
 
-def fit_rig(train: list[Track], n: int = 64, seed: int = 0) -> tuple[dict, dict]:
+def fit_rig(train: list[Track], n: int = 64, seed: int = 0,
+            observed_start: bool = False) -> tuple[dict, dict]:
     """The rig's physical parameters by random search on the training day (log-uniform where the
     range spans decades), scored by the mean of ADE at 1 s and 3 s; then a local refinement around
     the best. -> (best params, {"score_cm": ..., "tried": n})."""
@@ -534,7 +537,7 @@ def fit_rig(train: list[Track], n: int = 64, seed: int = 0) -> tuple[dict, dict]
                 "rail": float(c["rail"] + rng.normal(0, 0.005 * s))}
 
     def score(pr):
-        rows = run(RigPhysics(pr), train)
+        rows = run(RigPhysics(pr, observed_start=observed_start), train)
         return 0.5 * (mean_ade(rows, 1.0) + mean_ade(rows, 3.0)) * 100
 
     best, best_s = None, np.inf
@@ -692,12 +695,13 @@ def tuned_loop(net, name: str, key: str, grid, train: list[Track], shape: float,
 _FIT: dict = {}
 
 
-def rig_fit(train: list[Track]) -> dict:
-    """The rig's parameters fitted on the training day (once per run)."""
-    key = id(train)
+def rig_fit(train: list[Track], observed_start: bool = False) -> dict:
+    """The rig's parameters fitted on the training day (once per run and start rule)."""
+    key = (id(train), observed_start)
     if key not in _FIT:
-        pr, info = fit_rig(train)
-        print(f"rig fit on the training day: {pr} ({info['score_cm']:.2f} cm)", flush=True)
+        pr, info = fit_rig(train, observed_start=observed_start)
+        print(f"rig fit on the training day{' (observed start)' if observed_start else ''}: {pr} "
+              f"({info['score_cm']:.2f} cm)", flush=True)
         _FIT[key] = pr
     return _FIT[key]
 
@@ -720,6 +724,8 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(Kartik(KARTIK))
         elif n == "rig_physics":
             out.append(RigPhysics(rig_fit(train)))
+        elif n == "rig_physics_obs":                # the same simulator, its path starting at the observation
+            out.append(RigPhysics(rig_fit(train, True), "rig_physics_obs", observed_start=True))
         elif n.startswith("v4"):                 # v4_twin_s0, v4_anchored_s0: read the fitted rig
             net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
             out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])

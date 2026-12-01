@@ -1246,6 +1246,62 @@ By the rule above, the claim is not "the object": at 1 s the two tie. At 3 s the
 half Kartik's error on eggs, as on balls (6.12 against 7.31) but by more. As on balls, Kartik's model
 leads at 0.5 s.
 
+## v5, physics plus a residual: pre-registration (30 Nov 2026, before any v5 run and before the release's test split is scored)
+
+**Where Kartik's model gets its edge** (PhI_iMODE, branch `kartik`, `contact_switch/real/`). A
+hand-written simulator in torch (gravity, restitution and the Coulomb impulse at a bounce, the same
+friction law on the belt every frame, rolling resistance), with a residual: an MLP reads the last 16
+frames, the object and the belt flag, and adds a bounded acceleration (+-2 m/s^2) at every step. It
+is trained end to end through the simulator on about 4,000 real one-second windows, the loss being
+the benchmark's own error. Physics alone is 3.12 cm at 1 s on the JEPA comparison's 535 test
+windows; with the residual, 2.38. It starts at the observed position, has no rails in the published
+checkpoints, no memory, and one belt speed, 0.2 m/s x the run flag, for every take.
+
+**What we have that it lacks.** World v1's sphere physics with the rails, fitted to the rig (on our
+rig days it ties Kartik's model at 1 s and beats it at 3 s, balls and eggs, above). Started at the
+observation instead of snapped onto the belt and inside the rails (`rig_physics_obs`), it improves at
+short range: 16 Sep balls validation 1.17 -> 0.95 cm at 0.5 s, 2.13 -> 2.02 at 1 s (Kartik 1.18, 2.28).
+And the belt speed is not one number: per take, the median speed of a ball riding the belt ranges
+0.11-0.29 m/s on 23 Sep (day medians 0.18-0.195; part of the spread is the ball rolling on the belt).
+
+**v5** (`lrn.residual`, new): Kartik's recipe on our physics, on Kartik's own data.
+- Physics: a torch port of `RigPhysics` (sphere between rails: gravity, restitution, Coulomb friction
+  with spin toward the belt, rolling resistance), observed start, rolling spin when on the belt. Its
+  numbers per object (mu, crr, e, rail offset) start from `fit_rig` on the training split and are
+  trained with the rest.
+- Belt speed, per window and causal: the median x-speed of the track's own frames riding the belt
+  (the filters of `belt_speed`) up to the anchor, shrunk toward the training split's value with a
+  weight of 10 frames; 0 when the belt is stopped.
+- Residual: Kartik's form and size (16-frame history encoder, hidden 128, per-step acceleration
+  bounded +-2 m/s^2, last layer zero at the start, faded after the training horizon), with the belt
+  speed estimate as an extra input. About 80k parameters, against his 86k.
+- Data and training: the team's Sept 2 release, training split, balls and eggs (one-hot object);
+  loss 0.5 (ADE 1 s + ADE 3 s) per window, as `fit_rig`; Adam 1e-3, cosine, batch 128, up to 60
+  epochs, the best epoch on the release's validation split. Seeds 0-2.
+- Ablation `v5_fixedbelt`: the same, the belt speed fixed at the training split's value.
+
+**The release's test split is scored once, every arm together**, after v5 is trained: v4wide
+(predictions 5-7, second addendum), v5, v5_fixedbelt, Kartik's model, the fitted simulator with
+both starts, constant velocity. This defers the v4wide scoring; it is still scored once.
+
+**Predictions** (release test split, balls, 557 windows, 28 segments; every seed; intervals: segment
+bootstrap of the difference in mean ADE):
+8. v5 beats Kartik's model at 1 s (interval below zero).
+9. v5 beats Kartik's model at 3 s (interval below zero).
+10. v5 beats the fitted simulator with the observed start at 1 s: the residual adds.
+11. v5 beats v5_fixedbelt at 1 s on the moving-belt windows: the per-take belt speed helps.
+12. Over the moving-belt segments, the gain of v5 over Kartik's model at 1 s grows with the distance
+    of the segment's belt speed estimate from 0.2 m/s (Spearman correlation above zero; descriptive,
+    about 14 segments).
+Eggs (release test, 282 windows) are reported beside, without a prediction: Kartik's model sees them
+as the yellow ball.
+
+**Decision.** If 8 and 9 hold, v5 is the conveyor model (in checkpoints/v5/) and the result we bring
+to the team: same data, same size, same loss, our physics. If 9 holds and 8 fails, v5 ships as the
+long-range model beside Kartik's. If 8 and 9 fail, the claim stays with our rig days (the fitted
+simulator at 3 s). If 11 fails, the belt estimate is dropped from v5. When the servers are
+reachable, the takes of 24-25 Sep and October are a second test, pre-registered separately.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
