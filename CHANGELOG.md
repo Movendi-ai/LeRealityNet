@@ -11,6 +11,8 @@
   (23 Sep balls, ADE at 1 / 3 s): Kartik 2.16 / 7.31 cm, the fitted simulator 2.24 / 6.12, v4
   3.54-4.69 / 7.50-9.18, v4 fine-tuned on real tracks 2.22-2.94 / 6.42-7.20. The fine-tune helps
   every seed; only one seed ties Kartik. Table in `docs/results_conveyor_balls_test.md`.
+- **Eggs on the conveyor** (pre-registered): the fitted simulator ties Kartik's model at 1 s (3.64
+  against 4.13 cm, interval [-1.07, +0.02]) and halves its error at 3 s (6.10 against 11.58).
 - **Falls, not bounces** (open problem 3). In world v1, 83 % of the gate's "bounce" windows are bodies
   falling off the belt end; their error is the unknown gravity.
 - **Identify-and-keep gravity: a negative result** (`lrn.identify`, pre-registered in

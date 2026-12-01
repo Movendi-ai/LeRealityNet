@@ -56,4 +56,5 @@ Each experiment's setup and decision rule were written before it ran
   the simulated mix: [results_e6b.md](results_e6b.md).
 - E7, a twin that tumbles: [results_e7.md](results_e7.md).
 - v4, a twin of the conveyor, against Kartik's model on our rig days:
-  [results_conveyor_balls_test.md](results_conveyor_balls_test.md) (not promoted).
+  [results_conveyor_balls_test.md](results_conveyor_balls_test.md) (not promoted); eggs:
+  [results_conveyor_eggs_test.md](results_conveyor_eggs_test.md).

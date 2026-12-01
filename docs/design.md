@@ -1224,6 +1224,28 @@ If both hold, the fitted simulator is the conveyor reference for eggs and the ga
 is reported as a shape result (a contact law fitted to the object beats a learned residual given the
 wrong object). If 1 fails, the validation gap was the day, not the object.
 
+## Eggs on the conveyor: outcome (30 Nov 2026)
+
+**Prediction 1 fails by 0.02 cm at 1 s; 2 holds.** Table:
+[results_conveyor_eggs_test.md](results_conveyor_eggs_test.md) (23 Sep eggs, 34 tracks, 2,358
+windows, scored once).
+
+| | 0.5 s | 1 s | 2 s | 3 s |
+|---|---|---|---|---|
+| constant velocity | 2.72 | 5.50 | 11.90 | 19.72 |
+| Kalman constant velocity | 2.68 | 4.95 | 10.46 | 17.57 |
+| v3 | 3.58 | 5.62 | 10.63 | 17.06 |
+| Kartik | **2.36** | 4.13 | 7.69 | 11.58 |
+| fitted simulator | 2.73 | **3.64** | **4.95** | **6.10** |
+
+1. Fitted simulator against Kartik: [-1.07, +0.02] cm at 1 s, [-7.63, -3.77] at 3 s. **Fails** (the
+   1 s interval touches zero).
+2. Fitted simulator against v3: [-2.59, -1.44] at 1 s, [-13.24, -9.02] at 3 s. **Holds.**
+
+By the rule above, the claim is not "the object": at 1 s the two tie. At 3 s the fitted simulator has
+half Kartik's error on eggs, as on balls (6.12 against 7.31) but by more. As on balls, Kartik's model
+leads at 0.5 s.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
