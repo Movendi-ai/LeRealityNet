@@ -727,15 +727,6 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(RigPhysics(rig_fit(train)))
         elif n == "rig_physics_obs":                # the same simulator, its path starting at the observation
             out.append(RigPhysics(rig_fit(train, True), "rig_physics_obs", observed_start=True))
-        elif n.startswith("v5"):                 # v5_s0, v5_fixedbelt_s0 (lrn.residual; the team's release)
-            import json
-
-            from .residual import V5Predictor
-            d = OUT / "models"
-            if not (d / f"{n}.pt").exists():           # the shipped conveyor model, v5s (checkpoints/v5/)
-                d = CHECKPOINTS.parent / "v5"
-            info = json.loads((d / f"{n}.json").read_text())
-            out.append(V5Predictor(d / f"{n}.pt", info["belt_train"], n))
         elif n.startswith("v4"):                 # v4_twin_s0, v4_anchored_s0: read the fitted rig
             net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
             out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])
@@ -788,30 +779,7 @@ def release_verdicts(rep: dict, kart: str | None) -> dict:
     if kart and "rig_physics" in rows:
         ci = rows["rig_physics"]["ci"][kart]["ade1"]
         out["7 Kartik's model beats the fitted simulator at 1 s"] = ci[0] > 0
-    raw = rep.get("_raw", {})
-
-    def below(a, b, key="ade1", moving=None):           # the interval of a - b below zero
-        ra, rb = raw[a], raw[b]
-        if moving is not None:
-            ra = [r for r in ra if r["moving"] == moving]
-            rb = [r for r in rb if r["moving"] == moving]
-        return clip_bootstrap(rb, ra, key)[1] < 0
-
-    for arm, n1, n2 in (("v5", 8, 9), ("v5s", 13, 14)):
-        seeds = sorted(k for k in raw if k.startswith(f"{arm}_s"))
-        if kart and seeds:
-            out[f"{n1} {arm} beats Kartik's model at 1 s (every seed)"] = all(below(k, kart) for k in seeds)
-            out[f"{n2} {arm} beats Kartik's model at 3 s (every seed)"] = all(below(k, kart, "ade3")
-                                                                            for k in seeds)
-    v5 = sorted(k for k in raw if k.startswith("v5_s"))
-    if v5 and "rig_physics_obs" in raw:
-        out["10 v5 beats the fitted simulator (observed start) at 1 s (every seed)"] = all(
-            below(k, "rig_physics_obs") for k in v5)
-    if v5 and all(k.replace("v5_", "v5_fixedbelt_") in raw for k in v5):
-        out["11 v5 beats v5_fixedbelt at 1 s on the moving belt (every seed)"] = all(
-            below(k, k.replace("v5_", "v5_fixedbelt_"), moving=True) for k in v5)
-    if v5 and all(k.replace("v5_", "v5s_") in raw for k in v5):
-        out["15 v5s beats v5 at 1 s (every seed)"] = all(below(k.replace("v5_", "v5s_"), k) for k in v5)
+    # predictions 8-15 (v5, v5s) live on the branch experiment/v5-physics-residual
     return out
 
 

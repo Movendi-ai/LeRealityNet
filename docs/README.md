@@ -58,6 +58,7 @@ Each experiment's setup and decision rule were written before it ran
 - v4, a twin of the conveyor, against Kartik's model on our rig days:
   [results_conveyor_balls_test.md](results_conveyor_balls_test.md) (not promoted); eggs:
   [results_conveyor_eggs_test.md](results_conveyor_eggs_test.md).
-- v5s, the conveyor model, on the team's release (test split): balls
+- The team's release, test split (v4wide; v5, the experiment on branch
+  `experiment/v5-physics-residual`): balls
   [results_conveyor_release_balls_test.md](results_conveyor_release_balls_test.md), eggs
   [results_conveyor_release_eggs_test.md](results_conveyor_release_eggs_test.md).

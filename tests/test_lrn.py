@@ -1164,29 +1164,3 @@ def test_conveyor_benchmark_scores_like_the_team_and_the_twin_keeps_its_rig():
     r = ep.scene[:, sim.S["hz"]]
     assert (np.abs(ep.pos[:, :, 1]) < ep.scene[:, sim.S["rail_w"], None]).all()     # centre between the rails
     assert (ep.pos[:, :, 2] >= r[:, None] - 1e-4).all()
-
-
-def test_v5_physics_is_the_fitted_simulator_and_scores_like_the_benchmark():
-    """lrn.residual: with the residual off and the belt fixed, v5's torch physics is RigPhysics with
-    the observed start (to float precision), its ADE is the benchmark's, and the residual starts at
-    zero; the belt estimate is the prior until the track has ridden the belt."""
-    import torch
-
-    from lrn import conveyor as cv
-    from lrn import residual as rs
-    tk = cv.RigTake("rec-x", "balls", "20260922", 30.0, 200, True, 0.12, 0.05)
-    t = np.arange(150) / 30.0
-    rng = np.random.default_rng(0)
-    p = np.stack([0.15 * t - 0.4, 0.06 - 0.04 * t, 0.036 + 0.002 * rng.standard_normal(len(t))], 1)
-    tr = cv.Track(tk, t, p, 0.035, np.full(3, 0.035), True, 0.2, np.array([10, 30, 50]))
-    ph = {"mu": 0.3, "crr": 0.013, "e": 0.7, "rail": 0.004}
-    ref = cv.RigPhysics(ph, observed_start=True).forecast(tr)
-    w = rs.windows([tr], 0.2)
-    m = rs.V5({k: ph for k in range(rs.N_OBJ)}, fixed_belt=True)
-    with torch.no_grad():
-        out = m(w).numpy()                                        # the residual's last layer is zero
-    assert np.abs(out - ref).max() < 1e-4
-    a1, _ = rs.ade(torch.from_numpy(out), w)
-    rows = cv.score_track(tr, ref)
-    assert abs(float(a1.mean()) - np.mean([r["ade1"] for r in rows])) < 1e-5
-    assert abs(float(w["vb"][0]) - 0.2) < 1e-6                    # rolled at 0.15 m/s with |vy| > 3 cm/s

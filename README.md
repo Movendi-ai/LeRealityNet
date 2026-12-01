@@ -344,14 +344,11 @@ point clouds, in a world that rotates, and on real recordings.
 - **Motion states** (`lrn/states.py`, `docs/results_states.md`): static, carried by the belt,
   moving on it (sliding or rolling) or airborne, read from the model's memory. Balanced accuracy is
   0.96, against 0.70 from the filter's state alone.
-- **The conveyor model, v5s** (`lrn/residual.py`, `checkpoints/v5/`, pre-registered in
-  [docs/design.md](docs/design.md)). World v1's sphere physics with the rails, its four numbers
-  fitted to the rig, plus a learned residual acceleration and a correction of the start state, trained
-  end to end on real tracks of balls and eggs. On a Movendi team's own conveyor benchmark (their
-  release's test split, balls, 557 windows), it beats their best model, a simulator with a learned
-  residual, at every horizon: 2.24-2.25 cm against 2.50 at 1 s, 5.26-5.44 against 8.11 at 3 s
-  ([docs/results_conveyor_release_balls_test.md](docs/results_conveyor_release_balls_test.md)). The
-  data is the team's and is not shipped.
+- **An experiment outside the principle: v5** (branch `experiment/v5-physics-residual`). Hand-written
+  sphere physics with a few fitted numbers, plus a small learned correction, trained on real conveyor
+  tracks. It is not a reality model in our sense (the forces are written, not learned), so it is kept
+  apart, to see what it buys. On a Movendi team's own conveyor benchmark it beats their best model
+  at 1 and 3 s ([docs/design.md](docs/design.md), "The team's release: outcome").
 
 ```bash
 python -m lrn.cloud --save out/cloud.rrd          # a rendered scene: points by source, truth, detections

@@ -13,12 +13,11 @@
   every seed; only one seed ties Kartik. Table in `docs/results_conveyor_balls_test.md`.
 - **Eggs on the conveyor** (pre-registered): the fitted simulator ties Kartik's model at 1 s (3.64
   against 4.13 cm, interval [-1.07, +0.02]) and halves its error at 3 s (6.10 against 11.58).
-- **v5s, the conveyor model** (`lrn.residual`, `checkpoints/v5/`; pre-registered in `docs/design.md`).
-  The fitted sphere physics in torch, a residual acceleration of Kartik's form and a correction of
-  the start state, trained end to end on the team's Sept 2 release. On its test split (balls, ADE at
-  1 / 3 s): Kartik 2.50 / 8.11 cm, v5s 2.24-2.25 / 5.26-5.44, intervals below zero every seed. Eggs:
-  4.00-4.02 / 8.69-8.74 against 5.17 / 16.27. v4wide (v4 on the release's rails) ties Kartik at 1 s;
-  a per-window belt speed does not help (dropped).
+- **v5, an experiment on its own branch** (`experiment/v5-physics-residual`): hand-written sphere
+  physics plus a learned residual and a start-state correction, trained on the team's Sept 2 release.
+  On its test split (balls, ADE at 1 / 3 s) v5s scores 2.24-2.25 / 5.26-5.44 cm against Kartik's
+  2.50 / 8.11. Kept off `main`: its forces are written by hand, not learned. v4wide (v4 on the
+  release's rails) ties Kartik at 1 s and beats him at 3 s.
 - **`rig_physics_obs`**: the fitted simulator started at the observation, not snapped onto the belt.
 - **Falls, not bounces** (open problem 3). In world v1, 83 % of the gate's "bounce" windows are bodies
   falling off the belt end; their error is the unknown gravity.

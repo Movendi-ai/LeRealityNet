@@ -1325,8 +1325,8 @@ If 13 and 14 hold, v5s is the conveyor model in v5's place in the decision above
 
 ## The team's release: outcome (1 Dec 2026)
 
-**v5s is the conveyor model.** Predictions 13 and 14 hold: on the team's own benchmark, the release's
-test split, v5s beats Kartik's model at 1 s and at 3 s, every seed. It is in `checkpoints/v5/`
+**v5s wins, and moves to its own branch** (decision below). Predictions 13 and 14 hold: on the team's own benchmark, the release's
+test split, v5s beats Kartik's model at 1 s and at 3 s, every seed. It is in checkpoints/v5/ (on the branch)
 (`v5s_s0-2`). Scored once, every arm together, as registered. Table:
 [results_conveyor_release_balls_test.md](results_conveyor_release_balls_test.md) (balls, 557
 windows; 17 of the split's 28 segments are long enough for a window).
@@ -1381,6 +1381,15 @@ What the numbers say:
   [-12.26, -5.17] at 3 s (seed 0). Kartik's model sees an egg as the yellow ball.
 - **Kartik's numbers are ours, not his.** We run his published checkpoint on the release's windows;
   it reproduces his published test rows within 0.1 cm (second addendum, above).
+
+**Decision (1 Dec 2026, after the outcome): v5 leaves `main`.** A reality model here learns the
+forces itself; v5 writes them by hand (gravity, bounce, friction, rolling, rails) and learns only a
+correction. It breaks the project's principle, whatever it scores. v5 and v5s, their code
+(lrn/residual.py), checkpoints and test live on the branch `experiment/v5-physics-residual`, shown
+as an experiment: what hand-written physics buys on a real conveyor. The record above stays. What
+`main` takes from it: the learned twin (v4wide) is level with Kartik's model at 1 s and better at
+3 s on the team's benchmark; the gap left at 1 s is the start state, which a learned model can
+correct too.
 
 ## Next
 
