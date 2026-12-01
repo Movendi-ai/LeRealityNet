@@ -291,15 +291,24 @@ def fitted_physics(train: list[C.Track]) -> dict[int, dict]:
 
 def train(seed: int, fixed_belt: bool = False, epochs: int = 60, patience: int = 12, lr: float = 1e-3,
           batch: int = 128, tag: str | None = None, threads: int = 4, hidden: int = 128,
-          horizons: str = "both", start_corr: bool = False) -> dict:
+          horizons: str = "both", start_corr: bool = False, source: str = "release",
+          init: str | None = None) -> dict:
+    """source "release": the team's Sept 2 release (train / validation splits); "ours": our balls'
+    training day (22 Sep) and validation day (16 Sep). init: a trained v5 to start from (its
+    configuration replaces the arguments)."""
     torch.manual_seed(seed)
     np.random.seed(seed)
     torch.set_num_threads(threads)
     tag = tag or f"v5{'_fixedbelt' if fixed_belt else ''}_s{seed}"
     path = C.OUT / "models" / f"{tag}.pt"
-    tr_tracks, vb0 = release_tracks("train")
-    va_tracks, _ = release_tracks("val", vb0)
-    phys_file = C.OUT / "models" / "v5_physics0.json"
+    if source == "ours":
+        tk = C.load("balls", "train")
+        dz, vb0 = C.rest_height(tk), C.belt_speed(tk)
+        tr_tracks, va_tracks = C.tracks(tk, dz, vb0), C.tracks(C.load("balls", "val"), dz, vb0)
+    else:
+        tr_tracks, vb0 = release_tracks("train")
+        va_tracks, _ = release_tracks("val", vb0)
+    phys_file = C.OUT / "models" / f"v5_physics0{'_ours' if source == 'ours' else ''}.json"
     if phys_file.exists():
         phys = {int(k): v for k, v in json.loads(phys_file.read_text()).items()}
     else:
@@ -309,7 +318,8 @@ def train(seed: int, fixed_belt: bool = False, epochs: int = 60, patience: int =
     W, V = windows(tr_tracks, vb0), windows(va_tracks, vb0)
     n = len(W["r"])
     print(f"[{tag}] {n} training windows, {len(V['r'])} validation windows", flush=True)
-    model = V5(phys, hidden, fixed_belt=fixed_belt, start_corr=start_corr)
+    model = V5(phys, hidden, fixed_belt=fixed_belt, start_corr=start_corr) if init is None else \
+        load(C.OUT / "models" / f"{init}.pt").train()
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=lr / 10)
 
@@ -397,10 +407,13 @@ def main() -> None:
     t.add_argument("--loss", default="both", choices=("both", "1s"))
     t.add_argument("--tag")
     t.add_argument("--start-corr", action="store_true")
+    t.add_argument("--source", default="release", choices=("release", "ours"))
+    t.add_argument("--init")
+    t.add_argument("--lr", type=float, default=1e-3)
     a = ap.parse_args()
     if a.cmd == "train":
         train(a.seed, a.fixed_belt, a.epochs, tag=a.tag, threads=a.threads, hidden=a.hidden, horizons=a.loss,
-              start_corr=a.start_corr)
+              start_corr=a.start_corr, source=a.source, init=a.init, lr=a.lr)
 
 
 if __name__ == "__main__":
