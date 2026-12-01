@@ -1430,6 +1430,15 @@ head, registered separately.
 data caveat noted) and our claim on the team's benchmark, marked "second look" until the new takes
 confirm it. If 16 fails, the start correction is dropped from main. 18 and 19 are reported either way.
 
+**Addendum (1 Dec 2026, before the test is scored): validation.** Trained as registered (14-15 min a
+seed; best epochs 32, 44, 33). On the release's validation split (balls, 914 windows; ADE at 0.5 / 1
+/ 3 s, cm): Kartik's model 1.57 / 2.74 / 9.63, v4wide anchored 1.52-1.62 / 2.78-2.98 / 9.03-9.82,
+v4wide_start 1.50-1.52 / 2.67-2.68 / 8.52-8.69. The correction helps every seed, most at 3 s, but
+less than it helped v5 (v5s 2.49-2.54 at 1 s). Against v4wide anchored at 1 s: [-0.37, +0.06],
+[-0.53, -0.08], [-0.21, +0.05]; against Kartik's model at 1 s: [-0.25, +0.13], [-0.30, +0.14],
+[-0.21, +0.08]; at 3 s, all below zero. Read as a dry run, 16, 17 and 19 would fail and 18 hold.
+Nothing is changed: the test is scored as registered.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
