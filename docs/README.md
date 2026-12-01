@@ -62,3 +62,4 @@ Each experiment's setup and decision rule were written before it ran
   `experiment/v5-physics-residual`): balls
   [results_conveyor_release_balls_test.md](results_conveyor_release_balls_test.md), eggs
   [results_conveyor_release_eggs_test.md](results_conveyor_release_eggs_test.md).
+- v4wide with a learned start (not promoted): [results_conveyor_release_balls_test_start.md](results_conveyor_release_balls_test_start.md).

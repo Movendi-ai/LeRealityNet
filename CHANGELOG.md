@@ -18,6 +18,11 @@
   On its test split (balls, ADE at 1 / 3 s) v5s scores 2.24-2.25 / 5.26-5.44 cm against Kartik's
   2.50 / 8.11. Kept off `main`: its forces are written by hand, not learned. v4wide (v4 on the
   release's rails) ties Kartik at 1 s and beats him at 3 s.
+- **v4wide with a learned start: a negative result** (`lrn.start`, pre-registered in `docs/design.md`).
+  A head that corrects the loop's start position and velocity, trained through the 3 s rollout,
+  the learned forces frozen. Release test (balls, 1 / 3 s): 2.38-2.46 / 5.51-5.70 cm against
+  v4wide anchored's 2.46-2.74 / 5.53-6.19 and Kartik's 2.50 / 8.11. Every seed moves the right way,
+  but the gain is clear on one seed of three; all four predictions fail, and it does not ship.
 - **`rig_physics_obs`**: the fitted simulator started at the observation, not snapped onto the belt.
 - **Falls, not bounces** (open problem 3). In world v1, 83 % of the gate's "bounce" windows are bodies
   falling off the belt end; their error is the unknown gravity.

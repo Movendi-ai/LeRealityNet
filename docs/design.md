@@ -1439,6 +1439,44 @@ less than it helped v5 (v5s 2.49-2.54 at 1 s). Against v4wide anchored at 1 s: [
 [-0.21, +0.08]; at 3 s, all below zero. Read as a dry run, 16, 17 and 19 would fail and 18 hold.
 Nothing is changed: the test is scored as registered.
 
+## v4wide with a learned start: outcome (1 Dec 2026)
+
+**All four predictions fail; the start correction is dropped from main.** The release's test split
+(balls, 557 windows), scored once: [results_conveyor_release_balls_test_start.md](results_conveyor_release_balls_test_start.md).
+
+| | 0.5 s | 1 s | 2 s | 3 s |
+|---|---|---|---|---|
+| constant velocity | 3.04 | 5.94 | 14.08 | 23.92 |
+| Kartik | 1.62 | 2.50 | 4.80 | 8.11 |
+| fitted simulator | 1.91 | 3.23 | 5.95 | 8.83 |
+| v4wide anchored | 1.51-1.65 | 2.46-2.74 | 4.21-4.56 | 5.53-6.19 |
+| v4wide_start | 1.47-1.54 | 2.38-2.46 | 4.06-4.14 | 5.51-5.70 |
+| v5s (the experiment, for reference) | 1.34-1.35 | 2.24-2.25 | 3.78-3.87 | 5.26-5.44 |
+
+16. v4wide_start beats v4wide anchored at 1 s: [-0.37, +0.11], [-0.59, -0.11], [-0.35, +0.12].
+    **Fails** (one seed of three).
+17. v4wide_start beats Kartik at 1 s: [-0.23, +0.23], [-0.34, +0.33], [-0.41, +0.24]. **Fails**: a tie.
+18. v4wide_start beats Kartik at 3 s: [-4.05, -0.14], [-4.42, -0.09], [-4.50, +0.11]. **Fails**, by
+    seed 2.
+19. Within 5 % of v5s at 1 s (at most 2.36 cm): 2.38-2.46. **Fails.**
+
+What the numbers say:
+- **The correction moves every seed the right way, but not far.** 1 s: 2.46-2.74 -> 2.38-2.46; it
+  also makes the seeds agree (seed 1 gains most, 2.74 -> 2.43). In v5 the same head gained 0.11-0.14 cm
+  at 1 s, intervals at or below zero on every seed; here 0.08-0.31 cm, two intervals across zero.
+- **Why less here.** v5 started from the last observation with a least-squares velocity, a crude
+  start a correction can improve. v4wide starts from its Kalman filter, which already weighs the
+  recent observations against its own forecast; part of what the head could learn, the filter
+  already does.
+- **What remains of the gap to v5s** (0.14-0.22 cm at 1 s, 0.2-0.4 cm at 3 s) is the dynamics, not
+  the start: v4wide's learned forces on a rig it saw only through 4,300 real windows, against
+  hand-written ones fitted to it.
+
+**Decision, as registered.** 16 fails: the start correction is not part of main's model. lrn.start
+stays as the record of this negative result (as `lrn.identify`); no checkpoint is shipped. Main's
+claim on the team's benchmark stays v4wide anchored's, registered and scored once (predictions 5-7):
+level with Kartik's model at 1 s, better at 3 s.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
