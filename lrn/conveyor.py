@@ -726,6 +726,12 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(RigPhysics(rig_fit(train)))
         elif n == "rig_physics_obs":                # the same simulator, its path starting at the observation
             out.append(RigPhysics(rig_fit(train, True), "rig_physics_obs", observed_start=True))
+        elif n.startswith("v5"):                 # v5_s0, v5_fixedbelt_s0 (lrn.residual; the team's release)
+            import json
+
+            from .residual import V5Predictor
+            info = json.loads((OUT / "models" / f"{n}.json").read_text())
+            out.append(V5Predictor(OUT / "models" / f"{n}.pt", info["belt_train"], n))
         elif n.startswith("v4"):                 # v4_twin_s0, v4_anchored_s0: read the fitted rig
             net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
             out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])
