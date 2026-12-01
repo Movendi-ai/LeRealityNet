@@ -1323,6 +1323,62 @@ joins the single scoring of the release's test split.
 15. v5s beats v5 at 1 s (every seed).
 If 13 and 14 hold, v5s is the conveyor model in v5's place in the decision above.
 
+## The team's release: outcome (1 Dec 2026)
+
+**v5s is the conveyor model.** Predictions 13 and 14 hold: on the team's own benchmark, the release's
+test split, v5s beats Kartik's model at 1 s and at 3 s, every seed. It is in `checkpoints/v5/`
+(`v5s_s0-2`). Scored once, every arm together, as registered. Table:
+[results_conveyor_release_balls_test.md](results_conveyor_release_balls_test.md) (balls, 557
+windows; 17 of the split's 28 segments are long enough for a window).
+
+| | 0.5 s | 1 s | 2 s | 3 s |
+|---|---|---|---|---|
+| constant velocity | 3.04 | 5.94 | 14.08 | 23.92 |
+| Kartik | 1.62 | 2.50 | 4.80 | 8.11 |
+| fitted simulator | 1.91 | 3.23 | 5.95 | 8.83 |
+| fitted simulator, observed start | 1.85 | 3.19 | 5.94 | 8.83 |
+| v4wide (seeds 0-2) | 1.77-1.89 | 2.84-2.98 | 4.68-4.85 | 6.46-6.67 |
+| v4wide anchored | 1.51-1.65 | 2.46-2.74 | 4.21-4.56 | 5.53-6.19 |
+| v5 | 1.50-1.53 | 2.36-2.38 | 4.02-4.20 | 5.78-6.03 |
+| v5_fixedbelt | 1.51-1.53 | 2.36-2.38 | 3.90-4.09 | 5.48-5.76 |
+| **v5s** | **1.34-1.35** | **2.24-2.25** | **3.78-3.87** | **5.26-5.44** |
+
+Intervals are of the difference in mean ADE, segments resampled, per seed.
+5. v4wide anchored beats Kartik at 1 s: [-0.26, +0.48], [-0.14, +0.75], [-0.37, +0.48]. **Fails.**
+6. v4wide anchored within 10 % of Kartik at 3 s: 5.53-6.19 against 8.11, better. **Holds.**
+7. Kartik beats the fitted simulator at 1 s: [-1.16, -0.31]. **Holds.**
+8. v5 beats Kartik at 1 s: [-0.26, +0.01], [-0.27, +0.01], [-0.25, +0.06]. **Fails**, just.
+9. v5 beats Kartik at 3 s: [-3.71, -1.07], [-3.54, -0.94], [-3.32, -0.90]. **Holds.**
+10. v5 beats the fitted simulator (observed start) at 1 s: [-1.23, -0.38] to [-1.26, -0.30]. **Holds.**
+11. v5 beats v5_fixedbelt at 1 s, moving belt: [-0.00, +0.09], [-0.03, +0.08], [-0.01, +0.09]. **Fails.**
+12. Gain over Kartik against the belt estimate's distance from 0.2 m/s: Spearman -0.60 over the 9
+    moving segments with windows; the estimates are all within 2.6 cm/s of 0.2 m/s. Not as predicted;
+    on this release the belt barely varies, so there is little to find.
+13. v5s beats Kartik at 1 s: [-0.42, -0.07], [-0.41, -0.05], [-0.40, -0.06]. **Holds.**
+14. v5s beats Kartik at 3 s: [-4.20, -0.67], [-4.45, -1.03], [-4.36, -0.79]. **Holds.**
+15. v5s beats v5 at 1 s: [-0.23, -0.01], [-0.20, +0.00], [-0.20, -0.07]. **Fails** (seed 1 touches zero).
+
+**Decisions, as registered.** v5s takes v5's place as the conveyor model. 11 fails, so the belt
+estimate is dropped: v5s already uses one belt speed. The v4 line stops here: v4wide anchored is
+level with Kartik at 1 s and better at 3 s, but v5s beats it at both and trains in under an hour on a laptop CPU (v4wide: hours).
+
+What the numbers say:
+- **The start correction is the gain at short range.** v5 ties Kartik at 1 s; with the correction,
+  0.5 s drops 1.51 -> 1.34 and 1 s 2.37 -> 2.24. Kartik's model starts at the observed position and
+  velocity; so did v5. A bounded acceleration cannot undo a wrong start velocity fast enough.
+- **Our physics plus training is the gain at long range.** Every trained arm on the fitted rig
+  (v4wide, v5, v5s) beats Kartik at 3 s by 1.4-2.9 cm (v5s: 33-35 %); the fitted simulator alone
+  does not (8.83 against 8.11).
+- **Not the same size.** v5s has 262k parameters, Kartik's model 86k. On validation the wider
+  residual alone did not help (2.66-2.71 at 1 s, against 2.69-2.71), so the gain is the correction,
+  but the test did not check that. A v5s at hidden 128 is the clean comparison.
+- **Eggs** (beside, no prediction; [results_conveyor_release_eggs_test.md](results_conveyor_release_eggs_test.md),
+  282 windows, only 6 segments): Kartik 5.17 / 16.27 cm at 1 / 3 s, the fitted simulator with the
+  observed start 4.34 / 9.36, v5s 4.00-4.02 / 8.69-8.74; v5s against Kartik [-1.73, -0.71] at 1 s,
+  [-12.26, -5.17] at 3 s (seed 0). Kartik's model sees an egg as the yellow ball.
+- **Kartik's numbers are ours, not his.** We run his published checkpoint on the release's windows;
+  it reproduces his published test rows within 0.1 cm (second addendum, above).
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under

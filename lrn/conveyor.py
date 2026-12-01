@@ -731,8 +731,11 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             import json
 
             from .residual import V5Predictor
-            info = json.loads((OUT / "models" / f"{n}.json").read_text())
-            out.append(V5Predictor(OUT / "models" / f"{n}.pt", info["belt_train"], n))
+            d = OUT / "models"
+            if not (d / f"{n}.pt").exists():           # the shipped conveyor model, v5s (checkpoints/v5/)
+                d = CHECKPOINTS.parent / "v5"
+            info = json.loads((d / f"{n}.json").read_text())
+            out.append(V5Predictor(d / f"{n}.pt", info["belt_train"], n))
         elif n.startswith("v4"):                 # v4_twin_s0, v4_anchored_s0: read the fitted rig
             net = load(OUT / "models" / f"{n}.pt", torch.device("cpu"))
             out.append(tuned_loop(net, n, "q_scale", Q_SCALE_GRID, train, shape, rig_fit(train))[0])
@@ -751,8 +754,8 @@ def verdicts(rep: dict) -> dict:
     rows = rep["rows"]
     kart = next((k for k in rows if k.startswith("kartik")), None)
     out = {}
-    if rep.get("source") == "release":
-        return release_verdicts(rep, kart)
+    if rep.get("source") == "release":                   # predicted for the balls only; eggs reported beside
+        return release_verdicts(rep, kart) if rep.get("object") == "balls" else {}
     v4 = [k for k in rows if k.startswith("v4_twin")]
     if kart and "rig_physics" in rows:
         ci = rows["rig_physics"]["ci"].get(kart, {})
