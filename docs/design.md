@@ -1199,6 +1199,31 @@ What the numbers say:
 
 The release arm (v4wide, predictions 5-7) is unaffected: it was trained and is scored separately.
 
+## Eggs on the conveyor: pre-registration (30 Nov 2026, before the eggs' test day is scored)
+
+The conveyor benchmark's eggs (train 16 Sep, validate 17 Sep, test 23 Sep) have not been scored on
+their test day. Kartik's model has no egg in its schema (it is given the yellow ball, as the team
+does); the fitted simulator treats an egg as a sphere of the egg's mean semi-axis, its four numbers
+fitted on 16 Sep (mu 0.39, rolling resistance 0.060, restitution 0.87, rails -6.8 mm). v4 is balls
+only and does not run.
+
+Validation (17 Sep eggs; ADE, mean over windows, cm):
+
+| | 0.5 s | 1 s | 2 s | 3 s |
+|---|---|---|---|---|
+| constant velocity | 3.48 | 7.26 | 16.14 | 26.18 |
+| Kalman constant velocity | 3.57 | 6.82 | 14.58 | 23.49 |
+| v3 | 4.05 | 6.59 | 11.95 | 16.99 |
+| Kartik | 3.02 | 5.82 | 11.85 | 19.06 |
+| fitted simulator | **2.32** | **3.84** | **6.39** | **8.64** |
+
+**Predictions** (23 Sep eggs, scored once, intervals: take bootstrap of the difference in mean ADE):
+1. The fitted simulator beats Kartik's model at 1 s and at 3 s (intervals below zero).
+2. The fitted simulator beats v3 at 1 s and at 3 s (intervals below zero).
+If both hold, the fitted simulator is the conveyor reference for eggs and the gap to Kartik's model
+is reported as a shape result (a contact law fitted to the object beats a learned residual given the
+wrong object). If 1 fails, the validation gap was the day, not the object.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
