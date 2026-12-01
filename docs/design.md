@@ -1477,6 +1477,47 @@ stays as the record of this negative result (as `lrn.identify`); no checkpoint i
 claim on the team's benchmark stays v4wide anchored's, registered and scored once (predictions 5-7):
 level with Kartik's model at 1 s, better at 3 s.
 
+## v4wide fine-tuned end to end: pre-registration (1 Dec 2026, before any run)
+
+**Why.** With a learned start, v4wide still trails v5s by 0.14-0.22 cm at 1 s: the gap is the
+dynamics. v4wide's forces were learned in the twin, then anchored on real tracks with the loop's own
+one-step loss (`finetune_v4`). They were never trained on what the benchmark asks: where the body is
+up to 3 s later with no observations. v5's residual was. So: train all of v4wide's weights on that.
+Nothing is written by hand; the forces stay learned.
+
+**v4wide_e2e** (`lrn.start`, extended): v4wide anchored (seeds 0-2), every weight trained, its loop
+noise the one the benchmark chose on the training split (as v4wide_start).
+- Loss: 0.5 (ADE 1 s + ADE 3 s) per window through the 3 s rollout, as v4wide_start. Gradients flow
+  through the rollout only; the loop's state at each anchor is rebuilt with the current weights at
+  the start of every epoch (6 s), with no gradient through the filtering before the anchor.
+- Adam 1e-4 (the anchored fine-tune's rate: the weights start from a trained model), cosine, batch
+  128, up to 60 epochs, patience 12, the best epoch on the validation split. No start head.
+- Release: the release's training split (balls), validation split for early stopping.
+- **v4_e2e**, the same recipe on our rig: v4 anchored (seeds 0-2) on our 22 Sep balls, validation
+  16 Sep. This is the arm the clean test can score.
+- Validation numbers of both are reported in an addendum before any test is scored.
+
+**Tests.**
+- The release's test split (balls, 557 windows), scored once. A fourth look at it, after v5, v4wide
+  and v4wide_start: it can reject, it confirms weakly.
+- The clean test: our new takes (24-25 Sep, October; balls), when the servers are reachable, scored
+  once with v4_e2e, v4 anchored, Kartik's model and the fitted simulator.
+
+**Predictions** (every seed; intervals: segment bootstrap of the difference in mean ADE):
+On the release's test split:
+20. v4wide_e2e beats v4wide anchored at 1 s (interval below zero).
+21. v4wide_e2e beats Kartik's model at 1 s (interval below zero).
+22. v4wide_e2e beats Kartik's model at 3 s (interval below zero).
+On the new takes:
+23. v4_e2e beats v4 anchored at 1 s (interval below zero).
+24. v4_e2e beats Kartik's model at 1 s (interval below zero).
+25. v4_e2e beats Kartik's model at 3 s (interval below zero).
+
+**Decision.** If 20 and 21 hold, v4wide_e2e is main's conveyor model on the release, marked "fourth
+look" until 23-25 are scored. If 20 fails, the end-to-end fine-tune is dropped from main (the new
+takes are still scored with v4_e2e, to settle it on a clean test). If 23 and 24 hold on the new
+takes, v4_e2e is main's conveyor model for our rig, in `checkpoints/`.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
