@@ -1518,6 +1518,24 @@ look" until 23-25 are scored. If 20 fails, the end-to-end fine-tune is dropped f
 takes are still scored with v4_e2e, to settle it on a clean test). If 23 and 24 hold on the new
 takes, v4_e2e is main's conveyor model for our rig, in `checkpoints/`.
 
+**Addendum (1 Dec 2026, before any test is scored): validation.** Trained as registered (release
+14-27 min a seed, our rig 6-9 min). The best epoch includes the start (epoch -1, no change), as the
+code had it before the runs: release seed 0 never beat its start in 12 epochs, so v4wide_e2e_s0 *is*
+v4wide_anchored_s0, and prediction 20 (every seed) cannot hold on the test. ADE at 0.5 / 1 / 3 s, cm:
+
+| | release validation (914 windows) | our 16 Sep (validation) |
+|---|---|---|
+| Kartik | 1.57 / 2.74 / 9.63 | 1.18 / 2.28 / 7.67 |
+| fitted simulator | 1.81 / 3.25 / 10.36 | 1.17 / 2.13 / 6.53 |
+| anchored (v4wide / v4) | 1.52-1.62 / 2.78-2.98 / 9.03-9.82 | 1.29-1.50 / 2.37-2.64 / 6.32-7.64 |
+| e2e (v4wide / v4) | 1.49-1.61 / 2.72-2.84 / 8.19-9.03 | 1.22-1.33 / 2.12-2.32 / 6.18-6.59 |
+
+Against Kartik's model: release, 1 s [-0.03, +0.22], [-0.23, +0.42], [-0.27, +0.25], 3 s
+[-1.29, +0.15], [-2.34, -0.40], [-2.71, -0.27]; our rig, 1 s [-0.21, +0.08], [-0.33, -0.00],
+[-0.20, +0.25], 3 s all below zero. Read as a dry run: 20, 21 and 22 would fail; on the new takes
+23 and 25 would hold and 24 fail. On our rig the fine-tune does most: every seed gains 0.14-0.32 cm
+at 1 s and reaches the fitted simulator (2.13). Nothing is changed: the tests are scored as registered.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under

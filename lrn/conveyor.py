@@ -823,6 +823,14 @@ def release_verdicts(rep: dict, kart: str | None) -> dict:
     if start:
         out["19 v4wide_start within 5 % of v5s at 1 s or better (every seed, at most 2.36 cm)"] = all(
             rows[k]["all"]["1s"]["ade_mean"] <= 2.36 for k in start)
+    e2e = sorted(k for k in raw if k.startswith("v4wide_e2e_s"))
+    if e2e and all(k.replace("e2e", "anchored") in raw for k in e2e):
+        out["20 v4wide_e2e beats v4wide anchored at 1 s (every seed)"] = all(
+            below(k, k.replace("e2e", "anchored")) for k in e2e)
+    if e2e and kart:
+        out["21 v4wide_e2e beats Kartik's model at 1 s (every seed)"] = all(below(k, kart) for k in e2e)
+        out["22 v4wide_e2e beats Kartik's model at 3 s (every seed)"] = all(below(k, kart, "ade3")
+                                                                           for k in e2e)
     return out
 
 
