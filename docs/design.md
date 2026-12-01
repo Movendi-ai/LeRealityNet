@@ -1536,6 +1536,41 @@ Against Kartik's model: release, 1 s [-0.03, +0.22], [-0.23, +0.42], [-0.27, +0.
 23 and 25 would hold and 24 fail. On our rig the fine-tune does most: every seed gains 0.14-0.32 cm
 at 1 s and reaches the fitted simulator (2.13). Nothing is changed: the tests are scored as registered.
 
+## v4wide fine-tuned end to end: outcome on the release (1 Dec 2026)
+
+**20, 21 and 22 fail; on the release, the end-to-end fine-tune is dropped from main.** The release's
+test split (balls, 557 windows), scored once, a fourth look:
+[results_conveyor_release_balls_test_e2e.md](results_conveyor_release_balls_test_e2e.md). 23-25
+wait for the new takes.
+
+| | 0.5 s | 1 s | 2 s | 3 s |
+|---|---|---|---|---|
+| Kartik | 1.62 | 2.50 | 4.80 | 8.11 |
+| fitted simulator | 1.91 | 3.23 | 5.95 | 8.83 |
+| v4wide anchored | 1.51-1.65 | 2.46-2.74 | 4.21-4.56 | 5.53-6.19 |
+| v4wide_e2e, seed 0 (= anchored) | 1.58 | 2.54 | 4.24 | 5.71 |
+| v4wide_e2e, seeds 1-2 | 1.44-1.54 | 2.37-2.46 | 3.89-3.90 | 4.90-5.22 |
+| v5s (the experiment, for reference) | 1.34-1.35 | 2.24-2.25 | 3.78-3.87 | 5.26-5.44 |
+
+20. v4wide_e2e beats v4wide anchored at 1 s: seed 0 identical, [-0.50, -0.02], [-0.26, +0.10].
+    **Fails.**
+21. Beats Kartik at 1 s: [-0.26, +0.48], [-0.42, +0.58], [-0.47, +0.41]. **Fails**: a tie.
+22. Beats Kartik at 3 s: [-4.23, +0.21], [-5.31, -0.32], [-4.87, +0.24]. **Fails** (seeds 0, 2).
+
+What the numbers say:
+- **Where training moved the weights, it helped most at long range.** Seeds 1 and 2 against their
+  anchored start, 3 s: [-1.85, -0.35], [-0.83, +0.58]. At 3 s they are the best of every arm on this
+  split, v5s included (4.90 and 5.22 against 5.26-5.44): learned forces, trained on what the
+  benchmark asks, reach the hand-written ones at long range. At 1 s v5s still leads by 0.13-0.22 cm.
+- **Seed 0 never left its start**: no epoch beat it on validation within 12 epochs. The release's
+  validation split (20 segments) is a noisy judge; the early stopping rule kept the safe weights.
+- **Our rig, where the clean test will be, moved more**: every seed of v4_e2e gained 0.14-0.32 cm at
+  1 s on validation (addendum above).
+
+**Decision, as registered.** 20 fails: v4wide_e2e is not main's model on the release; main's claim
+there stays v4wide anchored. v4_e2e (our rig) is kept in `out/models/` for the new takes, where
+23-25 decide whether it ships.
+
 ## Next
 
 1. **Unexpected interventions**: with the impulse hypothesis and elimination, about 95 % correct under
