@@ -52,12 +52,18 @@ class Tracker:
 
     def __init__(self, pred, hist: torch.Tensor, scene: torch.Tensor, q_scale: float = 1.0,
                  sigma_a: float = 1.0, act_hist: torch.Tensor | None = None, model_noise: bool = True,
-                 r_support: torch.Tensor | None = None):
+                 r_support: torch.Tensor | None = None, orient: torch.Tensor | None = None):
         """model_noise False: the filter's process noise is the fixed sigma_a * q_scale, whatever sigma
-        the model forecasts (the model still gives the mean acceleration)."""
+        the model forecasts (the model still gives the mean acceleration).
+        orient (E8): the observed orientation feature over the history (B, T, 3), or one (B, 3) for
+        all of it; the filter keeps the latest (self.orient), takes a new one with each seen
+        observation (correct's `o`) and holds it through a forecast. Only a model that reads it
+        (reads_orient) gets it."""
         self.pred, self.scene = pred, scene
         self.q_scale, self.sigma_a, self.model_noise = q_scale, sigma_a, model_noise
         self.r_support = r_support         # E6: see contact()
+        o_hist = orient if orient is not None and orient.dim() == 3 else None
+        self.orient = orient[:, 0].clone() if o_hist is not None else orient
         self.hist = hist.clone()
         self.p = hist[:, -1].clone()
         self.v = ls_velocity(hist)
@@ -75,7 +81,7 @@ class Tracker:
             seen = torch.ones(n, dtype=torch.bool, device=dev)
             for k in range(1, hist.shape[1]):
                 self.predict(None if act_hist is None else act_hist[:, k])
-                self.correct(hist[:, k], seen)
+                self.correct(hist[:, k], seen, o=None if o_hist is None else o_hist[:, k])
             self.hist = hist.clone()
 
     def reset(self, rows: torch.Tensor, p: torch.Tensor, R: torch.Tensor) -> None:
@@ -98,9 +104,9 @@ class Tracker:
             if action is None:
                 action = torch.zeros_like(self.v)
             self.last_action = action
-            a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene, action)
+            a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene, action, **self._orient())
         elif self.recurrent:
-            a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene)
+            a, sa = self.pred.accel_latent(self.h, self.p, self.v, self.scene, **self._orient())
         else:
             a, sa = self.pred.accel(self.hist, self.v, self.scene)
         if sa is None or not self.model_noise:
@@ -169,8 +175,16 @@ class Tracker:
         y = z - self.p
         return (y * y / (self.P00 + (SIGMA_OBS ** 2 if R is None else R))).sum(-1)
 
-    def correct(self, z: torch.Tensor, seen: torch.Tensor, R: torch.Tensor | None = None) -> None:
-        """R: (B, 3) per-observation measurement variance (default: the sensor's SIGMA_OBS^2)."""
+    def _orient(self) -> dict:
+        return {"orient": self.orient} if getattr(self.pred, "reads_orient", False) else {}
+
+    def correct(self, z: torch.Tensor, seen: torch.Tensor, R: torch.Tensor | None = None,
+                o: torch.Tensor | None = None) -> None:
+        """R: (B, 3) per-observation measurement variance (default: the sensor's SIGMA_OBS^2).
+        o: (B, 3) the orientation feature observed with z (E8), taken where seen."""
+        if o is not None:
+            old = getattr(self, "orient", None)
+            self.orient = o if old is None else torch.where(seen[:, None], o, old)
         S = self.P00 + (SIGMA_OBS ** 2 if R is None else R)
         k0, k1 = self.P00 / S, self.P01 / S
         y = z - self.p
@@ -183,9 +197,11 @@ class Tracker:
         self.P11 = torch.where(m, P11, self.P11)
         if self.recurrent and getattr(self.pred, "uses_actions", False):
             self.h = self.pred.update_latent(self.h, y / S.sqrt(), seen, self.p, self.v, self.scene,
-                                             getattr(self, "last_action", torch.zeros_like(self.v)))
+                                             getattr(self, "last_action", torch.zeros_like(self.v)),
+                                             **self._orient())
         elif self.recurrent:
-            self.h = self.pred.update_latent(self.h, y / S.sqrt(), seen, self.p, self.v, self.scene)
+            self.h = self.pred.update_latent(self.h, y / S.sqrt(), seen, self.p, self.v, self.scene,
+                                             **self._orient())
         self.hist = torch.cat([self.hist[:, 1:], torch.where(m, z, self.p)[:, None]], dim=1)
 
 
@@ -203,7 +219,12 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
     Only a sequence of consistent per-frame accelerations, and a Q the filter can use, scores well."""
     b0 = es.batch(traj, t0, 1)
     hist = b0.hist
-    trk = Tracker(net, hist, es.scene[traj], act_hist=b0.act_hist if actions else None)
+    ori = getattr(net, "reads_orient", False) and getattr(es, "orient", None) is not None
+
+    def o_at(f):                                               # E8: the orientation feature observed
+        return es.orient[traj, f] if ori else None
+    trk = Tracker(net, hist, es.scene[traj], act_hist=b0.act_hist if actions else None,
+                  orient=b0.orient_hist if ori else None)
 
     def act(f):
         return es.action_at(traj, f) if actions else None
@@ -212,7 +233,8 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
         for k in range(1, WARMUP + 1):
             trk.predict(act(t0 + k))
             trk.correct(es.obs_at(traj, t0 + k), torch.ones(len(traj), dtype=torch.bool, device=hist.device),
-                        None if getattr(es, "R", None) is None else torch.full_like(hist[:, 0], es.R))
+                        None if getattr(es, "R", None) is None else torch.full_like(hist[:, 0], es.R),
+                        o=o_at(t0 + k))
     b = len(traj)
     seen = torch.ones(b, seg, dtype=torch.bool)
     ks = torch.arange(seg)[None]
@@ -232,7 +254,7 @@ def loop_nll(net, es: EpisodeSet, traj: torch.Tensor, t0: torch.Tensor, gen: tor
         var = trk.P00 + 1e-8
         e = es.pos[traj, f] - trk.p
         loss = loss + (e * e / (2 * var) + 0.5 * torch.log(var)).mean()
-        trk.correct(es.obs_at(traj, f), seen[:, k], R)
+        trk.correct(es.obs_at(traj, f), seen[:, k], R, o=o_at(f))
     return loss / seg
 
 

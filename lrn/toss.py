@@ -133,6 +133,40 @@ def simulate_tumbling(n: int, seed: int = 0, frames: int = FRAMES, substeps: int
     q = rng.normal(size=(n, 4))
     q /= np.linalg.norm(q, axis=1, keepdims=True)
     p[:, 2] = np.maximum(p[:, 2], lowest_point(q) + 0.005)            # clear of the table at launch
+    pos, quat, omega, contact = tumble(p, v, w, q, frames, substeps, iters, e, mu, rest_dv)
+    sc = np.repeat(scene()[None], n, axis=0)
+    ep = sim.Episodes(pos=pos, contact=contact, scene=sc, kick_frame=np.full(n, -1),
+                      kick_dv=np.zeros((n, 3), np.float32), omega=omega)
+    ep.quat = quat
+    return ep
+
+
+TOUCH_TEMP = 0.002            # m: the softmin's temperature over the corners' heights (E8)
+
+
+def touch_offset(q: np.ndarray) -> np.ndarray:
+    """(..., 4) orientations (real part first) -> (..., 3) where the cube will touch (E8): the offset
+    from its centre to its lowest corners, a softmin over the eight corners' heights (temperature
+    TOUCH_TEMP), in the world frame, divided by the half-width. The same under the cube's symmetries,
+    and continuous: face down (0, 0, -1), on an edge the edge's middle."""
+    q = np.asarray(q, np.float64)
+    flat = q.reshape(-1, 4) / np.linalg.norm(q.reshape(-1, 4), axis=1, keepdims=True)
+    c = np.einsum("nij,kj->nki", _rot(flat), CORNERS)                   # (n, 8, 3)
+    z = c[..., 2]
+    w = np.exp(-(z - z.min(1, keepdims=True)) / TOUCH_TEMP)
+    w /= w.sum(1, keepdims=True)
+    off = (w[..., None] * c).sum(1) / HALF
+    return off.reshape(*q.shape[:-1], 3).astype(np.float32)
+
+
+def tumble(p: np.ndarray, v: np.ndarray, w: np.ndarray, q: np.ndarray, frames: int, substeps: int = 20,
+           iters: int = 8, e: float = E_RIG, mu: float = MU_RIG, rest_dv: float = 0.1):
+    """The tumbling cube's integrator (`simulate_tumbling`) from given states: centres p (n, 3) m,
+    velocities v (n, 3) m/s, angular velocities w (n, 3) rad/s in the world frame, orientations q
+    (n, 4), real part first. The arrays are copied. -> pos, quat, omega (n, frames, ...) and contact
+    (n, frames), each frame after one model step."""
+    p, v, w, q = (np.array(x, np.float64) for x in (p, v, w, q))
+    n = len(p)
     inv_i = 1.5 / HALF ** 2                                          # 1 / (2/3 m H^2), m = 1
     dt = DT / substeps
     pos = np.empty((n, frames, 3), np.float32)
@@ -186,11 +220,7 @@ def simulate_tumbling(n: int, seed: int = 0, frames: int = FRAMES, substeps: int
             q /= np.linalg.norm(q, axis=1, keepdims=True)
             p[:, 2] = np.maximum(p[:, 2], lowest_point(q))                 # no penetration
         pos[:, f], quat[:, f], omega[:, f] = p, q, w
-    sc = np.repeat(scene()[None], n, axis=0)
-    ep = sim.Episodes(pos=pos, contact=contact, scene=sc, kick_frame=np.full(n, -1),
-                      kick_dv=np.zeros((n, 3), np.float32), omega=omega)
-    ep.quat = quat
-    return ep
+    return pos, quat, omega, contact
 
 
 def main() -> None:

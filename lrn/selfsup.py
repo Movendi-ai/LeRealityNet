@@ -47,6 +47,7 @@ class Sequences:
     every: int = 1           # observed every n-th frame (windows start on an observed frame)
     group: torch.Tensor | None = None   # (N,) installation of each sequence (E2b's per-installation memory)
     support_r: torch.Tensor | None = None   # (N, F) E6: how far the body reaches below its centre, observed
+    orient: torch.Tensor | None = None      # (N, F, 3) E8: an orientation feature, observed
 
     def __len__(self) -> int:
         return len(self.z)
@@ -59,8 +60,10 @@ def from_sim(ep: sim.Episodes, noise: float = SIGMA_OBS, every: int = 1, seed: i
     seen = np.zeros(ep.pos.shape[:2], bool)
     seen[:, ::every] = True
     z = _fill(z, seen[0])
+    o = getattr(ep, "orient", None)                                   # E8: observed exactly
     return Sequences(torch.from_numpy(z), torch.full(z.shape, noise ** 2), torch.from_numpy(seen),
-                     torch.from_numpy(ep.scene), every)
+                     torch.from_numpy(ep.scene), every,
+                     orient=None if o is None else torch.from_numpy(np.asarray(o, np.float32)))
 
 
 def _fill(z: np.ndarray, seen: np.ndarray) -> np.ndarray:
@@ -105,14 +108,19 @@ def _gather(x: torch.Tensor, i: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
 def loop_obs_nll(net, d: Sequences, i: torch.Tensor, t0: torch.Tensor) -> torch.Tensor:
     """In the loop: the observations of SEG frames under the filter's predicted distribution."""
     back = torch.arange(-T + 1, 1)
-    trk = Tracker(net, _gather(d.z, i, t0[:, None] + back), d.scene[i])
+    ori = getattr(net, "reads_orient", False) and d.orient is not None     # E8
+
+    def o_at(k):
+        return d.orient[i, t0 + k] if ori else None
+    trk = Tracker(net, _gather(d.z, i, t0[:, None] + back), d.scene[i],
+                  orient=_gather(d.orient, i, t0[:, None] + back) if ori else None)
     def orient(k):                       # E6: the lowest point from the last observed orientation
         if d.support_r is not None:
             trk.r_support = d.support_r[i, t0 + k - 1]
     for k in range(1, WARMUP + 1):
         orient(k)
         trk.predict()
-        trk.correct(d.z[i, t0 + k], d.seen[i, t0 + k], d.R[i, t0 + k])
+        trk.correct(d.z[i, t0 + k], d.seen[i, t0 + k], d.R[i, t0 + k], o=o_at(k))
     loss, count = 0.0, 0.0
     for k in range(WARMUP + 1, WARMUP + 1 + SEG):
         orient(k)
@@ -122,7 +130,7 @@ def loop_obs_nll(net, d: Sequences, i: torch.Tensor, t0: torch.Tensor) -> torch.
         nll = ((z - trk.p) ** 2 / (2 * S) + 0.5 * torch.log(S)).mean(1)
         loss = loss + (nll * s).sum()
         count = count + s.sum()
-        trk.correct(z, s, R)
+        trk.correct(z, s, R, o=o_at(k))
     return loss / count.clamp(min=1)
 
 
@@ -130,7 +138,9 @@ def rollout_obs_nll(net, d: Sequences, i: torch.Tensor, t: torch.Tensor) -> torc
     """Open loop: from T observations up to t, the next H observations under the rollout."""
     back, ahead = torch.arange(-T + 1, 1), torch.arange(1, H + 1)
     r_sup = None if d.support_r is None else d.support_r[i, t]           # E6: held through the rollout
-    mean, sig = rollout(net, _gather(d.z, i, t[:, None] + back), d.scene[i], H, r_support=r_sup)
+    ori = getattr(net, "reads_orient", False) and d.orient is not None     # E8: over the history
+    mean, sig = rollout(net, _gather(d.z, i, t[:, None] + back), d.scene[i], H, r_support=r_sup,
+                        orient=_gather(d.orient, i, t[:, None] + back) if ori else None)
     z, R, s = (_gather(x, i, t[:, None] + ahead) for x in (d.z, d.R, d.seen))
     S = sig ** 2 + R
     nll = ((z - mean) ** 2 / (2 * S) + 0.5 * torch.log(S)).mean(-1)

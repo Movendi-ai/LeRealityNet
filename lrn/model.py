@@ -163,7 +163,8 @@ def load(path: str | Path, device: torch.device) -> nn.Module:
                         shape_blind=ck.get("shape_blind", False),
                         physics_given=ck.get("physics_given", False),
                         contacts=ck.get("contacts", False),
-                        contact_rest=ck.get("contact_rest", False)).to(device)
+                        contact_rest=ck.get("contact_rest", False),
+                        orient=ck.get("orient", False)).to(device)
         net.load_state_dict(ck["state"])
         if "e_table" in ck:                                # E5: identified per-installation contact params
             net.e_table = ck["e_table"].to(device)

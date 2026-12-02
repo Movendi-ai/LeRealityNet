@@ -602,6 +602,60 @@ does not diverge, on three seeds, and asks again whether its impact error is the
   tumbling data. Twin then anchoring stays the recipe, now from the tumbling twin. The impacts need an
   impact-specific step (E8), not a richer twin.
 
+## E8. The impacts, with the orientation observed (set before the runs, 2 Dec 2026)
+
+E7b left the impacts where E6 found them: every learned model is at 16-30 mm on the impact windows,
+the first twin at 15.7. E7b's decision asked for an impact-specific step. A diagnostic on the training
+and validation tosses only (`python -m lrn.e8 diag`; no test toss read) decides which one. It starts
+the tumbling simulator from the tracked state (position, orientation, velocity and spin, as the
+dataset gives them, interpolated to the anchor's time) at 60 Hz anchors and scores its position
+0.25 s later.
+
+- **The diagnostic (training tosses; validation in brackets).** With the rig's restitution and
+  friction (0.125, 0.18), the simulator is at 8.8 mm on the impact windows (8.7), against 76.8 for
+  constant velocity. The parameters are already about the best at impacts: over restitution 0-0.7 and friction
+  0.1-0.5, the best is 8.7 mm (restitution 0, friction 0.18); restitution from 0 to 0.4 moves it by
+  1.2 mm at most. Friction matters between impacts (0.22: 3.0 mm against 10.3), not at them. **What it loses without the
+  state:** with a random orientation it is at 16.5-17.3 mm (16.1-16.7); without the spin, at 10.2
+  (9.7). So the orientation is worth about 8 mm at impacts and the spin about 1. Scored as E6 scores
+  (every anchor after the warm-up), on the validation tosses, it is at 7.8 mm on the impact windows
+  and 11.2 elsewhere: friction, not the state, limits it between impacts, where E7b's anchored models
+  are at 5-7 mm. **Reading:** the learned models, which see only the centre,
+  sit where the simulator does without the orientation. The impact error is mostly missing
+  information, not a wrong law and not wrong parameters. Identifying contact parameters (E5b's route,
+  E7's decision) would not help at impacts.
+- **The change:** the twin reads the orientation the tracker observes. It is one feature, the same in
+  simulation and on the rig: **where the cube will touch**, the offset from its centre to its lowest
+  corners (a softmin over the eight corners' heights, temperature 2 mm, in the world frame, divided
+  by the half-width; 3 numbers). It does not change under the cube's symmetries, and it is continuous
+  (face down: the face's centre; on an edge: the edge's middle). LatentNet reads it in its memory
+  update and in its head, from the last observation, held through a forecast as E6's `r_support` was.
+  The spin is not given (1 mm in the diagnostic).
+- **Arms** (seeds 0, 1 and 2): **the oriented twin O**, E7b's stable tumbling twin and recipe (the same
+  simulated tosses, lr 5e-4, the guard) with the orientation feature; **anchored O**, E7b's anchored
+  recipe from O with the tracked orientation. Compared against E7b's rows (stable twin and anchored
+  stable, the same seed) and E6's twin (seed 0, 15.7 mm), not retrained.
+- **A reference, not a model:** **R, the laws given the tracked state**: the tumbling simulator with
+  the rig's parameters, started at every scored anchor from the dataset's tracked state. It is
+  hand-written physics with the full state, so it is never shipped (the rule that moved v5 off main).
+  The dataset's velocities and spins are processed and may use later frames, so R may also be
+  slightly optimistic. It measures what the state is worth, on the same windows as the models.
+- **Data and scoring:** E6's, unchanged. The test tosses' fifth use (E6, E6b, E7, E7b); the dataset
+  has no other held-out tosses.
+- **Predictions:**
+  1. O beats the stable tumbling twin of the same seed on the impact windows, every seed;
+  2. anchored O beats anchored stable of the same seed on the impact windows, every seed;
+  3. anchored O beats anchored stable of the same seed at 0.25 s, every seed;
+  4. anchored O beats E6's twin on the impact windows, every seed (the first learned model below
+     15.7 mm at impacts);
+  5. R beats anchored O on the impact windows, every seed (the state is worth more than the model
+     takes from it).
+- **Decision:** if 1-4 hold, the missing input was the orientation: the toss models read it, and the
+  README's point 5 says so. If 1 fails, the model does not use the orientation as given, though the
+  diagnostic shows it carries the information: the next step is the feature or where the model reads
+  it, not the twin. If 5 fails, the learned model has caught up with the laws given the state, and
+  the impacts are done at this horizon. Whatever the outcome, R is a reference row only.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

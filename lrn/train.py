@@ -25,6 +25,11 @@ from .model import OUT, DynamicsNet, n_params, pick_device
 from .predict import gaussian_nll, rollout
 
 
+def _orient(net, b):
+    """E8: the batch's orientation history, for a model that reads it."""
+    return b.orient_hist if getattr(net, "reads_orient", False) else None
+
+
 def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
     """-> (h = 8 p50, h = 30 p50) in m."""
     net.eval()
@@ -32,7 +37,7 @@ def val_p50(net, vs: EpisodeSet, traj, t) -> tuple[float, float]:
     with torch.no_grad():
         for i in range(0, len(traj), 4096):
             b = vs.batch(traj[i:i + 4096], t[i:i + 4096], H_EVAL)
-            mean, _ = rollout(net, b.hist, b.scene, H_EVAL)
+            mean, _ = rollout(net, b.hist, b.scene, H_EVAL, orient=_orient(net, b))
             e = (mean - b.future).norm(dim=-1)
             e8.append(e[:, 7])
             e30.append(e[:, -1])
@@ -51,7 +56,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None,
           train_episodes=None, val_episodes=None, real_data=None, physics_given: bool = False,
           contacts: bool = False, contact_rest: bool = False, loop_seg: int = SEG,
-          guard: float | None = None) -> dict:
+          guard: float | None = None, orient: bool = False) -> dict:
     """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
     self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
     the checkpoint kept is the best on the real validation takes among those within 5 % of the best
@@ -61,7 +66,8 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     another world's episodes with truth, and observation sequences with a validate(net) score).
     guard: skip a step (no update) when its loss or gradient is not finite, or, from step 1,000, when
     its gradient norm before clipping is above guard times the median of the last 200 steps' norms,
-    skipped ones included, so that a lasting shift is followed and only an outlier is dropped (E7b)."""
+    skipped ones included, so that a lasting shift is followed and only an outlier is dropped (E7b).
+    orient (E8): the latent model reads the episodes' orientation feature (train_episodes.orient)."""
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -105,7 +111,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
         from .latent import LatentNet
         net = LatentNet(width=width, g_given=g_given, actions=actions, latent=latent,
                         world_v1=world_v1, shape_blind=shape_blind, physics_given=physics_given,
-                        contacts=contacts, contact_rest=contact_rest).to(dev)
+                        contacts=contacts, contact_rest=contact_rest, orient=orient).to(dev)
     else:
         net = DynamicsNet(width=width, g_given=g_given, hist_len=hist_len, fit_inputs=fit_inputs,
                           residual=residual).to(dev)
@@ -130,9 +136,10 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             traj, t = tr.sample_index(batch, gen)
             b = tr.batch(traj, t, horizon)
             if actions:
-                mean, sig = rollout(net, b.hist, b.scene, horizon, b.act_hist, b.act_future)
+                mean, sig = rollout(net, b.hist, b.scene, horizon, b.act_hist, b.act_future,
+                                    orient=_orient(net, b))
             else:
-                mean, sig = rollout(net, b.hist, b.scene, horizon)
+                mean, sig = rollout(net, b.hist, b.scene, horizon, orient=_orient(net, b))
             loss = sim_weight * gaussian_nll(mean, sig, b.future)
         if loop_weight > 0 and sim_weight > 0:
             lo, hi = tr.t_range
@@ -174,6 +181,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
                   + (f", skipped {skipped}" if guard is not None else "")
                   + f" ({time.time() - t1:.0f} s)", flush=True)
             meta = {"g_given": g_given, "physics_given": physics_given, "contacts": contacts,
+                    "orient": orient,
                     "contact_rest": contact_rest, "width": width, "arch": arch,
                     "actions": actions, "latent": latent,
                     "world_v1": world_v1, "shape_blind": shape_blind, "hist_len": hist_len,

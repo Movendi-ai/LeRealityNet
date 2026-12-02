@@ -38,11 +38,12 @@ class Tosses:
     """One part of the split as tensors, and the loop run over it."""
 
     def __init__(self, d: dict, part: str):
-        from .toss import scene
+        from .toss import scene, touch_offset
         k = d["split"] == part
         self.z = torch.from_numpy(d["pos"][k])
         self.seen = torch.from_numpy(d["seen"][k])
         self.depth = torch.from_numpy(d["depth"][k])
+        self.orient = torch.from_numpy(touch_offset(d["quat"][k]))      # E8: where the cube will touch
         self.impact = d["impact"][k]
         self.length = d["length"][k]
         self.scene = torch.from_numpy(np.repeat(scene()[None], k.sum(), axis=0))
@@ -52,7 +53,9 @@ class Tosses:
         forecast's window holds an impact."""
         B, F, _ = self.z.shape
         R = torch.full((B, 3), SIGMA_TRACK ** 2)
-        trk = Tracker(pred, self.z[:, :1].expand(B, T, 3).clone(), self.scene, **kw)
+        ori = getattr(pred, "reads_orient", False)
+        trk = Tracker(pred, self.z[:, :1].expand(B, T, 3).clone(), self.scene, **kw,
+                      orient=self.orient[:, 0] if ori else None)
         trk.reset(torch.arange(B), self.z[:, 0], R)
         unseen = torch.zeros(B, dtype=torch.bool)
         out = {h: ([[] for _ in range(B)], [[] for _ in range(B)]) for h in HORIZONS}
@@ -61,7 +64,7 @@ class Tosses:
                 if oriented:
                     trk.r_support = self.depth[:, f - 1]
                 trk.predict()
-                trk.correct(self.z[:, f], self.seen[:, f], R)
+                trk.correct(self.z[:, f], self.seen[:, f], R, o=self.orient[:, f] if ori else None)
                 if f < WARMUP:
                     continue
                 for h in HORIZONS:
@@ -84,7 +87,9 @@ class Tosses:
         """(B, F, h, 3) the forecast path from every step (NaN where none is scored)."""
         B, F, _ = self.z.shape
         R = torch.full((B, 3), SIGMA_TRACK ** 2)
-        trk = Tracker(pred, self.z[:, :1].expand(B, T, 3).clone(), self.scene, **kw)
+        ori = getattr(pred, "reads_orient", False)
+        trk = Tracker(pred, self.z[:, :1].expand(B, T, 3).clone(), self.scene, **kw,
+                      orient=self.orient[:, 0] if ori else None)
         trk.reset(torch.arange(B), self.z[:, 0], R)
         unseen = torch.zeros(B, dtype=torch.bool)
         out = np.full((B, F, h, 3), np.nan, np.float32)
@@ -93,7 +98,7 @@ class Tosses:
                 if oriented:
                     trk.r_support = self.depth[:, f - 1]
                 trk.predict()
-                trk.correct(self.z[:, f], self.seen[:, f], R)
+                trk.correct(self.z[:, f], self.seen[:, f], R, o=self.orient[:, f] if ori else None)
                 if f < WARMUP:
                     continue
                 c = _clone(trk)
@@ -120,7 +125,8 @@ class TossObs:
         tr = Tosses(d, "train")
         self.val, self.oriented = Tosses(d, "val"), oriented
         self.seqs = Sequences(tr.z, torch.full(tr.z.shape, SIGMA_TRACK ** 2), tr.seen, tr.scene, 1,
-                              torch.zeros(len(tr.z), dtype=torch.long), tr.depth if oriented else None)
+                              torch.zeros(len(tr.z), dtype=torch.long), tr.depth if oriented else None,
+                              orient=tr.orient)
 
     def __repr__(self) -> str:
         return f"cube tosses: {len(self.seqs)} training, {len(self.val.z)} validation"

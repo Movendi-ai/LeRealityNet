@@ -59,16 +59,19 @@ def physics_inputs(scene: torch.Tensor) -> torch.Tensor:
 
 class LatentNet(nn.Module):
     recurrent = True
+    reads_orient = False
 
     def __init__(self, width: int = 128, g_given: bool = False, actions: bool = False,
                  latent: int = LATENT, world_v1: bool = False, shape_blind: bool = False,
                  physics_given: bool = False, contacts: bool = False,
-                 contact_rest: bool = False):
+                 contact_rest: bool = False, orient: bool = False):
         """contacts=True (E5, the hybrid): the filter applies rail and support contacts explicitly
         (lrn.loop.Tracker.contact) and the network models what remains; contact_rest (E5b): with the
         simulator's resting threshold on the support.
         actions=True: the model also reads the commanded velocity impulse of each frame (an
-        announced push), in the head (to predict its effect) and in the memory update."""
+        announced push), in the head (to predict its effect) and in the memory update.
+        orient=True (E8): the model also reads an observed orientation feature (3 numbers, e.g.
+        lrn.toss.touch_offset), the loop's latest (lrn.loop.Tracker.orient), in both places."""
         super().__init__()
         self.g_given = g_given
         self.width = width
@@ -79,7 +82,8 @@ class LatentNet(nn.Module):
         self.physics_given = physics_given
         self.contacts = contacts
         self.contact_rest = contact_rest
-        na = 3 if actions else 0
+        self.reads_orient = orient
+        na = (3 if actions else 0) + (3 if orient else 0)
         ns = N_V1 if world_v1 else 0
         npz = len(PHYSICS) if physics_given else 0
         self.cell = nn.GRUCell(N_X + ns + (1 if g_given else 0) + npz + na, latent)
@@ -129,7 +133,7 @@ class LatentNet(nn.Module):
             return self.h0_table[self.h0_group].to(device) + 0.0
         return torch.zeros(n, self.latent, device=device)
 
-    def update_latent(self, h, innov, seen, p, v, scene, action=None):
+    def update_latent(self, h, innov, seen, p, v, scene, action=None, orient=None):
         """innov: (B, 3) normalised innovation y / sqrt(S) (ignored where not seen)."""
         x = [torch.where(seen[:, None], innov.clamp(-5, 5), torch.zeros_like(innov)),
              seen[:, None].float(), v, context(p, scene, self.world_v1, self.shape_blind)]
@@ -142,13 +146,17 @@ class LatentNet(nn.Module):
                 x.append(physics_inputs(scene))
         if self.uses_actions:
             x.append(action if action is not None else torch.zeros_like(v))
+        if self.reads_orient:
+            x.append(orient if orient is not None else torch.zeros_like(v))
         return self.cell(torch.cat(x, dim=1), h)
 
-    def accel_latent(self, h, p, v, scene, action=None):
+    def accel_latent(self, h, p, v, scene, action=None, orient=None):
         from .model import A_SCALE, LOG_SIG_RANGE, soft_range
         x = [h, context(p, scene, self.world_v1, self.shape_blind), v]
         if self.uses_actions:
             x.append(action if action is not None else torch.zeros_like(v))
+        if self.reads_orient:
+            x.append(orient if orient is not None else torch.zeros_like(v))
         out = self.head(torch.cat(x, dim=1))
         return out[:, :3] * A_SCALE, torch.exp(soft_range(out[:, 3:6], *LOG_SIG_RANGE))
 

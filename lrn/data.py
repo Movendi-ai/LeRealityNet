@@ -26,6 +26,7 @@ class Batch:
     t: torch.Tensor       # (B,)
     act_hist: torch.Tensor | None = None    # (B, T, 3) commanded velocity impulses over the history
     act_future: torch.Tensor | None = None  # (B, H, 3) ... over the forecast horizon
+    orient_hist: torch.Tensor | None = None  # (B, T, 3) E8: the observed orientation feature over the history
 
 
 class EpisodeSet:
@@ -39,6 +40,8 @@ class EpisodeSet:
         self.pos = torch.from_numpy(ep.pos).to(device)
         self.contact = torch.from_numpy(ep.contact).to(device)
         self.scene = torch.from_numpy(ep.scene).to(device)
+        o = getattr(ep, "orient", None)                 # E8: (N, F, 3) an orientation feature
+        self.orient = None if o is None else torch.from_numpy(np.asarray(o, np.float32)).to(device)
         self.n, self.frames = ep.pos.shape[:2]
         kf = ep.kick_frame if ep.kick_frame is not None else np.full(self.n, -1)
         kdv = ep.kick_dv if ep.kick_dv is not None else np.zeros((self.n, 3), np.float32)
@@ -85,7 +88,8 @@ class EpisodeSet:
         future = self.pos[traj[:, None], t[:, None] + ahead]
         act_hist = self.action_at(traj[:, None], t[:, None] + back)
         act_future = self.action_at(traj[:, None], t[:, None] + ahead)
-        return Batch(hist, future, self.scene[traj], traj, t, act_hist, act_future)
+        o_hist = None if self.orient is None else self.orient[traj[:, None], t[:, None] + back]
+        return Batch(hist, future, self.scene[traj], traj, t, act_hist, act_future, o_hist)
 
     def action_at(self, traj: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
         """Commanded velocity impulse (m/s) applied at frame t: the push, when it is announced.

@@ -1225,3 +1225,36 @@ def test_e7b_recipe_check_flags_divergence_and_non_finite_scores():
     assert stable([c(500, 1.0), c(1000, 2.5), c(2500, 0.5), c(3000, 1.4)])   # 2.5 before step 2,000
     assert not stable([c(500, 1.0), c(2500, 0.4), c(3000, 1.3)])             # 3.25x the best after it
     assert not stable([c(500, 1.0), c(1000, float("nan"))])
+
+
+def test_touch_offset_is_where_the_cube_touches_and_ignores_its_symmetries():
+    from lrn.toss import touch_offset
+    flat = touch_offset(np.array([1.0, 0, 0, 0]))
+    assert np.allclose(flat, [0, 0, -1], atol=1e-6)
+    turned = touch_offset(np.array([np.cos(np.pi / 4), np.sin(np.pi / 4), 0, 0]))     # 90 deg about x
+    assert np.allclose(turned, [0, 0, -1], atol=1e-5)
+    a = np.pi / 8                                                       # 45 deg about x: on an edge
+    edge = touch_offset(np.array([np.cos(a), np.sin(a), 0, 0]))
+    assert np.allclose(edge, [0, 0, -np.sqrt(2)], atol=1e-4)
+
+
+def test_an_oriented_latent_model_reads_the_orientation_the_loop_holds():
+    from lrn.latent import LatentNet
+    from lrn.loop import Tracker
+    torch.manual_seed(0)
+    net = LatentNet(world_v1=True, orient=True)
+    for prm in net.head[-1].parameters():                    # a head that is not zero, to see the input
+        torch.nn.init.normal_(prm, std=0.1)
+    B = 4
+    scene = torch.from_numpy(np.repeat(sim.simulate(1, seed=0, world="v1").scene, B, axis=0))
+    hist = torch.zeros(B, 32, 3)
+    o = torch.tensor([[0.0, 0, -1]] * 2 + [[0.7, 0, -0.7]] * 2)
+    trk = Tracker(net, hist, scene, orient=o)
+    trk.predict()
+    assert not torch.allclose(trk.p[0], trk.p[2])            # the orientation changes the forecast
+    assert torch.allclose(trk.p[0], trk.p[1])
+    seen = torch.tensor([True, False, True, False])
+    trk.correct(trk.p, seen, o=torch.zeros(B, 3))
+    assert torch.equal(trk.orient[1], o[1]) and torch.equal(trk.orient[0], torch.zeros(3))  # held unseen
+    plain = LatentNet(world_v1=True)
+    assert not plain.reads_orient and plain.cell.input_size == net.cell.input_size - 3
