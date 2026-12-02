@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- **E7b pre-registered** (the plan): E7's tumbling twin with a stable recipe (lr 5e-4, a guard that skips gradient spikes: `train(guard=...)`), seeds 0-2; `lrn/e7b.py`.
+- **E7b** (pre-registered in the plan; `docs/results_e7b.md`): E7's tumbling twin with a stable recipe (lr 5e-4, a guard
+  that skips gradient spikes: `train(guard=...)`), seeds 0-2; `lrn/e7b.py`. Predictions 1, 2, 4 and 5 hold, 3 fails
+  (seed 0 ties between impacts). Every seed trains to the end; the tumbling twin is worse at impacts on every seed. Fine-tuned
+  on the real tosses, it is the best model on them so far (8.0-10.5 mm at 0.25 s against 12.0-13.1 for E6's anchored; not
+  predicted), gaining between impacts, not at them.
 - **The conveyor benchmark** (`lrn.conveyor`): the team's NEXUS protocol on our takes of 16-23 Sep
   (balls and eggs, the team's registry for the belt state), and on the team's Sept 2 release
   (`--source release`, reproduces their published test rows). Kartik's ContactSwitchReal runs

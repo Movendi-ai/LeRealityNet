@@ -65,5 +65,5 @@ The hypotheses the paper started from; the points above are what the experiments
 
 ## Status
 
-- The experiments in `experiments/plan.md` have run (E1 to E7, predictions fixed before each run).
+- The experiments in `experiments/plan.md` have run (E1 to E7b, predictions fixed before each run).
   Their outcomes are in the plan and in `notes/evidence.md`; the five points above sum them up.

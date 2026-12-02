@@ -583,6 +583,25 @@ does not diverge, on three seeds, and asks again whether its impact error is the
   twin then anchoring; if it fails again, real tosses do not improve a tumbling twin, and that is
   reported as it is.
 
+- **Outcome of E7b (2 Dec 2026; `docs/results_e7b.md`).** Predictions 1, 2, 4 and 5 hold; 3 fails.
+  **The recipe is stable:** all three seeds train to step 20,000 (0.33-0.34 mm on the simulated
+  validation, kept at steps 18,000-20,000); the guard skipped 138 steps on seed 1, all before step
+  6,000, and none on seeds 0 and 2. E7's seeds 1 and 2 were recipe failures. **At impacts the tumbling
+  twin is worse than E6's twin on every seed** (24.6, 29.5 and 21.1 mm against 15.7; intervals +4.7 to
+  +15.3, +8.0 to +20.5, +2.2 to +8.6). **Between impacts it is better on two seeds of three** (12.8 and
+  13.9 against 15.7; seed 0 ties, 15.5, interval -1.9 to +1.1), so 3 fails on seed 0. **The real tosses
+  now improve the tumbling twin a lot** (8.0, 10.5 and 9.0 mm at 0.25 s against 17.7, 17.2 and 15.8;
+  E7's fine-tune never left its start). **Not predicted:** anchored stable is the best model on the real
+  tosses so far. Against E6's anchored seed 0 (12.0 mm), its intervals are -5.8 to -2.6, -3.6 to +0.1
+  and -5.1 to -1.6. The gain is between impacts (4.7-6.6 against 8.9 mm). At impacts it is 16.3, 21.5
+  and 16.4 mm, still not below E6's twin (15.7).
+  **Reading:** E7's impact conclusion now stands on three seeds. Corner impulses with the authors'
+  restitution and friction mispredict the real impacts, and fine-tuning on the tosses does not repair
+  them. Between impacts, a twin that tumbles is the better start, once its recipe is stable.
+  **Decision (as set, with 3 failing on one seed only):** the stable recipe is the default for
+  tumbling data. Twin then anchoring stays the recipe, now from the tumbling twin. The impacts need an
+  impact-specific step (E8), not a richer twin.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

@@ -931,16 +931,23 @@ system the observations teach the smooth, particular motion; the contacts come f
 
 \paragraph{A twin that tumbles} (a third experiment, fixed before its runs; its five predictions
 fail). We replaced the twin's boxes by a rigid cube that tumbles, with contacts at its corners resolved
-by sequential impulses and the same restitution and friction. Our training recipe is unstable on
-tumbling data: two of three seeds diverged (the third added after the runs), and their early
-checkpoints are worse still at impacts. The seed that trained to the end ties the first twin overall (14.2 against 15.7\,mm, interval $-3.1$ to
-$+0.1$), and splits the other way: better between impacts (10.3 against 15.7\,mm), much worse at them
-(27.6 against 15.7\,mm); fine-tuning on the tosses does not move it. Adding the missing mechanism
-helped where it was missing and hurt where the added model is wrong: corner impulses with the
-identified restitution and friction mispredict the real impacts. Simulators with identified contact
+by sequential impulses and the same restitution and friction. Our training recipe was unstable on
+tumbling data: two of three seeds diverged. The seed that trained to the end ties the first twin
+overall (14.2 against 15.7\,mm, interval $-3.1$ to $+0.1$), and splits the other way: better between
+impacts (10.3 against 15.7\,mm), much worse at them (27.6 against 15.7\,mm).
+
+A follow-up, also fixed before its runs (four of five predictions hold), retrained the tumbling twin on
+three seeds with a stable recipe: a learning rate four times lower, and a guard that skips gradient
+spikes. Every seed trains to the end. At impacts the tumbling twin is worse than the first twin on every
+seed (21.1--29.5 against 15.7\,mm); between impacts it is better on two seeds of three and ties on the
+third. Fine-tuned on the tosses, it is the best model on them (8.0--10.5\,mm at 0.25\,s, against
+12.0--13.1 for the first twin fine-tuned; not predicted), and the gain is again between impacts
+(4.7--6.6\,mm), not at them (16.3--21.5\,mm). Adding the missing mechanism helped where it was missing
+and hurt where the added model is wrong: corner impulses with the identified restitution and friction
+mispredict the real impacts, and the tosses do not repair them. Simulators with identified contact
 parameters do the same on these tosses: they capture the inelastic impacts, not the elastic ones
-\citep{Acosta2022}. Fidelity is not one dial, and a richer twin is not the route to the
-contacts; their parameters, identified from the system, are.
+\citep{Acosta2022}. Fidelity is not one dial: a richer twin is the better start for the smooth motion,
+and not the route to the contacts.
 
 \paragraph{What this changes.} In the controlled study, whose reality adds smooth unmodelled structure
 and few impacts, self-training beat the twin on its own system at every level

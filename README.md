@@ -71,7 +71,7 @@ So the shipped model is "trained in simulation, able to self-train". Self-traini
 
 ## What we learned about synthetic and real data
 
-From the pre-registered experiments E1 to E7 (the paper's summary:
+From the pre-registered experiments E1 to E7b (the paper's summary:
 [papers/self-training-physical-ai](papers/self-training-physical-ai/README.md)):
 
 1. **Simulation teaches the laws, not the system.** Even an exact twin leaves each installation to be identified.
@@ -80,8 +80,8 @@ From the pre-registered experiments E1 to E7 (the paper's summary:
    model matches one trained there with ground truth; identifying them from observations gets half-way.
 4. **Contacts belong with the laws, their parameters with the system.** It halves the contact error for
    spheres, not for elongated objects.
-5. **On real cube tosses, start from simulation, then adapt.** The twin fine-tuned on the tosses is best.
-   The tosses improve the motion between impacts, not the impacts.
+5. **On real cube tosses, start from simulation, then adapt.** The twin fine-tuned on the tosses is best,
+   from a twin whose cube tumbles most of all. The tosses improve the motion between impacts, not the impacts.
 
 ## Results (v3-actions, 3 seeds, held-out test sets)
 
@@ -529,6 +529,7 @@ Pre-registered experiments on self-training (each one's rules written before it 
 | [`lrn/toss.py`](lrn/toss.py), [`lrn/e6.py`](lrn/e6.py) | E6: real cube tosses with ground truth (the public ContactNets dataset), a designer's twin of their rig, contacts that know the cube's orientation |
 | [`lrn/e6b.py`](lrn/e6b.py) | E6b: how many real tosses the anchored fine-tune needs, and what its simulated mix does |
 | [`lrn/e7.py`](lrn/e7.py) | E7: a twin that tumbles (`toss.simulate_tumbling`, a rigid cube with contacts at its corners) against E6's |
+| [`lrn/e7b.py`](lrn/e7b.py) | E7b: the tumbling twin with a stable recipe (lr 5e-4, a guard against gradient spikes), three seeds |
 
 How the model got here, each step measured ([docs/design.md](docs/design.md)):
 
@@ -581,9 +582,11 @@ How the model got here, each step measured ([docs/design.md](docs/design.md)):
   Applying contacts explicitly halves that error for spheres but not for elongated objects, which the
   model has no orientation for ([E5b](docs/results_e5b.md)). On real cube tosses with ground truth
   ([E6](docs/results_e6.md)), a twin of the rig trained in simulation beats self-training on the
-  tosses (16-17 vs 19-30 mm at 0.25 s), and the twin fine-tuned on them is best (12-13 mm). The
-  tosses improve the motion between impacts, not the impacts, and a twin whose cube tumbles does
-  not help at impacts ([E6b](docs/results_e6b.md), [E7](docs/results_e7.md)). The
+  tosses (16-17 vs 19-30 mm at 0.25 s), and the twin fine-tuned on them is better (12-13 mm). A twin
+  whose cube tumbles, trained with a stable recipe and fine-tuned the same way, is best (8-10.5 mm).
+  The tosses improve the motion between impacts, not the impacts, and the tumbling twin is worse at
+  impacts on every seed ([E6b](docs/results_e6b.md), [E7](docs/results_e7.md),
+  [E7b](docs/results_e7b.md)). The
   standard synthetic benchmark ranks
   models only weakly the way real takes do ([sim2real](docs/sim2real.md)), and the learned
   measurement model jitters more on real points than on rendered ones (`docs/design.md`).
