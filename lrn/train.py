@@ -50,14 +50,18 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
           real_weight: float = 0.5, real_batch: int = 64, sim_weight: float = 1.0,
           sensor: str = "ideal", scenes: str = "all", real_takes: int | None = None,
           train_episodes=None, val_episodes=None, real_data=None, physics_given: bool = False,
-          contacts: bool = False, contact_rest: bool = False, loop_seg: int = SEG) -> dict:
+          contacts: bool = False, contact_rest: bool = False, loop_seg: int = SEG,
+          guard: float | None = None) -> dict:
     """real: a directory of recorded takes; its training takes (tracklets.RealData) add a
     self-supervised term (the likelihood of the observations, no truth) with weight real_weight, and
     the checkpoint kept is the best on the real validation takes among those within 5 % of the best
     simulated validation score. sim_weight 0: real data only (the simulated set is still built, for
     its validation score, but not trained on; the checkpoint is the best on the real validation).
     train_episodes, val_episodes, real_data: given datasets instead of the simulator's (lrn.e1:
-    another world's episodes with truth, and observation sequences with a validate(net) score)."""
+    another world's episodes with truth, and observation sequences with a validate(net) score).
+    guard: skip a step (no update) when its loss or gradient is not finite, or, from step 1,000, when
+    its gradient norm before clipping is above guard times the median of the last 200 steps' norms,
+    skipped ones included, so that a lasting shift is followed and only an outlier is dropped (E7b)."""
     if loop_weight is None:                  # the latent model lives in the loop: weight it fully
         loop_weight = 1.0 if arch == "latent" else 0.3
     dev = pick_device(device)
@@ -116,6 +120,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
     loop_batch = max(64, batch // 4)
     name = tag or f"{net.name}_s{seed}"
     best, best_step, curve, states = float("inf"), -1, [], {}
+    norms, skipped = [], 0
     ckpt = OUT / "models" / f"{name}.pt"
     ckpt.parent.mkdir(parents=True, exist_ok=True)
     t1 = time.time()
@@ -142,14 +147,22 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
                                          + loop_obs_nll(net, rd.seqs, li, lt))
         opt.zero_grad(set_to_none=True)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-        opt.step()
+        norm = float(torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0))
+        finite = math.isfinite(norm) and math.isfinite(loss.item())
+        if guard is not None and (not finite or (step > 1000 and norm > guard * float(np.median(norms)))):
+            skipped += 1                       # a spike: the step is not taken
+        else:
+            opt.step()
+        if finite:
+            norms = (norms + [norm])[-200:]
         sched.step()
         if step % eval_every == 0 or step == steps:
             p8, p30 = val_p50(net, vs, v_traj, v_t)
             score = math.sqrt(p8 * p30)
             point = {"step": step, "loss": loss.item(), "val_h8_p50_mm": p8 * 1e3,
                      "val_h30_p50_mm": p30 * 1e3}
+            if guard is not None:
+                point.update(skipped=skipped, grad_norm_median=float(np.median(norms)) if norms else None)
             if rd is not None:
                 net.eval()
                 with torch.no_grad():
@@ -158,6 +171,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
             curve.append(point)
             print(f"[{name}] step {step:6d} loss {loss.item():8.3f} val p50 h8 {p8 * 1e3:6.2f} "
                   f"h30 {p30 * 1e3:6.2f} mm" + (f", real {point['real_val_p50_mm']:.1f} mm" if rd else "")
+                  + (f", skipped {skipped}" if guard is not None else "")
                   + f" ({time.time() - t1:.0f} s)", flush=True)
             meta = {"g_given": g_given, "physics_given": physics_given, "contacts": contacts,
                     "contact_rest": contact_rest, "width": width, "arch": arch,
@@ -184,6 +198,7 @@ def train(seed: int = 0, g_given: bool = False, steps: int = 20000, batch: int =
               "mu_min": mu_min, "world": world, "real": str(rd) if rd is not None else None,
               "real_weight": real_weight if rd is not None else None, "sim_weight": sim_weight,
               "sensor": sensor, "scenes": scenes,
+              "guard": guard, "skipped": skipped if guard is not None else None,
               "device": str(dev), "steps": steps, "batch": batch, "horizon": horizon, "lr": lr,
               "n_train": n_train, "n_val": n_val, "sim_s": round(t_sim, 1),
               "train_s": round(time.time() - t1, 1), "best_val_score_mm": best * 1e3,

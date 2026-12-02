@@ -1215,3 +1215,13 @@ def test_end_to_end_loss_reaches_every_weight_of_the_loop_model():
     st.loss_fn(st.forecast(None, loop.anchor_states(tr), w), w).backward()
     grads = [q.grad for q in net.parameters()]
     assert sum(g is not None and float(g.abs().sum()) > 0 for g in grads) > len(grads) // 2
+
+
+def test_e7b_recipe_check_flags_divergence_and_non_finite_scores():
+    from lrn.e7b import stable
+
+    def c(step, mm):
+        return {"step": step, "val_h8_p50_mm": mm, "val_h30_p50_mm": mm}
+    assert stable([c(500, 1.0), c(1000, 2.5), c(2500, 0.5), c(3000, 1.4)])   # 2.5 before step 2,000
+    assert not stable([c(500, 1.0), c(2500, 0.4), c(3000, 1.3)])             # 3.25x the best after it
+    assert not stable([c(500, 1.0), c(1000, float("nan"))])

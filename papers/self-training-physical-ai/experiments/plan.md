@@ -548,6 +548,41 @@ and 0.70 s; every simulated cube ends at rest on a face.
   skipping non-finite steps) is needed before a tumbling twin can be judged at its best; E7's
   conclusion on the impacts rests on seed 0, the one that trained to the end.
 
+## E7b. The tumbling twin with a stable recipe (set before the runs, 1 Dec 2026)
+
+E7's conclusion on the impacts rests on one seed: two of its three twins diverged on v3's recipe (lr
+2e-3), although gradients are already clipped to norm 1. E7b trains the same twin with a recipe that
+does not diverge, on three seeds, and asks again whether its impact error is the missing tumbling.
+
+- **Recipe:** E7's, with two changes only. **lr 5e-4** instead of 2e-3 (same cosine schedule, 20k
+  steps). **A guard against spikes:** a step is skipped (no update) when its loss or gradient is not
+  finite or, from step 1,000, when its gradient norm before clipping is above 10 times the median of
+  the last 200 steps' norms. The median counts skipped steps too, so a lasting change is followed and
+  only an outlier is dropped. (A first version, without the 1,000-step start and counting only taken
+  steps, froze the model at step 56 in a 600-step probe: the norm grows early in training. A
+  2,000-step probe of the version above, on the simulated tosses only, trained normally (0.66 mm on the simulated validation at step 2,000 of a 2,000-step schedule, no step
+  skipped; gradient norms before clipping 270-660, so clipping is always active).)
+- **Data, scoring, anchored recipe:** E7's, unchanged; E6's 82 test tosses (their fourth use, after E6,
+  E6b and E7). The twin is selected on simulated validation only; the anchored fine-tune on the
+  validation tosses.
+- **Arms** (seeds 0, 1 and 2): **the stable twin**, and **anchored stable** (E7's anchored recipe
+  from it). The reference is E6's better twin (seed 0, 15.7 mm), the same for every seed.
+- **Predictions:**
+  1. the recipe trains every seed to step 20,000 without diverging: every evaluation finite, and none
+     after step 2,000 above 3 times the best score so far;
+  2. every stable twin reaches 0.40 mm or better on the simulated validation (E7's seed 0: 0.30);
+  3. every stable twin beats E6's twin on the windows without an impact (paired interval below zero);
+  4. every stable twin is worse than E6's twin on the impact windows (interval above zero): E7 seed 0's
+     split, on three seeds;
+  5. anchored stable beats its stable twin at 0.25 s, every seed.
+- **Decision:** if 1 holds, the stable recipe is the default for tumbling data, and E7's seeds 1 and 2
+  are recipe failures, not results. If 3 and 4 hold, E7's reading stands on three seeds: a tumbling
+  twin is better between impacts and worse at them, so the twin's impact error is not the missing
+  tumbling, and the next step is an impact-specific one (E8). If 4 fails, E7's impact conclusion was
+  seed 0's, and the tumbling twin is reopened as the route to the impacts. If 5 holds, the recipe stays
+  twin then anchoring; if it fails again, real tosses do not improve a tumbling twin, and that is
+  reported as it is.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4

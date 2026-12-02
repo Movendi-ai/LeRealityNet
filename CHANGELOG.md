@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **E7b pre-registered** (the plan): E7's tumbling twin with a stable recipe (lr 5e-4, a guard that skips gradient spikes: `train(guard=...)`), seeds 0-2; `lrn/e7b.py`.
 - **The conveyor benchmark** (`lrn.conveyor`): the team's NEXUS protocol on our takes of 16-23 Sep
   (balls and eggs, the team's registry for the belt state), and on the team's Sept 2 release
   (`--source release`, reproduces their published test rows). Kartik's ContactSwitchReal runs
