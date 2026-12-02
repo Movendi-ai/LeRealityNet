@@ -2,12 +2,15 @@
 
 ## Unreleased
 
-- **E8 pre-registered** (the plan): the impacts, with the orientation observed. `lrn/e8.py`: a diagnostic (the tumbling
-  simulator from the tracked state, training and validation tosses only), the reference R, and the oriented twin and its
-  anchored fine-tune. `toss.tumble` (the tumbling integrator from given states; `simulate_tumbling` unchanged, bit for
-  bit), `toss.touch_offset` (where the cube will touch), and `LatentNet(orient=True)`: the model reads an observed
-  orientation feature that the filter holds (`Tracker.orient`, `correct(o=...)`), through training, fine-tuning and
-  scoring. Models that do not read it are unchanged (E6's twin rescored identically).
+- **E8** (pre-registered in the plan; `docs/results_e8.md`): the impacts, with the orientation observed. `lrn/e8.py`: a
+  diagnostic (the tumbling simulator from the tracked state, training and validation tosses only), the reference R, and
+  the oriented twin and its anchored fine-tune. `toss.tumble` (the tumbling integrator from given states;
+  `simulate_tumbling` unchanged, bit for bit), `toss.touch_offset` (where the cube will touch), and
+  `LatentNet(orient=True)`: the model reads an observed orientation feature that the filter holds (`Tracker.orient`,
+  `correct(o=...)`), through training, fine-tuning and scoring. Models that do not read it are unchanged (E6's twin
+  rescored identically). Predictions 1 and 5 hold, 2-4 fail: the orientation improves the twin at impacts on every seed
+  (16-21 against 21-30 mm), but after fine-tuning on the tosses the gain is gone (15.3-16.6 mm, a tie with E6's twin);
+  R, the simulator from the tracked state, is at 7.4 mm.
 - **E7b** (pre-registered in the plan; `docs/results_e7b.md`): E7's tumbling twin with a stable recipe (lr 5e-4, a guard
   that skips gradient spikes: `train(guard=...)`), seeds 0-2; `lrn/e7b.py`. Predictions 1, 2, 4 and 5 hold, 3 fails
   (seed 0 ties between impacts). Every seed trains to the end; the tumbling twin is worse at impacts on every seed. Fine-tuned

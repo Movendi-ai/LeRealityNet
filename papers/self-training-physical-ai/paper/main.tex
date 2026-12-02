@@ -949,6 +949,16 @@ parameters do the same on these tosses: they capture the inelastic impacts, not 
 \citep{Acosta2022}. Fidelity is not one dial: a richer twin is the better start for the smooth motion,
 and not the route to the contacts.
 
+A last experiment, fixed before its runs (two of five predictions hold), asked whether the impacts
+lack information rather than a law. Started from the tracked state (position, orientation, velocity
+and spin), the tumbling simulator with the rig's parameters predicts the impact windows at 7.4\,mm on
+the test tosses; with the orientation replaced by a random one it falls to 16--17\,mm on the
+training tosses, where our models sit, and the parameters are already about the best. Given the
+observed orientation as one feature (where the cube will touch), the twin improves at impacts on
+every seed (16--21 against 21--30\,mm). After fine-tuning on the tosses the gain is gone: 15.3--16.6\,mm,
+a tie with the first twin. Every fine-tuned model lands at 15--17\,mm at impacts, whatever its start;
+the gap to the laws given the state is in how the model predicts the contact, not in what it sees.
+
 \paragraph{What this changes.} In the controlled study, whose reality adds smooth unmodelled structure
 and few impacts, self-training beat the twin on its own system at every level
 (section~\ref{sec:limits}); on the conveyor's eggs, which the contact layer cannot model, the

@@ -656,6 +656,25 @@ dataset gives them, interpolated to the anchor's time) at 60 Hz anchors and scor
   it, not the twin. If 5 fails, the learned model has caught up with the laws given the state, and
   the impacts are done at this horizon. Whatever the outcome, R is a reference row only.
 
+- **Outcome of E8 (2 Dec 2026; `docs/results_e8.md`).** Predictions 1 and 5 hold; 2, 3 and 4 fail.
+  **The twin uses the orientation:** at impacts the oriented twin beats the stable tumbling twin on
+  every seed (16.1, 21.1 and 17.6 mm against 24.6, 29.5 and 21.1; intervals -14.4 to -4.8, -15.2 to
+  -2.2, -5.7 to -1.4). All three trained to the end (0.31-0.33 mm simulated; 70 steps skipped on seed
+  2). **Fine-tuning on the real tosses erases most of that gain:** anchored oriented is at 15.3, 16.6
+  and 15.7 mm at impacts, against 16.3, 21.5 and 16.4 for anchored stable; only seed 1's interval is
+  below zero (-7.4 to -1.7). Overall it ties anchored stable (8.8, 10.0, 8.7 against 8.0, 10.5, 9.0),
+  and it ties E6's twin at impacts (15.7) on every seed. **R is at 7.4 mm at impacts** (9.8 overall,
+  11.7 between impacts), 6-11 mm better than every anchored oriented model.
+  **Reading:** the orientation is information the model takes, but not enough of it. Every fine-tuned
+  model so far lands at 15-17 mm at impacts (E6's 17.7, E7b's 16.3-21.5, E8's 15.3-16.6), whatever the
+  twin it starts from. The diagnostic's simulator with the orientation and no spin was at 10.2 mm on
+  the training tosses, so the held orientation carries enough for about 10 mm; the model reaches 15-17.
+  The gap is in how the model turns the orientation into an impact, not in what it sees.
+  **Decision:** the rule set did not foresee 1 holding while 2-4 fail. As it is: the oriented twin is
+  a better start at impacts, not a better fine-tuned model, so the toss models do not change. R stays
+  a reference. The impacts remain open at about 15 mm, against 7.4 for the laws given the state; a next
+  step would have to change how the model predicts the contact itself, not its inputs.
+
 ## Order
 
 E1 first (it decides whether the central claim stands), then E2 on its best setting, then E3. E4
