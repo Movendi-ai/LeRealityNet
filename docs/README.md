@@ -57,7 +57,7 @@ Each experiment's setup and decision rule were written before it ran
 - E7, a twin that tumbles: [results_e7.md](results_e7.md).
 - E7b, the tumbling twin with a stable recipe: [results_e7b.md](results_e7b.md).
 - E8, the impacts with the orientation observed: [results_e8.md](results_e8.md).
-- v4, a twin of the conveyor, against Kartik's model on our rig days:
+- v4, a twin of the conveyor, against the team's model on our rig days:
   [results_conveyor_balls_test.md](results_conveyor_balls_test.md) (not promoted); eggs:
   [results_conveyor_eggs_test.md](results_conveyor_eggs_test.md).
 - The team's release, test split (v4wide; v5, the experiment on branch

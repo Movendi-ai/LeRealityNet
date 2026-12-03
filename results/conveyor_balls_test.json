@@ -93,7 +93,7 @@
     }
    },
    "ci": {
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.5693816735613769,
       0.8590245485918159
@@ -209,7 +209,7 @@
       0.10706055030703199
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.5257193087722575,
       0.8958203973288967
@@ -325,7 +325,7 @@
       -1.5720548028249306
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.27525614911361285,
       0.49716592851310903
@@ -347,7 +347,7 @@
     }
    }
   },
-  "kartik_real_B_damping_x3": {
+  "team_real_B_damping_x3": {
    "all": {
     "windows": 2666,
     "0.5s": {
@@ -545,7 +545,7 @@
       -5.191415959495876
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.0952581013087641,
       0.30405998210647744
@@ -651,7 +651,7 @@
       -1.444879198751316
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       1.9250244588160816,
       3.2232764529307474
@@ -767,7 +767,7 @@
       -3.1854416986827068
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.9411360609454316,
       2.1574002803607004
@@ -883,7 +883,7 @@
       -3.5588926081513304
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.8811738712384939,
       1.9978726740619985
@@ -999,7 +999,7 @@
       -4.655345944518225
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.43657524023507027,
       1.2084443399310343
@@ -1115,7 +1115,7 @@
       -4.752802229273494
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.13334809360695252,
       0.26808612907722507
@@ -1231,7 +1231,7 @@
       -4.828271249639956
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.08425560060681214,
       0.5619768757421028
@@ -1261,8 +1261,8 @@
   "rail": 0.0037997516884357477
  },
  "verdicts": {
-  "1 the fitted simulator beats Kartik's model at 1 s and 3 s": false,
-  "2 v4 beats Kartik's model at 1 s and 3 s (every seed)": false,
+  "1 the fitted simulator beats the team's model at 1 s and 3 s": false,
+  "2 v4 beats the team's model at 1 s and 3 s (every seed)": false,
   "3 v4 within 5 % of the fitted simulator at 1 s (every seed)": false,
   "4 v4 anchored beats v4 at 1 s (every seed)": true
  }

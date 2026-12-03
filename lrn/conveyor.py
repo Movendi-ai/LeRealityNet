@@ -249,7 +249,7 @@ class Track:
     moving: bool                 # the belt
     belt_vx: float               # m/s along +x (0 when stopped)
     anchors: np.ndarray          # observation indices
-    quality: np.ndarray | None = None   # the release's per-observation quality (Kartik's model reads it)
+    quality: np.ndarray | None = None   # the release's per-observation quality (the team's model reads it)
 
 
 def tracks(takes: list[RigTake], dz: float, vb: float, stride: int = 2) -> list[Track]:
@@ -439,18 +439,18 @@ class Loop:
             return self.rollout(c).double().numpy()
 
 
-class Kartik:
-    """Kartik's ContactSwitchReal as the team's benchmark runs it (PhI_iMODE, branch anamika,
+class TeamModel:
+    """The team's ContactSwitchReal, as its benchmark runs it (PhI_iMODE, branch anamika,
     nexus_benchmark/bench/baselines.py): three seeds averaged, its own belt speed (0.2 m/s x the belt
     flag), the residual faded after 1 s, history resampled to 60 Hz from past observations with the
     team's 4-observation velocities, quality 1, eggs given as the yellow ball (out of its schema)."""
 
     def __init__(self, root: Path, ckpts=("real_B_damping_s0.pt", "real_B_damping_s1.pt",
-                                          "real_B_damping_s2.pt"), name: str = "kartik_real_B_damping_x3"):
+                                          "real_B_damping_s2.pt"), name: str = "team_real_B_damping_x3"):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("kartik_model", root / "model.py")
+        spec = importlib.util.spec_from_file_location("team_model", root / "model.py")
         km = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(km)                                 # Kartik's own file, unchanged
+        spec.loader.exec_module(km)                                 # the team's own file, unchanged
         self.models = [km.load_checkpoint(str(root / "results" / c), str(root / "hybrid_B.pt"))
                        for c in ckpts]
         self.name = name
@@ -682,7 +682,8 @@ def finetune_v4(seed: int, obj: str = "balls", steps: int = 2000, source: str = 
 # ---------------------------------------------------------------------------------------------------
 # The benchmark
 # ---------------------------------------------------------------------------------------------------
-KARTIK = Path(__file__).resolve().parents[1] / "out" / "ext" / "kartik"   # PhI_iMODE files, not in git
+# the team model's files (PhI_iMODE), not in git
+TEAM_MODEL = Path(__file__).resolve().parents[1] / "out" / "ext" / "team_model"
 
 
 def run(pred, trs: list[Track]) -> list[dict]:
@@ -736,8 +737,8 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
             out.append(ConstVel())
         elif n == "kalman_cv":
             out.append(tuned_loop(ConstantVelocity(), "kalman_cv", "sigma_a", SIGMA_A_GRID, train, shape)[0])
-        elif n == "kartik":
-            out.append(Kartik(KARTIK))
+        elif n == "team":
+            out.append(TeamModel(TEAM_MODEL))
         elif n == "rig_physics":
             out.append(RigPhysics(rig_fit(train)))
         elif n == "rig_physics_obs":                # the same simulator, its path starting at the observation
@@ -764,24 +765,24 @@ def predictors(names: list[str], train: list[Track], shape: float) -> list:
     return out
 
 
-REFS = ("kartik", "rig_physics", "const_vel")     # the rows every other row is compared with
+REFS = ("team", "rig_physics", "const_vel")     # the rows every other row is compared with
 
 
 def verdicts(rep: dict) -> dict:
     """The pre-registered predictions (docs/design.md, v4), on the rows present."""
     rows = rep["rows"]
-    kart = next((k for k in rows if k.startswith("kartik")), None)
+    team_row = next((k for k in rows if k.startswith("team")), None)
     out = {}
     if rep.get("source") == "release":                   # predicted for the balls only; eggs reported beside
-        return release_verdicts(rep, kart) if rep.get("object") == "balls" else {}
+        return release_verdicts(rep, team_row) if rep.get("object") == "balls" else {}
     v4 = [k for k in rows if k.startswith("v4_twin")]
-    if kart and "rig_physics" in rows:
-        ci = rows["rig_physics"]["ci"].get(kart, {})
-        out["1 the fitted simulator beats Kartik's model at 1 s and 3 s"] = bool(
+    if team_row and "rig_physics" in rows:
+        ci = rows["rig_physics"]["ci"].get(team_row, {})
+        out["1 the fitted simulator beats the team's model at 1 s and 3 s"] = bool(
             ci and ci["ade1"][1] < 0 and ci["ade3"][1] < 0)
-    if kart and v4:
-        out["2 v4 beats Kartik's model at 1 s and 3 s (every seed)"] = all(
-            rows[k]["ci"][kart]["ade1"][1] < 0 and rows[k]["ci"][kart]["ade3"][1] < 0 for k in v4)
+    if team_row and v4:
+        out["2 v4 beats the team's model at 1 s and 3 s (every seed)"] = all(
+            rows[k]["ci"][team_row]["ade1"][1] < 0 and rows[k]["ci"][team_row]["ade3"][1] < 0 for k in v4)
     if v4 and "rig_physics" in rows:
         ref = rows["rig_physics"]["all"]["1s"]["ade_mean"]
         out["3 v4 within 5 % of the fitted simulator at 1 s (every seed)"] = all(
@@ -793,19 +794,19 @@ def verdicts(rep: dict) -> dict:
     return out
 
 
-def release_verdicts(rep: dict, kart: str | None) -> dict:
+def release_verdicts(rep: dict, team_row: str | None) -> dict:
     """The predictions for the team's release (docs/design.md, v4, second addendum)."""
     rows, out = rep["rows"], {}
     wide = [k for k in rows if k.startswith("v4wide_anchored")]
-    if kart and wide:
-        out["5 v4wide anchored beats Kartik's model at 1 s (every seed)"] = all(
-            rows[k]["ci"][kart]["ade1"][1] < 0 for k in wide)
-        ref = rows[kart]["all"]["3s"]["ade_mean"]
-        out["6 v4wide anchored within 10 % of Kartik's model at 3 s or better (every seed)"] = all(
+    if team_row and wide:
+        out["5 v4wide anchored beats the team's model at 1 s (every seed)"] = all(
+            rows[k]["ci"][team_row]["ade1"][1] < 0 for k in wide)
+        ref = rows[team_row]["all"]["3s"]["ade_mean"]
+        out["6 v4wide anchored within 10 % of the team's model at 3 s or better (every seed)"] = all(
             rows[k]["all"]["3s"]["ade_mean"] <= 1.10 * ref for k in wide)
-    if kart and "rig_physics" in rows:
-        ci = rows["rig_physics"]["ci"][kart]["ade1"]
-        out["7 Kartik's model beats the fitted simulator at 1 s"] = ci[0] > 0
+    if team_row and "rig_physics" in rows:
+        ci = rows["rig_physics"]["ci"][team_row]["ade1"]
+        out["7 The team's model beats the fitted simulator at 1 s"] = ci[0] > 0
     # predictions 8-15 (v5, v5s) live on the branch experiment/v5-physics-residual
     raw = rep.get("_raw", {})
 
@@ -816,9 +817,10 @@ def release_verdicts(rep: dict, kart: str | None) -> dict:
     if start and all(k.replace("start", "anchored") in raw for k in start):
         out["16 v4wide_start beats v4wide anchored at 1 s (every seed)"] = all(
             below(k, k.replace("start", "anchored")) for k in start)
-    if start and kart:
-        out["17 v4wide_start beats Kartik's model at 1 s (every seed)"] = all(below(k, kart) for k in start)
-        out["18 v4wide_start beats Kartik's model at 3 s (every seed)"] = all(below(k, kart, "ade3")
+    if start and team_row:
+        out["17 v4wide_start beats the team's model at 1 s (every seed)"] = all(below(k, team_row)
+                                                                             for k in start)
+        out["18 v4wide_start beats the team's model at 3 s (every seed)"] = all(below(k, team_row, "ade3")
                                                                              for k in start)
     if start:
         out["19 v4wide_start within 5 % of v5s at 1 s or better (every seed, at most 2.36 cm)"] = all(
@@ -827,9 +829,9 @@ def release_verdicts(rep: dict, kart: str | None) -> dict:
     if e2e and all(k.replace("e2e", "anchored") in raw for k in e2e):
         out["20 v4wide_e2e beats v4wide anchored at 1 s (every seed)"] = all(
             below(k, k.replace("e2e", "anchored")) for k in e2e)
-    if e2e and kart:
-        out["21 v4wide_e2e beats Kartik's model at 1 s (every seed)"] = all(below(k, kart) for k in e2e)
-        out["22 v4wide_e2e beats Kartik's model at 3 s (every seed)"] = all(below(k, kart, "ade3")
+    if e2e and team_row:
+        out["21 v4wide_e2e beats the team's model at 1 s (every seed)"] = all(below(k, team_row) for k in e2e)
+        out["22 v4wide_e2e beats the team's model at 3 s (every seed)"] = all(below(k, team_row, "ade3")
                                                                            for k in e2e)
     return out
 
@@ -939,7 +941,7 @@ def main() -> None:
     b = sub.add_parser("bench")
     b.add_argument("--object", default="balls", choices=(*SPLITS, "all"))
     b.add_argument("--split", default="val", choices=("train", "val", "test"))
-    b.add_argument("--models", nargs="+", default=["hold", "const_vel", "kalman_cv", "v3", "kartik"])
+    b.add_argument("--models", nargs="+", default=["hold", "const_vel", "kalman_cv", "v3", "team"])
     b.add_argument("--publish", action="store_true")
     b.add_argument("--source", default="ours", choices=("ours", "release"))
     a = ap.parse_args()

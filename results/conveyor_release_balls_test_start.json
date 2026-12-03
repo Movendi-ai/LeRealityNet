@@ -93,7 +93,7 @@
     }
    },
    "ci": {
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       2.38611779041992,
       4.576295114167794
@@ -115,7 +115,7 @@
     }
    }
   },
-  "kartik_real_B_damping_x3": {
+  "team_real_B_damping_x3": {
    "all": {
     "windows": 557,
     "0.5s": {
@@ -313,7 +313,7 @@
       -12.684595069494913
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.3094756203091572,
       1.1623156220508366
@@ -419,7 +419,7 @@
       -14.629915691965241
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.2571991967264343,
       0.48442353418875694
@@ -535,7 +535,7 @@
       -13.948344157164748
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.13962597433008972,
       0.7547576085405667
@@ -651,7 +651,7 @@
       -15.07424654073138
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.36744932165726957,
       0.4776902741537805
@@ -767,7 +767,7 @@
       -14.818508400416063
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.2325826642664401,
       0.22681580866955509
@@ -883,7 +883,7 @@
       -14.547105924117096
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.3356552167335572,
       0.32652994191949913
@@ -999,7 +999,7 @@
       -14.839925098777398
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -0.4091839155708324,
       0.23765243477695222
@@ -1029,12 +1029,12 @@
   "rail": -0.012671900435658603
  },
  "verdicts": {
-  "5 v4wide anchored beats Kartik's model at 1 s (every seed)": false,
-  "6 v4wide anchored within 10 % of Kartik's model at 3 s or better (every seed)": true,
-  "7 Kartik's model beats the fitted simulator at 1 s": true,
+  "5 v4wide anchored beats the team's model at 1 s (every seed)": false,
+  "6 v4wide anchored within 10 % of the team's model at 3 s or better (every seed)": true,
+  "7 The team's model beats the fitted simulator at 1 s": true,
   "16 v4wide_start beats v4wide anchored at 1 s (every seed)": false,
-  "17 v4wide_start beats Kartik's model at 1 s (every seed)": false,
-  "18 v4wide_start beats Kartik's model at 3 s (every seed)": false,
+  "17 v4wide_start beats the team's model at 1 s (every seed)": false,
+  "18 v4wide_start beats the team's model at 3 s (every seed)": false,
   "19 v4wide_start within 5 % of v5s at 1 s or better (every seed, at most 2.36 cm)": false
  }
 }

@@ -18,28 +18,28 @@
   predicted), gaining between impacts, not at them.
 - **The conveyor benchmark** (`lrn.conveyor`): the team's NEXUS protocol on our takes of 16-23 Sep
   (balls and eggs, the team's registry for the belt state), and on the team's Sept 2 release
-  (`--source release`, reproduces their published test rows). Kartik's ContactSwitchReal runs
+  (`--source release`, reproduces their published test rows). The team's ContactSwitchReal runs
   unchanged as a reference; `RigPhysics` is world v1's sphere physics with four numbers fitted on
   the training day.
 - **v4, a twin of the conveyor: not promoted** (pre-registered in `docs/design.md`). On the test day
-  (23 Sep balls, ADE at 1 / 3 s): Kartik 2.16 / 7.31 cm, the fitted simulator 2.24 / 6.12, v4
+  (23 Sep balls, ADE at 1 / 3 s): the team's model 2.16 / 7.31 cm, the fitted simulator 2.24 / 6.12, v4
   3.54-4.69 / 7.50-9.18, v4 fine-tuned on real tracks 2.22-2.94 / 6.42-7.20. The fine-tune helps
-  every seed; only one seed ties Kartik. Table in `docs/results_conveyor_balls_test.md`.
-- **Eggs on the conveyor** (pre-registered): the fitted simulator ties Kartik's model at 1 s (3.64
+  every seed; only one seed ties the team's model. Table in `docs/results_conveyor_balls_test.md`.
+- **Eggs on the conveyor** (pre-registered): the fitted simulator ties the team's model at 1 s (3.64
   against 4.13 cm, interval [-1.07, +0.02]) and halves its error at 3 s (6.10 against 11.58).
 - **v5, an experiment on its own branch** (`experiment/v5-physics-residual`): hand-written sphere
   physics plus a learned residual and a start-state correction, trained on the team's Sept 2 release.
-  On its test split (balls, ADE at 1 / 3 s) v5s scores 2.24-2.25 / 5.26-5.44 cm against Kartik's
+  On its test split (balls, ADE at 1 / 3 s) v5s scores 2.24-2.25 / 5.26-5.44 cm against the team's
   2.50 / 8.11. Kept off `main`: its forces are written by hand, not learned. v4wide (v4 on the
-  release's rails) ties Kartik at 1 s and beats him at 3 s.
+  release's rails) ties the team's model at 1 s and beats it at 3 s.
 - **v4wide with a learned start: a negative result** (`lrn.start`, pre-registered in `docs/design.md`).
   A head that corrects the loop's start position and velocity, trained through the 3 s rollout,
   the learned forces frozen. Release test (balls, 1 / 3 s): 2.38-2.46 / 5.51-5.70 cm against
-  v4wide anchored's 2.46-2.74 / 5.53-6.19 and Kartik's 2.50 / 8.11. Every seed moves the right way,
+  v4wide anchored's 2.46-2.74 / 5.53-6.19 and the team's 2.50 / 8.11. Every seed moves the right way,
   but the gain is clear on one seed of three; all four predictions fail, and it does not ship.
 - **v4wide fine-tuned end to end** (`lrn.start e2e`, pre-registered in `docs/design.md`): every
   weight trained through the 3 s rollout on the benchmark's loss. Release test: predictions 20-22
-  fail (one seed never left its start; the others tie Kartik at 1 s), but the two trained seeds
+  fail (one seed never left its start; the others tie the team's model at 1 s), but the two trained seeds
   are the best of any arm at 3 s (4.90, 5.22 cm, v5s 5.26-5.44). Our rig's version (v4_e2e) waits
   for the new takes.
 - **`rig_physics_obs`**: the fitted simulator started at the observation, not snapped onto the belt.

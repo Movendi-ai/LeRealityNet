@@ -93,7 +93,7 @@
     }
    },
    "ci": {
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       1.1898354122358108,
       1.5621640562125716
@@ -209,7 +209,7 @@
       -1.473595937957918
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.5852296673238855,
       1.0770421813152342
@@ -325,7 +325,7 @@
       -0.7009567400898612
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       0.8211797900610712,
       2.112903545131503
@@ -347,7 +347,7 @@
     }
    }
   },
-  "kartik_real_B_damping_x3": {
+  "team_real_B_damping_x3": {
    "all": {
     "windows": 2358,
     "0.5s": {
@@ -545,7 +545,7 @@
       -11.360968349631628
      ]
     },
-    "kartik_real_B_damping_x3": {
+    "team_real_B_damping_x3": {
      "ade1": [
       -1.0711804203663429,
       0.019765048920177032
@@ -565,6 +565,6 @@
   "rail": -0.006767867186074921
  },
  "verdicts": {
-  "1 the fitted simulator beats Kartik's model at 1 s and 3 s": false
+  "1 the fitted simulator beats the team's model at 1 s and 3 s": false
  }
 }
