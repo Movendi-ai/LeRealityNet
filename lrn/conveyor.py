@@ -440,7 +440,7 @@ class Loop:
 
 
 class TeamModel:
-    """The team's ContactSwitchReal, as its benchmark runs it (PhI_iMODE, branch anamika,
+    """The team's ContactSwitchReal, as its benchmark runs it (PhI_iMODE,
     nexus_benchmark/bench/baselines.py): three seeds averaged, its own belt speed (0.2 m/s x the belt
     flag), the residual faded after 1 s, history resampled to 60 Hz from past observations with the
     team's 4-observation velocities, quality 1, eggs given as the yellow ball (out of its schema)."""
