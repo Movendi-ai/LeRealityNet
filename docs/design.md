@@ -1063,11 +1063,11 @@ need a new pre-registration; this one is spent.
 
 ## v4, a twin of the conveyor: pre-registration (30 Nov 2026, before the test day is scored)
 
-**The question.** The team's best conveyor predictor is Kartik's ContactSwitchReal (PhI_iMODE): an
+**The question.** The team's best conveyor predictor is its ContactSwitchReal (PhI_iMODE): an
 analytic contact law (gravity, restitution, Coulomb friction toward the belt, rolling resistance) with
 a learned residual, about 86k parameters, trained on the team's 2 Sep release. On the team's own
 benchmark it is 3.4 cm off at 1 s (window mean), against 6.5 cm for constant velocity. v3 ties
-constant velocity on real balls. What would reach or beat Kartik's model?
+constant velocity on real balls. What would reach or beat the team's model?
 
 **The benchmark** (`python -m lrn.conveyor`, new). The team's release is on servers this Mac cannot
 reach, so the benchmark is built from our own copies of the takes of 16, 17, 22 and 23 Sep (the same
@@ -1082,7 +1082,7 @@ when one falls in [0.8 H, H]; the mean over windows. Split: E4's, fixed in Septe
 22 Sep (31 tracks), validate on 16 Sep (17 tracks, 1,891 windows), test on 23 Sep (54 tracks, 2,666
 windows); eggs train on 16 Sep, validate on 17 Sep, test on 23 Sep.
 
-**Kartik's model runs unchanged**: its three published checkpoints (`real_B_damping_s{0,1,2}.pt`,
+**The team's model runs unchanged**: its three published checkpoints (`real_B_damping_s{0,1,2}.pt`,
 averaged), wrapped as the team's benchmark wraps it (its own 0.2 m/s belt, residual faded after 1 s,
 history at 60 Hz from past observations, the team's 4-observation velocity). Eggs are outside its
 schema (it is given the yellow ball, as the team does).
@@ -1095,14 +1095,14 @@ schema (it is given the yellow ball, as the team does).
 | Kalman constant velocity | 1.20 | 2.75 | 6.58 | 11.66 | | |
 | v3 | 1.41 | 2.79 | 6.33 | 10.87 | | |
 | v3-actions | 1.57 | 2.90 | 6.32 | 10.63 | | |
-| Kartik | 1.18 | 2.28 | 4.81 | 7.67 | 5.82 | 19.06 |
+| team's model | 1.18 | 2.28 | 4.81 | 7.67 | 5.82 | 19.06 |
 | **the simulator fitted to the rig** | 1.17 | **2.13** | **4.30** | **6.53** | **3.84** | **8.64** |
 
 "The simulator fitted to the rig" (`RigPhysics`) is world v1's sphere physics rolled from the anchor's
 state (the observation, the team's velocity; on the belt, rolling without slip), with four numbers
 fitted on the training day by random search (balls: mu 0.27, rolling resistance 0.0126, restitution
-0.73, rails 4 mm wider than detected). Kartik measured 0.013 for the rolling resistance on his own
-data. Kartik's model and the fitted simulator are both ahead of constant velocity at 1 s (take
+0.73, rails 4 mm wider than detected). The team measured 0.013 for the rolling resistance on its own
+data. The team's model and the fitted simulator are both ahead of constant velocity at 1 s (take
 bootstrap intervals of the difference [-0.75, -0.28] and [-1.03, -0.30] cm).
 
 So knowing the rig's physics is most of it, and v3 does not: it learned a generic world (g 1-25,
@@ -1120,13 +1120,13 @@ only (the simulator has no egg).
 
 **Predictions** (test day, balls, 23 Sep; every v4 seed, its noise scale tuned on the training day;
 intervals: take bootstrap of the difference in mean ADE):
-1. The fitted simulator beats Kartik's model at 1 s and 3 s (intervals below zero).
-2. v4 beats Kartik's model at 1 s and at 3 s (intervals below zero).
+1. The fitted simulator beats the team's model at 1 s and 3 s (intervals below zero).
+2. v4 beats the team's model at 1 s and at 3 s (intervals below zero).
 3. v4 is within 5 % of the fitted simulator at 1 s or better.
 
 **Decision.** If 2 and 3 hold, v4 becomes the conveyor model (in checkpoints/v4/), with the twin and
 the benchmark. If 2 fails, v4 is not promoted and the fitted simulator is what we show against
-Kartik's model. If only 3 fails, v4 ships as an option beside the fitted simulator, and the next
+the team's model. If only 3 fails, v4 ships as an option beside the fitted simulator, and the next
 step is the fine-tune on real tracks (E6's anchored recipe). The test day is scored once, after
 training, for every arm at the same time.
 
@@ -1144,28 +1144,28 @@ split labels, sphere-fit centres) sits in PhI_iMODE's git history (branch `anami
 `ball_markers/diff/exports/data_withomega.npz`), so `lrn.conveyor bench --source release` runs the
 team's NEXUS benchmark on its own windows. It reproduces their published test rows: 840 windows in
 23 segments, hold 7.89 / 19.35 cm at 1 / 3 s (theirs 7.89 / 19.34), constant velocity 6.49 / 25.67
-(6.49 / 25.70), Kartik's model 3.40 / 11.09 (3.41 / 11.18; it reads the release's quality channel,
+(6.49 / 25.70), the team's model 3.40 / 11.09 (3.41 / 11.18; it reads the release's quality channel,
 and the radius is the object's fitted one, theirs a per-clip fit we do not have).
 
-On the release's validation split (balls, 914 windows) Kartik's model, trained on this release, is
+On the release's validation split (balls, 914 windows) the team's model, trained on this release, is
 ahead: 2.74 / 9.63 cm at 1 / 3 s, the fitted simulator 3.25 / 10.36, constant velocity 4.98 / 20.59,
 v3 3.79 / 15.93. v4 is out of range there: the Sept 2 rig's rails sit at +-0.139 m, the twin's at
-0.085-0.11. So the fair test is a v4 that has seen this rig the way Kartik's model has.
+0.085-0.11. So the fair test is a v4 that has seen this rig the way the team's model has.
 
 **v4wide**: v4's recipe with the twin's rails at 0.085-0.16 m (`WIDE`), seeds 0-2, then anchored on
 the release's training split (balls; `finetune_v4(source="release", init="v4wide_twin",
 tag="v4wide_anchored")`, early stopping on the release's validation split). Scored once on the
-release's test split (balls), against Kartik's model on the same windows.
-5. v4wide anchored beats Kartik's model at 1 s (every seed; interval below zero).
-6. v4wide anchored is within 10 % of Kartik's model at 3 s, or better (every seed).
-7. Kartik's model beats the fitted simulator at 1 s (as on validation).
+release's test split (balls), against the team's model on the same windows.
+5. v4wide anchored beats the team's model at 1 s (every seed; interval below zero).
+6. v4wide anchored is within 10 % of the team's model at 3 s, or better (every seed).
+7. The team's model beats the fitted simulator at 1 s (as on validation).
 If 5 and 6 hold, LeRealityNet matches or beats the team's best model on the team's own benchmark,
 and that is the result we bring to the team. If 5 fails, the claim stays with our rig days.
 
 ## v4, a twin of the conveyor: outcome (30 Nov 2026)
 
 **v4 is not promoted.** Predictions 1-3 fail, 4 holds. By the rule above, the fitted simulator is
-what we show against Kartik's model; `checkpoints/` is unchanged and the v4 checkpoints stay in
+what we show against the team's model; `checkpoints/` is unchanged and the v4 checkpoints stay in
 `out/models/`. Table: [results_conveyor_balls_test.md](results_conveyor_balls_test.md) (23 Sep
 balls, 54 tracks, 2,666 windows, scored once).
 
@@ -1173,26 +1173,26 @@ balls, 54 tracks, 2,666 windows, scored once).
 |---|---|---|---|---|
 | constant velocity | 1.19 | 2.86 | 7.39 | 13.43 |
 | v3 | 1.21 | 2.54 | 5.99 | 10.42 |
-| Kartik | **1.07** | **2.16** | 4.77 | 7.31 |
+| team's model | **1.07** | **2.16** | 4.77 | 7.31 |
 | fitted simulator | 1.39 | 2.24 | **4.22** | **6.12** |
 | v4 (seeds 0-2) | 2.32-3.29 | 3.54-4.69 | 5.64-7.01 | 7.50-9.18 |
 | v4 anchored (seeds 0-2) | 1.23-1.83 | 2.22-2.94 | 4.41-5.10 | 6.42-7.20 |
 
-1. Fitted simulator against Kartik: a tie at 1 s ([-0.10, +0.30] cm), better at 3 s
+1. Fitted simulator against the team's model: a tie at 1 s ([-0.10, +0.30] cm), better at 3 s
    ([-2.19, -0.08]). **Fails** (needs both).
-2. v4 against Kartik: v4 alone is 1.4-2.5 cm worse at 1 s. **Fails.** The best anchored seed (1)
-   ties Kartik at 1 s ([-0.13, +0.27]) and at 3 s ([-2.15, +0.50]); seeds 0 and 2 are worse at 1 s.
+2. v4 against the team's model: v4 alone is 1.4-2.5 cm worse at 1 s. **Fails.** The best anchored seed (1)
+   ties the team's model at 1 s ([-0.13, +0.27]) and at 3 s ([-2.15, +0.50]); seeds 0 and 2 are worse at 1 s.
 3. v4 within 5 % of the fitted simulator at 1 s: v4 is 58-109 % worse. **Fails.**
 4. v4 anchored beats v4 at 1 s, every seed: 3.54-4.69 -> 2.22-2.94. **Holds.**
 
 What the numbers say:
 - **v4 alone is wrong at the start, not later.** At 0.5 s it is twice the others' error; by 3 s two
-  seeds are level with Kartik (7.50, 7.63 against 7.31). The twin's dynamics are close; its reading
+  seeds are level with the team's model (7.50, 7.63 against 7.31). The twin's dynamics are close; its reading
   of real observations (the sensor model) is not. The fine-tune on real tracks fixes most of the
   start (0.5 s: 2.3-3.3 -> 1.2-1.8).
 - **Seeds disagree** (anchored, 1 s: 2.22, 2.45, 2.94). Early stopping on 17 validation tracks picks
-  noisy states; seed 1 alone reaches Kartik.
-- **Kartik's model leads up to 1 s, the fitted simulator from 2 s.** Four fitted numbers beat a
+  noisy states; seed 1 alone reaches the team's model.
+- **The team's model leads up to 1 s, the fitted simulator from 2 s.** Four fitted numbers beat a
   trained residual at long range on a day neither saw; the residual earns its keep at short range.
 - **v3 beats constant velocity on this day** (2.54 against 2.86 at 1 s, interval below zero), not
   on validation.
@@ -1202,7 +1202,7 @@ The release arm (v4wide, predictions 5-7) is unaffected: it was trained and is s
 ## Eggs on the conveyor: pre-registration (30 Nov 2026, before the eggs' test day is scored)
 
 The conveyor benchmark's eggs (train 16 Sep, validate 17 Sep, test 23 Sep) have not been scored on
-their test day. Kartik's model has no egg in its schema (it is given the yellow ball, as the team
+their test day. The team's model has no egg in its schema (it is given the yellow ball, as the team
 does); the fitted simulator treats an egg as a sphere of the egg's mean semi-axis, its four numbers
 fitted on 16 Sep (mu 0.39, rolling resistance 0.060, restitution 0.87, rails -6.8 mm). v4 is balls
 only and does not run.
@@ -1214,13 +1214,13 @@ Validation (17 Sep eggs; ADE, mean over windows, cm):
 | constant velocity | 3.48 | 7.26 | 16.14 | 26.18 |
 | Kalman constant velocity | 3.57 | 6.82 | 14.58 | 23.49 |
 | v3 | 4.05 | 6.59 | 11.95 | 16.99 |
-| Kartik | 3.02 | 5.82 | 11.85 | 19.06 |
+| team's model | 3.02 | 5.82 | 11.85 | 19.06 |
 | fitted simulator | **2.32** | **3.84** | **6.39** | **8.64** |
 
 **Predictions** (23 Sep eggs, scored once, intervals: take bootstrap of the difference in mean ADE):
-1. The fitted simulator beats Kartik's model at 1 s and at 3 s (intervals below zero).
+1. The fitted simulator beats the team's model at 1 s and at 3 s (intervals below zero).
 2. The fitted simulator beats v3 at 1 s and at 3 s (intervals below zero).
-If both hold, the fitted simulator is the conveyor reference for eggs and the gap to Kartik's model
+If both hold, the fitted simulator is the conveyor reference for eggs and the gap to the team's model
 is reported as a shape result (a contact law fitted to the object beats a learned residual given the
 wrong object). If 1 fails, the validation gap was the day, not the object.
 
@@ -1235,20 +1235,20 @@ windows, scored once).
 | constant velocity | 2.72 | 5.50 | 11.90 | 19.72 |
 | Kalman constant velocity | 2.68 | 4.95 | 10.46 | 17.57 |
 | v3 | 3.58 | 5.62 | 10.63 | 17.06 |
-| Kartik | **2.36** | 4.13 | 7.69 | 11.58 |
+| team's model | **2.36** | 4.13 | 7.69 | 11.58 |
 | fitted simulator | 2.73 | **3.64** | **4.95** | **6.10** |
 
-1. Fitted simulator against Kartik: [-1.07, +0.02] cm at 1 s, [-7.63, -3.77] at 3 s. **Fails** (the
+1. Fitted simulator against the team's model: [-1.07, +0.02] cm at 1 s, [-7.63, -3.77] at 3 s. **Fails** (the
    1 s interval touches zero).
 2. Fitted simulator against v3: [-2.59, -1.44] at 1 s, [-13.24, -9.02] at 3 s. **Holds.**
 
 By the rule above, the claim is not "the object": at 1 s the two tie. At 3 s the fitted simulator has
-half Kartik's error on eggs, as on balls (6.12 against 7.31) but by more. As on balls, Kartik's model
+half the team's model's error on eggs, as on balls (6.12 against 7.31) but by more. As on balls, the team's model
 leads at 0.5 s.
 
 ## v5, physics plus a residual: pre-registration (30 Nov 2026, before any v5 run and before the release's test split is scored)
 
-**Where Kartik's model gets its edge** (PhI_iMODE, branch `kartik`, `contact_switch/real/`). A
+**Where the team's model gets its edge** (PhI_iMODE, `contact_switch/real/`). A
 hand-written simulator in torch (gravity, restitution and the Coulomb impulse at a bounce, the same
 friction law on the belt every frame, rolling resistance), with a residual: an MLP reads the last 16
 frames, the object and the belt flag, and adds a bounded acceleration (+-2 m/s^2) at every step. It
@@ -1258,13 +1258,13 @@ windows; with the residual, 2.38. It starts at the observed position, has no rai
 checkpoints, no memory, and one belt speed, 0.2 m/s x the run flag, for every take.
 
 **What we have that it lacks.** World v1's sphere physics with the rails, fitted to the rig (on our
-rig days it ties Kartik's model at 1 s and beats it at 3 s, balls and eggs, above). Started at the
+rig days it ties the team's model at 1 s and beats it at 3 s, balls and eggs, above). Started at the
 observation instead of snapped onto the belt and inside the rails (`rig_physics_obs`), it improves at
-short range: 16 Sep balls validation 1.17 -> 0.95 cm at 0.5 s, 2.13 -> 2.02 at 1 s (Kartik 1.18, 2.28).
+short range: 16 Sep balls validation 1.17 -> 0.95 cm at 0.5 s, 2.13 -> 2.02 at 1 s (the team's model 1.18, 2.28).
 And the belt speed is not one number: per take, the median speed of a ball riding the belt ranges
 0.11-0.29 m/s on 23 Sep (day medians 0.18-0.195; part of the spread is the ball rolling on the belt).
 
-**v5** (`lrn.residual`, new): Kartik's recipe on our physics, on Kartik's own data.
+**v5** (`lrn.residual`, new): the team's recipe on our physics, on the team's own data.
 - Physics: a torch port of `RigPhysics` (sphere between rails: gravity, restitution, Coulomb friction
   with spin toward the belt, rolling resistance), observed start, rolling spin when on the belt. Its
   numbers per object (mu, crr, e, rail offset) start from `fit_rig` on the training split and are
@@ -1272,61 +1272,61 @@ And the belt speed is not one number: per take, the median speed of a ball ridin
 - Belt speed, per window and causal: the median x-speed of the track's own frames riding the belt
   (the filters of `belt_speed`) up to the anchor, shrunk toward the training split's value with a
   weight of 10 frames; 0 when the belt is stopped.
-- Residual: Kartik's form and size (16-frame history encoder, hidden 128, per-step acceleration
+- Residual: the team's form and size (16-frame history encoder, hidden 128, per-step acceleration
   bounded +-2 m/s^2, last layer zero at the start, faded after the training horizon), with the belt
-  speed estimate as an extra input. About 80k parameters, against his 86k.
+  speed estimate as an extra input. About 80k parameters, against its 86k.
 - Data and training: the team's Sept 2 release, training split, balls and eggs (one-hot object);
   loss 0.5 (ADE 1 s + ADE 3 s) per window, as `fit_rig`; Adam 1e-3, cosine, batch 128, up to 60
   epochs, the best epoch on the release's validation split. Seeds 0-2.
 - Ablation `v5_fixedbelt`: the same, the belt speed fixed at the training split's value.
 
 **The release's test split is scored once, every arm together**, after v5 is trained: v4wide
-(predictions 5-7, second addendum), v5, v5_fixedbelt, Kartik's model, the fitted simulator with
+(predictions 5-7, second addendum), v5, v5_fixedbelt, the team's model, the fitted simulator with
 both starts, constant velocity. This defers the v4wide scoring; it is still scored once.
 
 **Predictions** (release test split, balls, 557 windows, 28 segments; every seed; intervals: segment
 bootstrap of the difference in mean ADE):
-8. v5 beats Kartik's model at 1 s (interval below zero).
-9. v5 beats Kartik's model at 3 s (interval below zero).
+8. v5 beats the team's model at 1 s (interval below zero).
+9. v5 beats the team's model at 3 s (interval below zero).
 10. v5 beats the fitted simulator with the observed start at 1 s: the residual adds.
 11. v5 beats v5_fixedbelt at 1 s on the moving-belt windows: the per-take belt speed helps.
-12. Over the moving-belt segments, the gain of v5 over Kartik's model at 1 s grows with the distance
+12. Over the moving-belt segments, the gain of v5 over the team's model at 1 s grows with the distance
     of the segment's belt speed estimate from 0.2 m/s (Spearman correlation above zero; descriptive,
     about 14 segments).
-Eggs (release test, 282 windows) are reported beside, without a prediction: Kartik's model sees them
+Eggs (release test, 282 windows) are reported beside, without a prediction: the team's model sees them
 as the yellow ball.
 
 **Decision.** If 8 and 9 hold, v5 is the conveyor model (in checkpoints/v5/) and the result we bring
 to the team: same data, same size, same loss, our physics. If 9 holds and 8 fails, v5 ships as the
-long-range model beside Kartik's. If 8 and 9 fail, the claim stays with our rig days (the fitted
+long-range model beside the team's. If 8 and 9 fail, the claim stays with our rig days (the fitted
 simulator at 3 s). If 11 fails, the belt estimate is dropped from v5. When the servers are
 reachable, the takes of 24-25 Sep and October are a second test, pre-registered separately.
 
 **Addendum (30 Nov 2026, before the release's test split is scored): v5s, the anchor's state
 corrected.** v5 trained as registered (seeds 0-2, best epochs 25-49). On the release's validation
-split (balls, 914 windows; ADE at 0.5 / 1 / 3 s, cm): Kartik's model 1.57 / 2.74 / 9.63, the fitted
+split (balls, 914 windows; ADE at 0.5 / 1 / 3 s, cm): the team's model 1.57 / 2.74 / 9.63, the fitted
 simulator with the observed start 1.76 / 3.23 / 10.38, v5 1.51-1.53 / 2.71-2.72 / 8.22-8.28,
-v5_fixedbelt 1.51-1.54 / 2.69-2.71 / 7.76-7.83. At 1 s v5 ties Kartik's model. Validation-only
-variants (fixed belt, 2 seeds each): Kartik's 1 s loss, no better (2.63, 3.02 at 1 s); a residual
+v5_fixedbelt 1.51-1.54 / 2.69-2.71 / 7.76-7.83. At 1 s v5 ties the team's model. Validation-only
+variants (fixed belt, 2 seeds each): the team's 1 s loss, no better (2.63, 3.02 at 1 s); a residual
 twice as wide (hidden 256), 2.66-2.71; **a correction of the anchor's state** (the JEPA comparator
 corrects it; a bounded acceleration needs time to undo a wrong start velocity): from the encoded
 history, a shift of the start position (+-1 cm) and velocity (+-0.3 m/s), zero at the start of
-training. With it, 1.38-1.39 / 2.49-2.56 / 7.49-7.70, intervals against Kartik's model at 1 s
+training. With it, 1.38-1.39 / 2.49-2.56 / 7.49-7.70, intervals against the team's model at 1 s
 [-0.43, -0.08] to [-0.36, +0.02], at 3 s all below zero. These were chosen on the validation split
 the runs also stop on, so the test decides.
 
 **v5s**: v5 with the start correction, the belt fixed at the training split's value, hidden 256
 (`python -m lrn.residual train --fixed-belt --start-corr --hidden 256`), seeds 0-2, trained fresh. It
 joins the single scoring of the release's test split.
-13. v5s beats Kartik's model at 1 s (every seed; interval below zero).
-14. v5s beats Kartik's model at 3 s (every seed; interval below zero).
+13. v5s beats the team's model at 1 s (every seed; interval below zero).
+14. v5s beats the team's model at 3 s (every seed; interval below zero).
 15. v5s beats v5 at 1 s (every seed).
 If 13 and 14 hold, v5s is the conveyor model in v5's place in the decision above.
 
 ## The team's release: outcome (1 Dec 2026)
 
 **v5s is the conveyor model.** Predictions 13 and 14 hold: on the team's own benchmark, the release's
-test split, v5s beats Kartik's model at 1 s and at 3 s, every seed. It is in `checkpoints/v5/`
+test split, v5s beats the team's model at 1 s and at 3 s, every seed. It is in `checkpoints/v5/`
 (`v5s_s0-2`). Scored once, every arm together, as registered. Table:
 [results_conveyor_release_balls_test.md](results_conveyor_release_balls_test.md) (balls, 557
 windows; 17 of the split's 28 segments are long enough for a window).
@@ -1334,7 +1334,7 @@ windows; 17 of the split's 28 segments are long enough for a window).
 | | 0.5 s | 1 s | 2 s | 3 s |
 |---|---|---|---|---|
 | constant velocity | 3.04 | 5.94 | 14.08 | 23.92 |
-| Kartik | 1.62 | 2.50 | 4.80 | 8.11 |
+| team's model | 1.62 | 2.50 | 4.80 | 8.11 |
 | fitted simulator | 1.91 | 3.23 | 5.95 | 8.83 |
 | fitted simulator, observed start | 1.85 | 3.19 | 5.94 | 8.83 |
 | v4wide (seeds 0-2) | 1.77-1.89 | 2.84-2.98 | 4.68-4.85 | 6.46-6.67 |
@@ -1344,43 +1344,43 @@ windows; 17 of the split's 28 segments are long enough for a window).
 | **v5s** | **1.34-1.35** | **2.24-2.25** | **3.78-3.87** | **5.26-5.44** |
 
 Intervals are of the difference in mean ADE, segments resampled, per seed.
-5. v4wide anchored beats Kartik at 1 s: [-0.26, +0.48], [-0.14, +0.75], [-0.37, +0.48]. **Fails.**
-6. v4wide anchored within 10 % of Kartik at 3 s: 5.53-6.19 against 8.11, better. **Holds.**
-7. Kartik beats the fitted simulator at 1 s: [-1.16, -0.31]. **Holds.**
-8. v5 beats Kartik at 1 s: [-0.26, +0.01], [-0.27, +0.01], [-0.25, +0.06]. **Fails**, just.
-9. v5 beats Kartik at 3 s: [-3.71, -1.07], [-3.54, -0.94], [-3.32, -0.90]. **Holds.**
+5. v4wide anchored beats the team's model at 1 s: [-0.26, +0.48], [-0.14, +0.75], [-0.37, +0.48]. **Fails.**
+6. v4wide anchored within 10 % of the team's model at 3 s: 5.53-6.19 against 8.11, better. **Holds.**
+7. The team's model beats the fitted simulator at 1 s: [-1.16, -0.31]. **Holds.**
+8. v5 beats the team's model at 1 s: [-0.26, +0.01], [-0.27, +0.01], [-0.25, +0.06]. **Fails**, just.
+9. v5 beats the team's model at 3 s: [-3.71, -1.07], [-3.54, -0.94], [-3.32, -0.90]. **Holds.**
 10. v5 beats the fitted simulator (observed start) at 1 s: [-1.23, -0.38] to [-1.26, -0.30]. **Holds.**
 11. v5 beats v5_fixedbelt at 1 s, moving belt: [-0.00, +0.09], [-0.03, +0.08], [-0.01, +0.09]. **Fails.**
-12. Gain over Kartik against the belt estimate's distance from 0.2 m/s: Spearman -0.60 over the 9
+12. Gain over the team's model against the belt estimate's distance from 0.2 m/s: Spearman -0.60 over the 9
     moving segments with windows; the estimates are all within 2.6 cm/s of 0.2 m/s. Not as predicted;
     on this release the belt barely varies, so there is little to find.
-13. v5s beats Kartik at 1 s: [-0.42, -0.07], [-0.41, -0.05], [-0.40, -0.06]. **Holds.**
-14. v5s beats Kartik at 3 s: [-4.20, -0.67], [-4.45, -1.03], [-4.36, -0.79]. **Holds.**
+13. v5s beats the team's model at 1 s: [-0.42, -0.07], [-0.41, -0.05], [-0.40, -0.06]. **Holds.**
+14. v5s beats the team's model at 3 s: [-4.20, -0.67], [-4.45, -1.03], [-4.36, -0.79]. **Holds.**
 15. v5s beats v5 at 1 s: [-0.23, -0.01], [-0.20, +0.00], [-0.20, -0.07]. **Fails** (seed 1 touches zero).
 
 **Decisions, as registered.** v5s takes v5's place as the conveyor model. 11 fails, so the belt
 estimate is dropped: v5s already uses one belt speed. The v4 line stops here: v4wide anchored is
-level with Kartik at 1 s and better at 3 s, but v5s beats it at both and trains in under an hour on a laptop CPU (v4wide: hours).
+level with the team's model at 1 s and better at 3 s, but v5s beats it at both and trains in under an hour on a laptop CPU (v4wide: hours).
 
 What the numbers say:
-- **The start correction is the gain at short range.** v5 ties Kartik at 1 s; with the correction,
-  0.5 s drops 1.51 -> 1.34 and 1 s 2.37 -> 2.24. Kartik's model starts at the observed position and
+- **The start correction is the gain at short range.** v5 ties the team's model at 1 s; with the correction,
+  0.5 s drops 1.51 -> 1.34 and 1 s 2.37 -> 2.24. The team's model starts at the observed position and
   velocity; so did v5. A bounded acceleration cannot undo a wrong start velocity fast enough.
 - **Our physics plus training is the gain at long range.** Every trained arm on the fitted rig
-  (v4wide, v5, v5s) beats Kartik at 3 s by 1.4-2.9 cm (v5s: 33-35 %); the fitted simulator alone
+  (v4wide, v5, v5s) beats the team's model at 3 s by 1.4-2.9 cm (v5s: 33-35 %); the fitted simulator alone
   does not (8.83 against 8.11).
-- **Not the same size.** v5s has 262k parameters, Kartik's model 86k. On validation the wider
+- **Not the same size.** v5s has 262k parameters, the team's model 86k. On validation the wider
   residual alone did not help (2.66-2.71 at 1 s, against 2.69-2.71), so the gain is the correction,
   but the test did not check that. Afterwards, on validation only (1 Dec): v5s at hidden 128 (82k
-  parameters, Kartik's size), seeds 0-2, 2.53-2.56 / 7.49-7.70 cm at 1 / 3 s, against 2.49-2.54 /
-  7.55-7.63 at hidden 256 and Kartik's 2.74 / 9.63. Size is not the gain. It is ready for the
+  parameters, the team's size), seeds 0-2, 2.53-2.56 / 7.49-7.70 cm at 1 / 3 s, against 2.49-2.54 /
+  7.55-7.63 at hidden 256 and the team's 2.74 / 9.63. Size is not the gain. It is ready for the
   second test (`out/models/v5s_h128_s*`), not shipped.
 - **Eggs** (beside, no prediction; [results_conveyor_release_eggs_test.md](results_conveyor_release_eggs_test.md),
-  282 windows, only 6 segments): Kartik 5.17 / 16.27 cm at 1 / 3 s, the fitted simulator with the
-  observed start 4.34 / 9.36, v5s 4.00-4.02 / 8.69-8.74; v5s against Kartik [-1.73, -0.71] at 1 s,
-  [-12.26, -5.17] at 3 s (seed 0). Kartik's model sees an egg as the yellow ball.
-- **Kartik's numbers are ours, not his.** We run his published checkpoint on the release's windows;
-  it reproduces his published test rows within 0.1 cm (second addendum, above).
+  282 windows, only 6 segments): the team's model 5.17 / 16.27 cm at 1 / 3 s, the fitted simulator with the
+  observed start 4.34 / 9.36, v5s 4.00-4.02 / 8.69-8.74; v5s against the team's model [-1.73, -0.71] at 1 s,
+  [-12.26, -5.17] at 3 s (seed 0). The team's model sees an egg as the yellow ball.
+- **These numbers for the team's model are ours.** We run its published checkpoint on the release's windows;
+  it reproduces the team's published test rows within 0.1 cm (second addendum, above).
 
 ## Next
 

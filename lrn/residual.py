@@ -1,6 +1,6 @@
 """v5: the rig's physics plus a learned residual, trained end to end on real windows.
 
-The recipe of Kartik's ContactSwitchReal (PhI_iMODE, `contact_switch/real/`) on our physics: a torch
+The recipe of the team's ContactSwitchReal (PhI_iMODE, `contact_switch/real/`) on our physics: a torch
 port of the fitted simulator (`conveyor.RigPhysics`: world v1's sphere between rails, restitution,
 Coulomb friction with spin toward the belt, rolling resistance), its path started at the observation,
 and a residual acceleration from a small network that reads the last 16 frames. The simulator's
@@ -26,10 +26,10 @@ from torch.nn import functional as F
 from . import conveyor as C
 from . import sim
 
-HIST = 16                    # history frames at 60 Hz (Kartik's)
+HIST = 16                    # history frames at 60 Hz (the team's)
 HIST_DIM = 7                 # position relative to the anchor, velocity, quality
 N_OBJ = 3                    # the release's object codes: red ball, yellow ball, egg
-ACCEL_MAX = 2.0              # m/s^2, the residual's bound (Kartik's)
+ACCEL_MAX = 2.0              # m/s^2, the residual's bound (the team's)
 SUBSTEPS = sim.SUBSTEPS      # 240 Hz, as the fitted simulator
 BELT_PRIOR = 10.0            # frames of weight on the training split's belt speed
 RIDE_GAP = 1.0 / 3.0         # s between the two ends of a riding-speed measurement (10 frames at 30 fps)
@@ -60,7 +60,7 @@ def belt_estimates(tr: C.Track, vb0: float) -> np.ndarray:
 
 
 def windows(trs: list[C.Track], vb0: float) -> dict[str, torch.Tensor]:
-    """Every anchor of every track as one window: the 16-frame history on the 60 Hz grid (Kartik's
+    """Every anchor of every track as one window: the 16-frame history on the 60 Hz grid (the team's
     wrapper), the anchor's state, the rig, the belt estimate and the targets within 3 s."""
     grid = np.arange(-HIST + 1, 1) / 60.0
     cols: dict[str, list] = {k: [] for k in ("hist", "p", "v", "obj", "belt", "r", "rail_w", "rail_h",
@@ -259,7 +259,7 @@ def ade(fc: torch.Tensor, w: dict) -> tuple[torch.Tensor, torch.Tensor]:
 
 def loss_fn(fc: torch.Tensor, w: dict, horizons: str = "both") -> torch.Tensor:
     """0.5 (ADE 1 s + ADE 3 s) per window where both are scored, else what is ("1s": ADE 1 s only,
-    Kartik's loss)."""
+    the team's loss)."""
     a1, a3 = ade(fc, w)
     if horizons == "1s":
         return torch.nanmean(a1)

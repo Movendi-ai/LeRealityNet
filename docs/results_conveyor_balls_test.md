@@ -13,7 +13,7 @@ The simulator's rig, fitted on the training day: mu 0.274, rolling resistance 0.
 | const_vel | 1.19 (0.90) | 2.86 (2.21) | 7.39 (5.94) | 13.43 (11.05) |
 | kalman_cv (sigma_a 3) | 1.20 (0.88) | 2.85 (2.22) | 7.34 (5.94) | 13.40 (11.10) |
 | v3 (q_scale 32) | 1.21 (1.01) | 2.54 (2.12) | 5.99 (4.90) | 10.42 (8.79) |
-| kartik_real_B_damping_x3 | 1.07 (0.84) | 2.16 (1.69) | 4.77 (3.46) | 7.31 (5.73) |
+| team_real_B_damping_x3 | 1.07 (0.84) | 2.16 (1.69) | 4.77 (3.46) | 7.31 (5.73) |
 | rig_physics | 1.39 (1.29) | 2.24 (2.04) | 4.22 (3.59) | 6.12 (5.27) |
 | v4_twin_s0 (q_scale 16) | 3.29 (2.99) | 4.69 (4.44) | 7.01 (7.14) | 9.18 (9.13) |
 | v4_twin_s1 (q_scale 32) | 2.52 (2.14) | 3.65 (3.17) | 5.72 (5.36) | 7.63 (7.07) |
@@ -29,7 +29,7 @@ The simulator's rig, fitted on the training day: mu 0.274, rolling resistance 0.
 | const_vel | 1.14 (0.90) | 2.74 (2.24) | 7.30 (6.16) | 13.85 (11.54) |
 | kalman_cv (sigma_a 3) | 1.13 (0.90) | 2.71 (2.26) | 7.27 (6.04) | 13.87 (11.55) |
 | v3 (q_scale 32) | 1.13 (0.98) | 2.37 (2.04) | 5.73 (4.71) | 10.31 (8.60) |
-| kartik_real_B_damping_x3 | 0.99 (0.82) | 2.02 (1.63) | 4.57 (3.56) | 7.49 (5.96) |
+| team_real_B_damping_x3 | 0.99 (0.82) | 2.02 (1.63) | 4.57 (3.56) | 7.49 (5.96) |
 | rig_physics | 1.30 (1.21) | 2.12 (1.99) | 4.10 (3.74) | 6.32 (5.53) |
 | v4_twin_s0 (q_scale 16) | 2.94 (2.85) | 4.28 (4.18) | 6.59 (6.67) | 9.06 (8.97) |
 | v4_twin_s1 (q_scale 32) | 2.29 (2.00) | 3.41 (3.05) | 5.49 (5.25) | 7.71 (7.14) |
@@ -45,7 +45,7 @@ The simulator's rig, fitted on the training day: mu 0.274, rolling resistance 0.
 | const_vel | 1.62 (0.76) | 3.89 (1.96) | 8.14 (4.13) | 10.04 (5.43) |
 | kalman_cv (sigma_a 3) | 1.73 (0.70) | 4.01 (1.78) | 7.90 (3.66) | 9.72 (4.24) |
 | v3 (q_scale 32) | 1.87 (1.40) | 3.86 (2.77) | 8.12 (6.47) | 11.28 (11.77) |
-| kartik_real_B_damping_x3 | 1.72 (1.21) | 3.30 (1.91) | 6.35 (2.10) | 5.90 (2.17) |
+| team_real_B_damping_x3 | 1.72 (1.21) | 3.30 (1.91) | 6.35 (2.10) | 5.90 (2.17) |
 | rig_physics | 2.17 (1.74) | 3.22 (2.40) | 5.17 (2.44) | 4.53 (2.44) |
 | v4_twin_s0 (q_scale 16) | 6.08 (6.64) | 8.00 (8.65) | 10.46 (9.74) | 10.09 (11.08) |
 | v4_twin_s1 (q_scale 32) | 4.34 (3.11) | 5.55 (4.47) | 7.61 (6.35) | 6.99 (6.63) |
@@ -58,40 +58,40 @@ The simulator's rig, fitted on the training day: mu 0.274, rolling resistance 0.
 
 | predictor | against | ADE 1 s | ADE 3 s |
 |---|---|---|---|
-| const_vel | kartik_real_B_damping_x3 | [+0.57, +0.86] | [+4.86, +7.44] |
+| const_vel | team_real_B_damping_x3 | [+0.57, +0.86] | [+4.86, +7.44] |
 | const_vel | rig_physics | [+0.32, +0.89] | [+5.19, +9.40] |
 | kalman_cv | const_vel | [-0.06, +0.05] | [-0.14, +0.11] |
-| kalman_cv | kartik_real_B_damping_x3 | [+0.53, +0.90] | [+4.74, +7.54] |
+| kalman_cv | team_real_B_damping_x3 | [+0.53, +0.90] | [+4.74, +7.54] |
 | kalman_cv | rig_physics | [+0.30, +0.92] | [+5.10, +9.46] |
 | v3 | const_vel | [-0.47, -0.19] | [-4.53, -1.57] |
-| v3 | kartik_real_B_damping_x3 | [+0.28, +0.50] | [+2.05, +4.18] |
+| v3 | team_real_B_damping_x3 | [+0.28, +0.50] | [+2.05, +4.18] |
 | v3 | rig_physics | [+0.04, +0.51] | [+2.84, +5.78] |
-| kartik_real_B_damping_x3 | const_vel | [-0.86, -0.57] | [-7.44, -4.86] |
-| kartik_real_B_damping_x3 | rig_physics | [-0.30, +0.10] | [+0.08, +2.19] |
+| team_real_B_damping_x3 | const_vel | [-0.86, -0.57] | [-7.44, -4.86] |
+| team_real_B_damping_x3 | rig_physics | [-0.30, +0.10] | [+0.08, +2.19] |
 | rig_physics | const_vel | [-0.89, -0.32] | [-9.40, -5.19] |
-| rig_physics | kartik_real_B_damping_x3 | [-0.10, +0.30] | [-2.19, -0.08] |
+| rig_physics | team_real_B_damping_x3 | [-0.10, +0.30] | [-2.19, -0.08] |
 | v4_twin_s0 | const_vel | [+1.14, +2.60] | [-7.13, -1.44] |
-| v4_twin_s0 | kartik_real_B_damping_x3 | [+1.93, +3.22] | [+0.08, +3.70] |
+| v4_twin_s0 | team_real_B_damping_x3 | [+1.93, +3.22] | [+0.08, +3.70] |
 | v4_twin_s0 | rig_physics | [+1.97, +3.00] | [+2.20, +3.91] |
 | v4_twin_s1 | const_vel | [+0.16, +1.52] | [-8.47, -3.19] |
-| v4_twin_s1 | kartik_real_B_damping_x3 | [+0.94, +2.16] | [-1.26, +2.05] |
+| v4_twin_s1 | team_real_B_damping_x3 | [+0.94, +2.16] | [-1.26, +2.05] |
 | v4_twin_s1 | rig_physics | [+0.98, +1.96] | [+0.79, +2.31] |
 | v4_twin_s2 | const_vel | [+0.10, +1.38] | [-8.39, -3.56] |
-| v4_twin_s2 | kartik_real_B_damping_x3 | [+0.88, +2.00] | [-1.22, +1.61] |
+| v4_twin_s2 | team_real_B_damping_x3 | [+0.88, +2.00] | [-1.22, +1.61] |
 | v4_twin_s2 | rig_physics | [+0.93, +1.74] | [+0.84, +1.93] |
 | v4_anchored_s0 | const_vel | [-0.36, +0.59] | [-8.05, -4.66] |
-| v4_anchored_s0 | kartik_real_B_damping_x3 | [+0.44, +1.21] | [-0.97, +0.74] |
+| v4_anchored_s0 | team_real_B_damping_x3 | [+0.44, +1.21] | [-0.97, +0.74] |
 | v4_anchored_s0 | rig_physics | [+0.33, +1.12] | [-0.08, +2.08] |
 | v4_anchored_s1 | const_vel | [-0.95, -0.36] | [-9.34, -4.75] |
-| v4_anchored_s1 | kartik_real_B_damping_x3 | [-0.13, +0.27] | [-2.15, +0.50] |
+| v4_anchored_s1 | team_real_B_damping_x3 | [-0.13, +0.27] | [-2.15, +0.50] |
 | v4_anchored_s1 | rig_physics | [-0.15, +0.10] | [-0.14, +0.69] |
 | v4_anchored_s2 | const_vel | [-0.73, -0.05] | [-8.73, -4.83] |
-| v4_anchored_s2 | kartik_real_B_damping_x3 | [+0.08, +0.56] | [-1.51, +0.28] |
+| v4_anchored_s2 | team_real_B_damping_x3 | [+0.08, +0.56] | [-1.51, +0.28] |
 | v4_anchored_s2 | rig_physics | [+0.02, +0.44] | [+0.00, +1.29] |
 
 ## Predictions (docs/design.md, set before the test day was scored)
 
-- 1 the fitted simulator beats Kartik's model at 1 s and 3 s: **fails**
-- 2 v4 beats Kartik's model at 1 s and 3 s (every seed): **fails**
+- 1 the fitted simulator beats the team's model at 1 s and 3 s: **fails**
+- 2 v4 beats the team's model at 1 s and 3 s (every seed): **fails**
 - 3 v4 within 5 % of the fitted simulator at 1 s (every seed): **fails**
 - 4 v4 anchored beats v4 at 1 s (every seed): **holds**
