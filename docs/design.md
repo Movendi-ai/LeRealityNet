@@ -1140,8 +1140,8 @@ If 4 holds and v4 anchored meets 2 and 3, the anchored version is the one that s
 
 **Second addendum (30 Nov 2026, before v4wide is trained and before the release's test split is
 scored): the team's own benchmark.** A full copy of the team's Sept 2 release (305 segments, its
-split labels, sphere-fit centres) sits in PhI_iMODE's git history (branch `anamika`,
-`ball_markers/diff/exports/data_withomega.npz`), so `lrn.conveyor bench --source release` runs the
+split labels, sphere-fit centres) sits in PhI_iMODE's git history
+(`ball_markers/diff/exports/data_withomega.npz`), so `lrn.conveyor bench --source release` runs the
 team's NEXUS benchmark on its own windows. It reproduces their published test rows: 840 windows in
 23 segments, hold 7.89 / 19.35 cm at 1 / 3 s (theirs 7.89 / 19.34), constant velocity 6.49 / 25.67
 (6.49 / 25.70), the team's model 3.40 / 11.09 (3.41 / 11.18; it reads the release's quality channel,
