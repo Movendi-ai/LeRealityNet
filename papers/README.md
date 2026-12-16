@@ -7,6 +7,6 @@ Write-ups and paper projects built on LeRealityNet's results.
   embedded; open it in a browser). The source material is [`docs/sim2real.md`](../docs/sim2real.md)
   and [`docs/results_sim2real.md`](../docs/results_sim2real.md).
 - [`self-training-physical-ai/`](self-training-physical-ai/): a position paper in progress,
-  *Simulate the laws, learn the system: why physical AI should train itself*. It has the thesis,
+  *Reality Models should learn the laws in simulation and their system from its own observations*. It has the thesis,
   the evidence from this repository, an outline, a first draft and the experiment plan.
 - The earlier proposal centred on synthetic validation is [`docs/paper_proposal.md`](../docs/paper_proposal.md).

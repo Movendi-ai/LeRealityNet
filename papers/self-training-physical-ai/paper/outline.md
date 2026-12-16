@@ -1,6 +1,6 @@
 # Outline
 
-**Working title:** *Simulate the laws, learn the system: why physical AI should train itself.*
+**Title** (15 Dec 2026): *Reality Models should learn the laws in simulation and their system from its own observations. Evidence from LeRealityNet, an open testbed.*
 
 **Type:** a position paper with evidence: a real-data study (LeRealityNet) and a controlled
 simulation study (E1-E3) that the position predicts.
